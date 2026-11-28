@@ -6,40 +6,38 @@ const dedication = {id:'dedication',kind:'dedication',data:{duration:120}};
 const first = {id:'first',kind:'announcement',data:{duration:25}};
 const second = {id:'second',kind:'announcement',data:{duration:35}};
 
-test('Parnas Hayom shows for 15 seconds before announcements use their saved durations', () => {
+test('dedications rotate every 15 seconds while announcements independently use their saved durations', () => {
   const view = {slots:new Map(),choose:DisplayView.prototype.choose};
-  const cards = [dedication,first,second];
-  const timeline = [
-    [100000,'dedication'],[114999,'dedication'],[115000,'first'],
-    [130000,'first'],[139999,'first'],[140000,'second'],
-    [174999,'second'],[175000,'dedication'],
-  ];
-  for (const [now,id] of timeline) {
-    assert.equal(view.choose('dedication',cards,now).id,id);
+  const other = {...dedication,id:'other-dedication'};
+  for (const [now,sponsor,notice] of [[100000,'dedication','first'],[114999,'dedication','first'],[115000,'other-dedication','first'],[124999,'other-dedication','first'],[125000,'other-dedication','second'],[130000,'dedication','second'],[160000,'other-dedication','first']]) {
+    assert.equal(view.choose('dedication',[dedication,other],now).id,sponsor);
+    assert.equal(view.choose('announcement',[first,second],now).id,notice);
   }
 });
 
 test('poll responses and item edits keep the current card and its elapsed time', () => {
   const view = {slots:new Map(),choose:DisplayView.prototype.choose};
-  view.choose('dedication',[dedication,first],0);
-  const latest = () => structuredClone([dedication,first]);
-  assert.equal(view.choose('dedication',latest(),15000).id,'first');
-  const state = {...view.slots.get('dedication')};
+  view.choose('dedication',[dedication],0);
+  view.choose('announcement',[first,second],0);
+  const latest = () => structuredClone([first,second]);
+  assert.equal(view.choose('announcement',latest(),25000).id,'second');
+  const state = {...view.slots.get('announcement')};
   const edited = latest();
   edited[1].data.message = 'An updated announcement';
-  assert.equal(view.choose('dedication',edited,30000).data.message,'An updated announcement');
-  assert.deepEqual(view.slots.get('dedication'),state);
-  assert.equal(view.choose('dedication',latest(),40000).id,'dedication');
+  assert.equal(view.choose('announcement',edited,30000).data.message,'An updated announcement');
+  assert.deepEqual(view.slots.get('announcement'),state);
+  assert.equal(view.choose('announcement',latest(),60000).id,'first');
+  assert.equal(view.slots.get('dedication').id,'dedication');
 });
 
 test('every active dedication rotates and an expired card leaves the sequence immediately', () => {
   const view = {slots:new Map(),choose:DisplayView.prototype.choose};
   const other = {...dedication,id:'other-dedication'};
-  const cards = [dedication,other,first];
+  const cards = [dedication,other];
   assert.equal(view.choose('dedication',cards,0).id,'dedication');
   assert.equal(view.choose('dedication',cards,15000).id,'other-dedication');
-  assert.equal(view.choose('dedication',cards,30000).id,'first');
-  assert.equal(view.choose('dedication',[dedication,other],31000).id,'dedication');
+  assert.equal(view.choose('dedication',cards,30000).id,'dedication');
+  assert.equal(view.choose('dedication',[other],31000).id,'other-dedication');
   assert.equal(view.choose('dedication',[],32000),null);
   assert.equal(view.slots.has('dedication'),false);
 });

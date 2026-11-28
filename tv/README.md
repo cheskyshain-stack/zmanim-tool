@@ -126,13 +126,21 @@ The TV branch retains its `chartMinyanimForDay` export and source-column filters
 in `js/upcoming.js`; preserve those TV adapters when syncing shared calculations.
 The confirmed Chanukah early Mincha pair and Asara 1:00 opening are included. Published schedule settings and new TV announcements and dedications reach the display without a deployment.
 
-## Center card and candle lighting
+## Center sections and candle lighting
 
-The live screen, offline screen and admin preview share the center card. On a date
-with a source candle-lighting time, show Next Minyan alongside Candle Lighting,
+The live screen, offline screen and admin preview share the center layout. The shul
+header and clock stay at the top. Next Minyan takes its natural content height,
+with the room on the left, time in the center and prayer name on the right, and
+its countdown below. Keep the large prayer, room and time font sizes.
+Parnas Hayom stays visible in its own section while announcements rotate separately
+in the bottom section. Multiple dedications rotate within the middle section every
+15 seconds. The availability card appears when there is no active dedication.
+If there are no active announcements, hide the bottom section and give its space
+to Parnas Hayom. On a date with a source candle-lighting time, put a separate
+full-width Candle Lighting box immediately below Next Minyan,
 with the incoming Shabbos/Yom Tov title above הדלקת נרות. Use the source time and
 New York AM/PM, plus the congregation-style countdown. Keep it through 25 minutes
-after lighting, then return to the full-width next-minyan card. Do not borrow a
+after lighting, then hide that box. Do not borrow a
 future day's candle time. Show only the room name, without a Location label.
 The Zmanei Tefillah panel omits the duplicate candle-lighting information row;
 its source event, prayer times, date ownership and expiration rules remain intact.
@@ -152,8 +160,8 @@ its source event, prayer times, date ownership and expiration rules remain intac
 - Visibility is start-inclusive and end-exclusive. Public requests evaluate it on the server; the browser removes expired cards at the boundary and fetches at the next known start/end. The displayed clock advances from server time, so a mis-set device clock does not control visibility. Sunset and midnight also trigger refreshes. It also polls every 15 seconds to discover edits/new records without an admin visit.
 - DST gaps are rejected. Repeated November times require selecting the first or second occurrence; the extra choice appears only when relevant.
 - The dedication evening option is the preceding sunset through sunset on the selected daytime date, using the existing shul location and solar calculation. Civil-day mode is local midnight to the following midnight, including 23/25-hour days. Custom mode uses explicit instants. The editor shows the Hebrew/civil correspondence and exact timestamps.
-- The 1920 x 1080 composition scales uniformly to 4K. The lower center panel rotates Parnas Hayom with active announcements, preserving the current card and its timer across refreshes and theme changes.
-- Parnas Hayom displays for 15 seconds, including the sponsorship availability card when no dedication is active. Each announcement keeps its saved display duration, defaulting to 25 seconds.
+- The 1920 x 1080 composition scales uniformly to 4K. Parnas Hayom and announcements keep independent cards and timers across refreshes and theme changes.
+- Each dedication displays for 15 seconds in the middle section. Each announcement keeps its saved display duration in the bottom section, defaulting to 25 seconds.
 - Each announcement is shown as one complete card, with saved line breaks and contact details. Preview flags content that exceeds the panel's capacity.
 - Temporary connection loss retains the last successful schedule, prominently marks it stale and suppresses the next-minyan claim. On a cold offline load it shows an unavailable/reconnecting message rather than unverified cached times.
 - Preview uses `DisplayView`, the same component as the public screen, with a server-calculated future snapshot. Unsaved content is sent only to the authenticated preview endpoint. It is not written or publicly exposed.
@@ -507,13 +515,13 @@ date and at least a dedication name, dedication text, or additional message.
 The optional privacy checkbox still hides an entered sponsor name publicly.
 Leaving the sponsor blank creates neither a sponsor row nor an anonymous label.
 
-The screen's left header reads Bais Medrash of Lakewood Commons and קהל לב מנחם.
-Both languages use centered 28px lettering; the English name stays on two lines.
-The lower center panel shows the active פרנס היום dedication for 15 seconds,
-or a sponsorship-availability message when none is active, then cycles through
-the active announcements. Optional fields render only when filled; Hebrew/English
-text and intentional line breaks are preserved. Rotation and theme changes retain
-the panel's dimensions.
+The shul name and clock remain in the center header. Parnas Hayom has its own
+permanent area below Next Minyan and any candle-lighting card. Multiple active
+dedications rotate there every 15 seconds; a sponsorship-availability message
+appears when none is active. Announcements cycle independently below that area,
+and their section is hidden when the queue is empty. Optional fields render only
+when filled; Hebrew/English text and intentional line breaks are preserved.
+Rotation and theme changes retain the panels' dimensions.
 The on-screen admin can click the existing dedication to edit it, or the
 availability message to add a new draft, including using Enter or Space.
 Long copy remains complete and the shared admin preview flags capacity problems.
