@@ -1038,8 +1038,8 @@ button {
 .quarter-prayer-group[data-time-columns="1"] .quarter-times {grid-template-columns:minmax(0,1fr)}
 .quarter-printed-row[data-time-columns="2"] .quarter-times {grid-template-columns:repeat(2,minmax(0,1fr))}
 .quarter-empty {margin:45px 18px;text-align:center;font:26px/1.5 David,serif;color:var(--quarter-muted)}
-.quarter-center {min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:20px}
-.quarter-focus {min-height:0;display:flex;flex-direction:column;gap:24px}
+.quarter-center {min-width:0;min-height:0;display:flex;flex-direction:column;gap:16px}
+.quarter-focus {min-height:0;flex:none;display:flex;flex-direction:column}
 .quarter-board .quarter-brandbar {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;gap:20px;padding:14px 20px;border:1.5px solid var(--screen-border);border-radius:26px;background:var(--screen-card);flex:none}
 .quarter-board .tv-brand {text-align:center;font:700 26px/1.12 David,serif;color:var(--screen-text)}
 .quarter-board .brand-title {display:block;font:700 25px/1.1 David,serif}
@@ -1050,7 +1050,11 @@ button {
 .quarter-board .tv-date {font:19px/1.3 David,serif;text-align:center;margin-top:6px}
 .quarter-board .tv-date b {display:block;font:700 22px/1.3 David,serif}
 .quarter-board .tv-date span {display:block;font-size:18px;color:var(--quarter-muted);margin-top:3px}
-.quarter-board .next-minyan {min-height:0;flex:1;border:1.5px solid var(--screen-gold);border-radius:26px;background:var(--quarter-tint);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 44px;gap:10px;box-shadow:inset 0 0 0 6px var(--screen-background)}
+.quarter-board .next-minyan,.quarter-board .candle-lighting-box {min-height:0;flex:1;border:1.5px solid var(--screen-gold);border-radius:26px;background:var(--quarter-tint);display:grid;grid-template-rows:26px auto 32px;align-items:center;justify-items:center;padding:8px 22px;gap:4px;box-shadow:inset 0 0 0 6px var(--screen-background)}
+.quarter-board .next-main {display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);align-items:center;gap:14px;min-width:0;width:100%;direction:ltr;text-align:center}
+.quarter-board .next-main .next-heading {grid-column:3;grid-row:1;min-width:0}
+.quarter-board .next-main .next-time {grid-column:2;grid-row:1;white-space:nowrap}
+.quarter-board .next-main .next-location {grid-column:1;grid-row:1;min-width:0}
 .quarter-board .next-label {font:700 22px/1.2 David,serif;letter-spacing:3px;color:var(--screen-gold);gap:25px}
 .quarter-board .next-service {gap:22px}
 .quarter-board .next-service strong {font:700 61px/1.05 David,serif}
@@ -1059,20 +1063,19 @@ button {
 .quarter-board .next-period {font-size:44px;letter-spacing:0}
 .quarter-board .next-countdown {font:26px/1.2 David,serif;color:var(--screen-gold);margin:0}
 .quarter-board .next-empty {font:30px/1.4 David,serif;text-align:center;max-width:600px}
-.quarter-board .board-dedication {position:static;inset:auto;width:auto;height:auto;min-height:0;min-width:0;border:1.5px solid var(--screen-border);border-radius:26px;background:var(--screen-card);padding:32px 40px;display:flex;flex-direction:column;justify-content:center}
-.tv-stage.quarter-board .board-dedication .tv-card {display:flex;flex-direction:column;justify-content:center;gap:18px;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--screen-text);text-align:center;height:auto}
-.quarter-board .board-dedication .tv-card h2 {font:700 47px/1.12 David,serif;color:var(--screen-gold);margin:0 0 10px;overflow-wrap:normal}
+.quarter-board .board-dedication,.quarter-board .board-announcements {position:static;inset:auto;width:auto;height:auto;min-height:0;min-width:0;border:1.5px solid var(--screen-border);border-radius:26px;background:var(--screen-card);padding:12px 24px;display:flex;flex:1;flex-direction:column;justify-content:center}
+.tv-stage.quarter-board .board-dedication .tv-card {display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--screen-text);text-align:center;height:auto}
+.quarter-board .board-dedication .tv-card h2 {font:700 36px/1.12 David,serif;color:var(--screen-gold);margin:0;overflow-wrap:normal}
 .quarter-board .board-dedication .tv-card p {display:block;margin:0;font:inherit;overflow-wrap:normal}
-.quarter-board .dedication-copy {display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:0;font:48px/1.18 David,serif;overflow-wrap:normal}
+.quarter-board .dedication-copy {display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:0;font:48px/1.15 David,serif;overflow-wrap:normal}
 .quarter-board .dedication-copy .dedication-type {font-size:.68em;color:var(--screen-gold)}
 .quarter-board .dedication-copy .dedication-name {font-weight:700}
 .quarter-board .dedication-copy .dedication-message,.quarter-board .dedication-copy .sponsor {font-size:.65em;font-family:David,serif}
 .quarter-board .board-dedication .tv-card .card-page {display:block;font:20px/1.2 David,serif;color:var(--quarter-muted)}
-.quarter-board .board-dedication .tv-card.announcement {font:var(--notice-size,38px)/1.24 David,serif;gap:.45em}
-.quarter-board .board-dedication .tv-card.announcement h2 {font-size:1.24em;margin:0;overflow-wrap:anywhere}
-.quarter-board .board-dedication .tv-card.announcement p {overflow-wrap:anywhere}
-.quarter-board .board-dedication .tv-card.announcement .eyebrow {font-size:.55em;color:var(--quarter-muted)}
-.quarter-board .board-dedication .tv-card.announcement .contact {font-size:.72em}
+.quarter-board .board-announcements .tv-card {display:flex;flex-direction:column;justify-content:center;gap:.35em;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--screen-text);text-align:center;height:auto;font:var(--notice-size,38px)/1.2 David,serif}
+.quarter-board .board-announcements .tv-card h2 {font:700 1.15em/1.12 David,serif;color:var(--screen-gold);margin:0;overflow-wrap:anywhere}
+.quarter-board .board-announcements .tv-card p {display:block;margin:0;font:inherit;overflow-wrap:anywhere}
+.quarter-board .board-announcements .tv-card .contact {font-size:.78em}
 .quarter-board .board-dedication .tv-card .availability-copy {font:27px/1.4 David,serif}
 .quarter-board .board-dedication .tv-card .availability-benefits {font:25px/1.4 David,serif}
 .quarter-board .availability-rates {font-family:David,serif;display:grid;grid-template-columns:1fr 1fr;gap:13px 48px;margin:6px auto 0;width:90%;padding-top:20px;border-top:1px solid var(--quarter-rule)}
@@ -1093,19 +1096,18 @@ button {
 .quarter-flow {isolation:auto}
 .quarter-day-heading {position:relative;z-index:3}
 
-/* The Erev Shabbos/Yom Tov card pairs the next prayer with today's candle lighting. */
-.quarter-board .next-minyan.has-candles {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch;padding:18px 22px;gap:20px}
-.quarter-board .next-minyan-pane,.quarter-board .next-candle-pane {min-width:0;display:grid;grid-template-rows:22px minmax(0,1fr) 88px 36px 30px;row-gap:6px;justify-items:center;align-items:center;text-align:center}
-.quarter-board .next-candle-pane {border-left:1px solid var(--screen-gold);padding-left:20px}
-.quarter-board .has-candles .next-label {grid-row:1;font-size:18px;letter-spacing:1.5px;gap:10px}
-.quarter-board .has-candles .next-heading {grid-row:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:0;max-width:100%}
-.quarter-board .has-candles .next-service strong {font-size:42px;line-height:1.05}
-.quarter-board .has-candles .next-time {grid-row:3;font-size:82px;letter-spacing:-2px}
-.quarter-board .has-candles .next-period {font-size:34px;letter-spacing:0}
-.quarter-board .has-candles .next-location {grid-row:4}
-.quarter-board .has-candles .next-place {font-size:32px}
-.quarter-board .has-candles .next-countdown {grid-row:5;font-size:24px}
-.quarter-board .has-candles .candle-title {font:700 42px/1.05 David,serif;color:var(--screen-gold)}
-.quarter-board .has-candles .candle-title.is-long {font-size:32px}
-.quarter-board .has-candles .candle-service strong {font-size:34px}
-.quarter-board .has-candles .next-empty {grid-row:2 / 5}
+.tv-stage.quarter-board .board-dedication .dedication-available {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px 22px;align-items:center}
+.quarter-board .dedication-available h2 {grid-column:1/-1}
+.quarter-board .board-dedication .dedication-available .availability-copy {grid-column:1;grid-row:2;font-size:24px;line-height:1.2}
+.quarter-board .board-dedication .dedication-available .availability-benefits {grid-column:1;grid-row:3;font-size:23px;line-height:1.2}
+.quarter-board .dedication-available .availability-rates {grid-column:2;grid-row:2/4;grid-template-columns:1fr;gap:9px;width:100%;margin:0;padding:8px 0 8px 20px;border-top:0;border-left:1px solid var(--quarter-rule)}
+.quarter-board .dedication-available .availability-rates div {font-size:25px}
+
+/* Candle lighting is a separate full-width card below the next prayer. */
+.quarter-board .candle-lighting-box {flex:none}
+.quarter-board .candle-lighting-box .next-label {display:flex;align-items:center;width:100%}
+.quarter-board .candle-lighting-box .next-label::before,.quarter-board .candle-lighting-box .next-label::after {content:"";height:1px;flex:1;background:var(--screen-gold);opacity:.55}
+.quarter-board .candle-lighting-box .next-heading {display:flex;flex-direction:column;align-items:center;gap:3px}
+.quarter-board .candle-lighting-box .candle-title {font:700 32px/1.05 David,serif;color:var(--screen-gold)}
+.quarter-board .candle-lighting-box .candle-title.is-long {font-size:28px}
+.quarter-board .candle-lighting-box .candle-service strong {font-size:40px}

@@ -26,11 +26,11 @@ export function nextMinyanHTML(next, instant) {
   const units = [hours ? `${hours} hour${hours === 1 ? '' : 's'}` : '', rest ? `${rest} minute${rest === 1 ? '' : 's'}` : ''].filter(Boolean);
   const countdown = remaining <= 0 ? 'now' : `in ${units.join(' ')}`;
   const period = nextPeriod.formatToParts(new Date(next.at)).find(part => part.type === 'dayPeriod')?.value || '';
-  return `${label}<div class="next-heading"><div class="next-service" dir="rtl"><strong lang="he">${esc(next.name)}</strong></div></div><div class="next-time" dir="ltr"><bdi>${esc(next.time)}</bdi> <span class="next-period">${esc(period)}</span></div>${next.place ? `<div class="next-location"><span class="next-place" lang="he" dir="rtl">${esc(next.place)}</span></div>` : ''}<p class="next-countdown">${countdown}</p>`;
+  return `${label}<div class="next-main"><div class="next-heading"><div class="next-service" dir="rtl"><strong lang="he">${esc(next.name)}</strong></div></div><div class="next-time" dir="ltr"><bdi>${esc(next.time)}</bdi> <span class="next-period">${esc(period)}</span></div><div class="next-location">${next.place ? `<span class="next-place" lang="he" dir="rtl">${esc(next.place)}</span>` : ''}</div></div><p class="next-countdown">${countdown}</p>`;
 }
 export function candleLightingHTML(candle, instant) {
   const period = nextPeriod.formatToParts(new Date(candle.at)).find(part => part.type === 'dayPeriod')?.value || '';
-  return `<div class="next-label">CANDLE LIGHTING</div><div class="next-heading"><div class="candle-title${String(candle.title).length > 16 ? ' is-long' : ''}" lang="he" dir="rtl">${esc(candle.title)}</div><div class="next-service candle-service" lang="he" dir="rtl"><strong>הדלקת נרות</strong></div></div><div class="next-time" dir="ltr"><bdi>${esc(candle.time)}</bdi> <span class="next-period">${esc(period)}</span></div><p class="next-countdown">${esc(candleCountdownText(candle.at, instant))}</p>`;
+  return `<div class="next-label">CANDLE LIGHTING</div><div class="next-main"><div class="next-heading"><div class="candle-title${String(candle.title).length > 16 ? ' is-long' : ''}" lang="he" dir="rtl">${esc(candle.title)}</div><div class="next-service candle-service" lang="he" dir="rtl"><strong>הדלקת נרות</strong></div></div><div class="next-time" dir="ltr"><bdi>${esc(candle.time)}</bdi> <span class="next-period">${esc(period)}</span></div><div class="next-location"></div></div><p class="next-countdown">${esc(candleCountdownText(candle.at, instant))}</p>`;
 }
 
 // Kept for existing editor imports. A notice is always one complete card.
@@ -60,17 +60,19 @@ export class DisplayView {
     host.innerHTML = `<div class="tv-stage quarter-board"><div class="tv-preview-label" hidden>PRIVATE PREVIEW · NOT THE LIVE SCREEN</div>
       <section class="quarter-panel quarter-zmanim" aria-label="זמני היום"></section>
       <main class="quarter-center">
+        <header class="quarter-brandbar"><div class="tv-brand" lang="he" dir="rtl"></div><div class="tv-current"><div class="tv-clock"></div><div class="tv-date"></div></div></header>
         <section class="quarter-focus">
-          <header class="quarter-brandbar"><div class="tv-brand" lang="he" dir="rtl"></div><div class="tv-current"><div class="tv-clock"></div><div class="tv-date"></div></div></header>
-          <section class="next-minyan" aria-label="Next minyan"></section>
+          <section class="next-minyan next-minyan-pane" aria-label="Next minyan"></section>
         </section>
+        <section class="candle-lighting-box next-candle-pane" aria-label="Candle lighting" hidden></section>
         <section class="board-dedication" aria-label="פרנס היום"></section>
+        <section class="board-announcements" aria-label="Announcements" aria-roledescription="Rotating announcements"></section>
       </main>
       <section class="quarter-panel quarter-prayers" aria-label="Daily prayer schedule"></section>
       <span class="connection-state" role="status"></span>
     </div>`;
     this.stage = host.firstElementChild;
-    for (const [key, selector] of Object.entries({brand:'.tv-brand',date:'.tv-date',clock:'.tv-clock',dedication:'.board-dedication',next:'.next-minyan',connection:'.connection-state'})) this[key] = this.stage.querySelector(selector);
+    for (const [key, selector] of Object.entries({brand:'.tv-brand',date:'.tv-date',clock:'.tv-clock',dedication:'.board-dedication',announcements:'.board-announcements',candles:'.candle-lighting-box',next:'.next-minyan',connection:'.connection-state'})) this[key] = this.stage.querySelector(selector);
     this.zmanimPanel = new QuarterPanel(this.stage.querySelector('.quarter-zmanim'), 'zmanim');
     this.prayerPanel = new QuarterPanel(this.stage.querySelector('.quarter-prayers'), 'prayers');
     this.resize = () => {
@@ -88,7 +90,7 @@ export class DisplayView {
       if (this.destroyed) return;
       this.zmanimPanel.invalidate();
       this.prayerPanel.invalidate();
-      this.dedicationKey = null;
+      this.dedicationKey = this.announcementKey = null;
       if (this.snapshot) this.update(this.snapshot, this.options);
     });
   }
@@ -108,20 +110,34 @@ export class DisplayView {
     const instant = preview ? snapshot.at : new Date(now).toISOString(), s = snapshot.schedule;
     this.stage.dataset.theme = theme || themeAt(snapshot.appearance, instant);
     this.stage.querySelector('.tv-preview-label').hidden = !preview;
-    const items = (snapshot.items || []).filter(i => i.startsAt <= instant && (!i.endsAt || instant < i.endsAt));
+    const items = (snapshot.items || []).filter(i => (!i.startsAt || i.startsAt <= instant) && (!i.endsAt || instant < i.endsAt));
     setHTML(this.brand, `<span class="brand-title" lang="he" dir="rtl">בית מדרש<br>דליקוואוד קאמענס</span><span class="brand-hebrew" lang="he" dir="rtl">${esc(s.shulName)}</span>`);
     setHTML(this.date, `<b dir="rtl">${esc(s.hebrewDate)}</b><span>${dateLabel(s.date)}</span>`);
     const clock = new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}).format(new Date(instant));
     if (this.clock.textContent !== clock) this.clock.textContent = clock;
+    const candle = candleLightingForScreen(s, instant);
+    this.stage.classList.toggle('has-candles', Boolean(candle));
+    this.candles.hidden = !candle;
+    setHTML(this.next, nextMinyanHTML(s.next, instant));
+    setHTML(this.candles, candle ? candleLightingHTML(candle, instant) : '');
     const dedications = items.filter(i => i.kind === 'dedication');
-    const cards = [...(dedications.length ? dedications : [availableDedication]), ...items.filter(i => i.kind === 'announcement')];
-    const notice = this.choose('dedication', cards, now);
-    this.stage.classList.toggle('sponsorship-available', notice === availableDedication);
-    this.dedication.setAttribute('aria-label',notice.kind === 'dedication' ? 'פרנס היום' : 'Announcements');
-    const dedicationHTML = notice === availableDedication ? availableDedicationHTML : cardHTML(notice);
-    if (setHTML(this.dedication, dedicationHTML) || this.dedicationKey !== dedicationHTML) {
-      this.dedicationKey = dedicationHTML;
+    const dedication = this.choose('dedication', dedications.length ? dedications : [availableDedication], now);
+    const notice = this.choose('announcement', items.filter(i => i.kind === 'announcement'), now);
+    this.announcements.hidden = !notice;
+    this.stage.classList.toggle('sponsorship-available', dedication === availableDedication);
+    const dedicationHTML = dedication === availableDedication ? availableDedicationHTML : cardHTML(dedication);
+    const dedicationChanged = setHTML(this.dedication, dedicationHTML);
+    const dedicationKey = dedicationHTML + ':' + this.dedication.clientHeight;
+    if (dedicationChanged || this.dedicationKey !== dedicationKey) {
+      this.dedicationKey = dedicationKey;
       this.fitDedicationSlot();
+    }
+    const announcementHTML = notice ? cardHTML(notice) : '';
+    const announcementChanged = setHTML(this.announcements, announcementHTML);
+    const announcementKey = announcementHTML + ':' + this.announcements.clientHeight;
+    if (announcementChanged || this.announcementKey !== announcementKey) {
+      this.announcementKey = announcementKey;
+      this.fitAnnouncementSlot();
     }
     const data = quarterSchedule(s, instant);
     const zmanimChanged = this.zmanimPanel.update(data, instant, {deferFit:true});
@@ -140,28 +156,12 @@ export class DisplayView {
       this.prayerPanel.refit();
     }
     this.prayerPanel.highlightNext(s.next, instant);
-    const candle = candleLightingForScreen(s, instant);
-    this.next.classList.toggle('has-candles', Boolean(candle));
-    this.next.setAttribute('aria-label', candle ? 'Next minyan and candle lighting' : 'Next minyan');
-    setHTML(this.next, candle
-      ? `<div class="next-minyan-pane">${nextMinyanHTML(s.next, instant)}</div><div class="next-candle-pane">${candleLightingHTML(candle, instant)}</div>`
-      : nextMinyanHTML(s.next, instant));
     const savedLabel = connection === 'cached' ? 'Using saved information' : stale ? 'Schedule update unavailable' : '';
     if (this.connection.textContent !== savedLabel) this.connection.textContent = savedLabel;
     this.connection.title = savedLabel && lastSyncAt ? `Last synced ${new Date(lastSyncAt).toLocaleString('en-US',{timeZone:'America/New_York'})} (New York)` : '';
     this.checkCapacity();
   }
   fitDedicationSlot() {
-    const announcement = this.dedication.querySelector('.announcement');
-    if (announcement) {
-      let size = 38;
-      announcement.style.setProperty('--notice-size',size+'px');
-      while (size > 24 && (this.dedication.scrollHeight > this.dedication.clientHeight + 1 || announcement.scrollHeight > announcement.clientHeight + 1)) {
-        size -= 2;
-        announcement.style.setProperty('--notice-size',size+'px');
-      }
-      return;
-    }
     const copy = this.dedication.querySelector('.dedication-copy');
     if (!copy) return;
     let size = 48;
@@ -171,8 +171,18 @@ export class DisplayView {
       copy.style.fontSize = size + 'px';
     }
   }
+  fitAnnouncementSlot() {
+    const card = this.announcements.querySelector('.announcement');
+    if (!card) return;
+    let size = 38;
+    card.style.setProperty('--notice-size', size+'px');
+    while (size > 24 && (this.announcements.scrollHeight > this.announcements.clientHeight+1 || card.scrollHeight > card.clientHeight+1)) {
+      size -= 2;
+      card.style.setProperty('--notice-size', size+'px');
+    }
+  }
   checkCapacity() {
-    this.warning = [...this.stage.querySelectorAll('.board-dedication,.quarter-panel,.quarter-focus')]
+    this.warning = [...this.stage.querySelectorAll('.board-dedication,.board-announcements,.quarter-panel,.quarter-focus,.candle-lighting-box')]
       .filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)
       .map(() => 'Screen content needs more space. Review the full preview before publishing.');
   }
