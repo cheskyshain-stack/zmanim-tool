@@ -1065,7 +1065,7 @@ button {
 .quarter-board .next-empty {font:30px/1.4 David,serif;text-align:center;max-width:600px}
 .quarter-board .board-dedication,.quarter-board .board-announcements {position:static;inset:auto;width:auto;height:auto;min-height:0;min-width:0;border:1.5px solid var(--screen-border);border-radius:26px;background:var(--screen-card);padding:12px 24px;display:flex;flex:1;flex-direction:column;justify-content:center}
 .tv-stage.quarter-board .board-dedication .tv-card {display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--screen-text);text-align:center;height:auto}
-.quarter-board .board-dedication .tv-card h2 {font:700 36px/1.12 David,serif;color:var(--screen-gold);margin:0;overflow-wrap:normal}
+.quarter-board .board-dedication .tv-card h2 {font:700 44px/1.12 David,serif;color:var(--screen-gold);margin:0;overflow-wrap:normal}
 .quarter-board .board-dedication .tv-card p {display:block;margin:0;font:inherit;overflow-wrap:normal}
 .quarter-board .dedication-copy {display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:0;font:48px/1.15 David,serif;overflow-wrap:normal}
 .quarter-board .dedication-copy .dedication-type {font-size:.68em;color:var(--screen-gold)}
