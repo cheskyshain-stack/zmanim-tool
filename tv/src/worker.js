@@ -116,6 +116,10 @@ async function handle(req, env) {
       if(!/^(20\d{2})-(0[1-9]|1[0-2])$/.test(month||''))throw new ApiError(422,'Choose a month between 2000 and 2099.');
       return json((await currentCalendar()).previewMonth(month));
     }
+    if(path === '/api/display/admin/hebrew-calendar' && req.method === 'GET') {
+      allow(who, 'dedication');
+      return json((await currentCalendar()).hebrewPreviewMonth(Object.fromEntries(url.searchParams)));
+    }
     if (path === "/api/display/admin/preview" && req.method === "POST") {
       const raw = await body(req), at = new Date(raw.at).toISOString();
       if (+new Date(at) < Date.parse("2000-01-01") || +new Date(at) > Date.parse("2100-01-01")) throw new ApiError(422, "Choose a preview between 2000 and 2099.");

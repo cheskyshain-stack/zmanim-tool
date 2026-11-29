@@ -394,6 +394,15 @@ dialog::backdrop {
 /* The sponsorship picker uses the same protected Hebrew/holiday calendar as preview. */
 .dedication-date-calendar{grid-column:1/-1;min-width:0;border-block:1px solid #ddd7c9;padding-block:20px;margin-block:4px}
 .calendar-day{min-width:0;overflow-wrap:anywhere}
+.hebrew-calendar-toolbar {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center}
+.hebrew-calendar-toolbar h2 {min-width:0;text-align:center;font-size:24px}
+.hebrew-calendar-jump {grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.hebrew-calendar-toolbar label {min-width:0;width:auto;margin:0}
+.hebrew-calendar-jump button {grid-column:1/-1;justify-self:start}
+.hebrew-month-grid .calendar-day {min-height:76px;justify-content:flex-start}
+.hebrew-month-grid .calendar-day strong {font:700 24px/1.2 David,serif;text-align:right}
+.dedication-editor textarea {min-height:220px;line-height:1.5}
+@media(max-width:650px){.hebrew-calendar-toolbar h2{font-size:22px}.hebrew-calendar-toolbar label{width:auto}.hebrew-month-grid .calendar-day{min-height:64px;padding:7px 4px}.hebrew-month-grid .calendar-day strong{font-size:22px}.hebrew-month-grid .calendar-holiday{font-size:11px}.hebrew-month-grid .calendar-weekday{font-size:10px;padding:5px 0}}
 .calendar-feedback:not(:empty){display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 0;color:#526276}
 .calendar-toolbar button:disabled{cursor:default}
 .dedication-date-picker summary{cursor:pointer;font-weight:600;min-height:44px;padding-block:12px}

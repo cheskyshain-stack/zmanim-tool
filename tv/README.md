@@ -159,7 +159,7 @@ its source event, prayer times, date ownership and expiration rules remain intac
 - All entry and screen date logic uses `America/New_York`. Stored instants are UTC. Date labels include EDT/EST where times are being reviewed.
 - Visibility is start-inclusive and end-exclusive. Public requests evaluate it on the server; the browser removes expired cards at the boundary and fetches at the next known start/end. The displayed clock advances from server time, so a mis-set device clock does not control visibility. Sunset and midnight also trigger refreshes. It also polls every 15 seconds to discover edits/new records without an admin visit.
 - DST gaps are rejected. Repeated November times require selecting the first or second occurrence; the extra choice appears only when relevant.
-- The dedication evening option is the preceding sunset through sunset on the selected daytime date, using the existing shul location and solar calculation. Civil-day mode is local midnight to the following midnight, including 23/25-hour days. Custom mode uses explicit instants. The editor shows the Hebrew/civil correspondence and exact timestamps.
+- The sponsorship editor uses a Hebrew month calendar and one multiline dedication field. A selected Hebrew day runs from the preceding shkia through that day's shkia, using the published shul location and existing solar calculation. The editor shows both calculated times; manual civil-day/custom timing controls are absent. Existing published civil-day/custom records retain their timing until edited and saved with the simplified form.
 - The 1920 x 1080 composition scales uniformly to 4K. Parnas Hayom and announcements keep independent cards and timers across refreshes and theme changes.
 - Each dedication displays for 15 seconds in the middle section. Each announcement keeps its saved display duration in the bottom section, defaulting to 25 seconds.
 - Each announcement is shown as one complete card, with saved line breaks and contact details. Preview flags content that exceeds the panel's capacity.
@@ -510,10 +510,14 @@ remain slightly smaller and lighter.
 
 ## Permanent Parnas Hayom area
 
-Sponsor and dedication names are optional. Publishing requires a sponsorship
-date and at least a dedication name, dedication text, or additional message.
-The optional privacy checkbox still hides an entered sponsor name publicly.
-Leaving the sponsor blank creates neither a sponsor row nor an anonymous label.
+The editor has one free-text box for the complete dedication, including names,
+purpose and sponsor wording, with intentional line breaks preserved. Publishing
+requires text and a selected Hebrew day. `contentMode: plain` uses the existing
+dedication-text field with `dedicationType: Custom`, so existing screen versions
+can still render it. No type/name/message/sponsor/anonymous fields are added to
+the simplified form. When editing a legacy record, its visible wording is combined
+in the box. An anonymous sponsor's private name remains private bookkeeping and
+never enters that text or either public/offline response.
 
 The shul name and clock remain in the center header. Parnas Hayom has its own
 permanent area below Next Minyan and any candle-lighting card. Multiple active
@@ -526,15 +530,17 @@ The on-screen admin can click the existing dedication to edit it, or the
 availability message to add a new draft, including using Enter or Space.
 Long copy remains complete and the shared admin preview flags capacity problems.
 
-Validation: `tests/dedication-model.test.mjs`, `tests/admin-screen-browser.mjs`,
-and `tests/dedication-header-browser.mjs` (set `DISPLAY_TEST_SCALE=2` for 4K).
-Development dedication fixtures are never written to a database or published.
-No migration or configuration change is needed.
+Validation: `tests/hebrew-sponsorship.test.mjs`, `tests/dedication-model.test.mjs`,
+`tests/hebrew-sponsorship-browser.mjs` and `tests/center-sections-browser.mjs`.
+The sponsorship browser workflow writes and archives local development fixtures
+only. No production records, migration or configuration change is needed.
 
-The dedication editor starts with the same English/Hebrew holiday calendar used
-by future previews. New drafts have no preselected sponsorship date. Selecting
-a day updates the Hebrew equivalent and exact New York display window using the
-existing sunset calculation; direct English and Hebrew entry remain available.
+The dedication editor opens a Hebrew month with Hebrew day numbers and holiday
+labels. Month arrows, month/year fields and Today use the shared Hebrew calendar,
+including both Adars and the variable lengths of Cheshvan and Kislev. Today changes
+at shkia. New drafts have no preselected day; editing opens the saved Hebrew month.
+Selecting a day supplies its Hebrew label and shkia-to-shkia New York timestamps.
+Preview opens at the selected day's beginning and initially shows the edited card.
 The screen dashboard lists current and scheduled dedications with an immediate
 Remove from screen action, also available at the top of a published dedication's
 editor. It uses the existing protected, version-checked hide endpoint and keeps

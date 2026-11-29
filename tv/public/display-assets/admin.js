@@ -1,3 +1,5 @@
+import {hebrewDatePicker} from './hebrew-date-picker.js';
+import {dedicationEditorText} from './dedication-content.js';
 import {YOM_TOV_CHOICES} from './notice-recurrence.js';
 import {previewCalendar} from './preview-calendar.js';
 import {mountScreenEditor} from './admin.screen.js';
@@ -167,6 +169,7 @@ const savedFold = (iso) => {
   }
 };
 function timing(s) {
+  if (s.kind === 'dedication') return `<section class="panel"><h2>Shkia to shkia</h2><input type="hidden" name="startLocal"><input type="hidden" name="endLocal"><p class="exact" id="exact-times">Choose a Hebrew date to see its shkia times.</p></section>`;
   const yearly = s.kind === 'announcement' ? `${select('Schedule', 'repeat', [['once','Choose dates'],['before-yom-tov','Every year before Yom Tov']], s.data.recurrence ? 'before-yom-tov' : 'once')}<div id="yearly-timing" ${s.data.recurrence ? '' : 'hidden'}><fieldset class="yom-tov-choices"><legend>Show before</legend>${YOM_TOV_CHOICES.map(([id,label])=>check(label,'before-'+id,!s.data.recurrence || s.data.recurrence.holidays.includes(id))).join('')}</fieldset><p class="muted">Starts two weeks before each selected Yom Tov and stops at sunset when it begins. Repeats every year using the Hebrew calendar.</p></div>` : '';
   return `<section class="panel"><h2>When it appears</h2>${yearly}<div id="one-time-timing" ${s.data.recurrence ? 'hidden' : ''}><div class="timing-shortcuts"><button type="button" data-shortcut="now">Start now</button><button type="button" data-shortcut="today">Today only</button><button type="button" data-shortcut="friday">Through Friday</button><button type="button" data-shortcut="custom">Choose dates</button></div><div class="grid">${input(s.kind === "schedule" ? "Becomes main schedule" : "Start date and time", "startLocal", s.startsAt ? localStamp(s.startsAt) : "", "datetime-local")}${input(s.kind === "schedule" ? "Regular schedule resumes" : "End date and time", "endLocal", s.endsAt ? localStamp(s.endsAt) : "", "datetime-local")}${fold("startFold", savedFold(s.startsAt))}${fold("endFold", savedFold(s.endsAt))}${s.kind !== "schedule" ? check("Until I turn it off", "untilOff", !!s.startsAt && !s.endsAt) : ""}</div></div><p class="exact" id="exact-times">Choose dates to see the exact New York timestamps.</p></section>`;
 }
@@ -175,23 +178,55 @@ async function edit(s, unsaved = false) {
   const d = s.data, kind = s.kind;
   let fields = "";
   if (kind === "announcement") fields = `${select("Start with a template", "template", [["", "Choose a template"], ...categories], d.category || "")}${input("Internal name (private)", "internalName", s.internalName)}${input("Visible title", "title", s.title, "text", 'maxlength="200" dir="auto"')}${select("Category", "category", categories, d.category || categories[6])}${area("Message", "message", d.message)}${input("Contact name (optional)", "contact", d.contact, "text", 'dir="auto"')}${input("Phone number (optional)", "phone", d.phone, "tel", 'dir="ltr"')}${select("Placement", "placement", [["automatic", "Automatic"], ["left", "Left"], ["right", "Right"], ["chol-hamoed", "Chol Hamoed announcements"]], d.placement || "automatic")}<p class="muted wide">Chol Hamoed announcements appear in the reserved weekday area only while the Chol Hamoed chart is displayed. They still follow the publication dates below.</p>${select("Priority", "priority", [["normal", "Normal"], ["important", "Important"], ["urgent", "Urgent"]], d.priority || "normal")}${select("Announcement area", "displayGroup", [["automatic", "Automatic"], ["hall", "Simcha Hall"], ["rav", "The Rav"], ["community", "Community"], ["support", "Support & services"], ["separate", "Separate area"]], d.displayGroup || "automatic")}${select("Position within area", "sectionPosition", [["automatic", "Automatic"], ["first", "First"]], d.sectionPosition || "automatic")}<p class="muted wide">Related notices share one larger area. Each notice stays complete and remains editable separately.</p>`;
-  if (kind === "dedication") fields = `${input("Internal name (private)", "internalName", s.internalName)}${input("Sponsor name / family (optional)", "sponsor", d.sponsor, "text", 'dir="auto"')}${check("Keep an entered sponsor name private (optional)", "anonymous", d.anonymous)}${select("Dedication type", "dedicationType", ["לע״נ", "לרפואה שלמה", "לזכות", "Custom"], d.dedicationType || "לע״נ")}${input("Dedication name (optional)", "dedicationName", d.dedicationName, "text", 'dir="auto"')}${area("Dedication text (optional)", "dedicationText", d.dedicationText, 500)}${area("Additional message (optional)", "message", d.message, 600)}<p class="muted wide">Names are optional. Add a dedication name, dedication text or an additional message. Dedication text and messages can contain multiple lines.</p>${select("Display window", "timing", [["evening", "Evening before through selected day"], ["civil", "Selected civil calendar day"], ["custom", "Custom start and end"]], d.timing || "evening")}<p class="muted wide">Evening: local sunset the preceding day until sunset on the selected date. Civil day: midnight to the next midnight in New York. The Hebrew date is the daytime date shown.</p><p id="date-equivalent" class="wide exact"></p>`;
+  if (kind === "dedication") fields = `${area('Dedication', 'dedicationText', dedicationEditorText(d), 2000)}<p class="muted wide">Write the full dedication exactly as you want it to appear, including names and the purpose. Line breaks are kept.</p>`;
   if (kind === "schedule") fields = `${input("Schedule name", "title", s.title)}${input("Internal name (private)", "internalName", s.internalName)}${input("Source Hebrew year", "sourceYear", d.source?.split(":")[1] || currentHebrewYear, "number", 'min="5700" max="5900"')}<label>Existing source schedule<select name="source" id="source"><option value="">Loading sources…</option></select></label>${input("Applies from (date)", "appliesFrom", d.appliesFrom, "date")}${input("Applies through (date)", "appliesTo", d.appliesTo, "date")}${input("Upcoming preview begins", "previewLocal", d.previewAt ? localStamp(d.previewAt) : "", "datetime-local")}${fold("previewFold", savedFold(d.previewAt))}${select("Portion replaced", "portion", [["all", "All portions provided by this source"], ["morning", "Shacharis / morning"], ["mincha", "Mincha"], ["maariv", "Maariv"]], d.portion || "all")}${input("Precedence (higher number wins)", "precedence", d.precedence || "", "number", 'min="1" max="999"')}${check("I reviewed overlaps and chose which schedule takes precedence", "overlapAcknowledged", false)}<div class="notice wide">Times come from the existing special schedule, not from this form. Applicable dates are separate from preview and activation dates. Built-in holiday rules still apply when this display rule ends.</div><p id="conflicts" class="warn wide"></p>`;
-  const datePicker = kind === 'dedication' ? `<section class="panel dedication-date-picker"><h2>Choose the sponsorship date</h2><div id="dedication-calendar" class="dedication-date-calendar wide"></div><p id="dedication-selection" class="exact" aria-live="polite">${d.sponsorshipDate ? esc(d.sponsorshipDate) : 'Choose a day from the calendar.'}</p><details id="dedication-manual-date"><summary>Enter an English or Hebrew date directly</summary><div class="grid">${input("Sponsorship date (English)", "sponsorshipDate", d.sponsorshipDate, "date")}<div><p class="muted">Or enter the Hebrew date:</p><div class="grid">${input("Day", "hebrewDay", "", "number", 'min="1" max="30"')}${select("Month", "hebrewMonth", [[7, "Tishrei"], [8, "Cheshvan"], [9, "Kislev"], [10, "Teves"], [11, "Shevat"], [12, "Adar"], [13, "Adar I"], [14, "Adar II"], [1, "Nissan"], [2, "Iyar"], [3, "Sivan"], [4, "Tammuz"], [5, "Av"], [6, "Elul"]], 7)}${input("Hebrew year", "hebrewYear", currentHebrewYear, "number", 'min="5700" max="5900"')}<button id="convert-date" type="button">Use Hebrew date</button></div></div></div></details></section>` : '';
-  page(`<button id="back">← Display dashboard</button><h1>${s.id ? "Edit" : "Add"} ${kind === "dedication" ? "פרנס היום" : kind === "schedule" ? "display schedule" : "announcement"}</h1><p class="subtitle">Only Publish makes an item eligible to appear. All times are America/New_York.</p>${kind === 'dedication' && s.id && s.status === 'published' && can('dedication') ? '<div class="dedication-remove-bar"><button type="button" id="remove-dedication" class="remove-from-screen">Remove from screen</button><span>Stops this dedication from appearing. Keeps it saved under Hidden.</span></div>' : ''}<div id="error" class="error" role="alert"></div><div class="form-layout"><form id="editor">${datePicker}<section class="panel"><h2>${kind === "schedule" ? "Schedule source" : "Content"}</h2><div class="grid">${fields}</div></section>${timing(s)}<div class="form-footer"><button type="button" id="cancel">Cancel</button><button type="button" id="draft">Save draft</button><button type="button" id="preview">Preview</button><button type="submit" class="primary">Publish</button></div></form><aside class="card-preview"><h2>Card preview</h2><div id="card-preview"></div><p id="length-warning" class="warn"></p><p class="muted">Parnas Hayom stays in the middle, and announcements rotate in the bottom section. Use the screen preview to check each card.</p></aside></div>`);
+  const datePicker = kind === 'dedication' ? `<section class="panel dedication-date-picker"><h2>Choose the Hebrew sponsorship date</h2><div id="dedication-calendar" class="dedication-date-calendar wide"></div><input type="hidden" name="sponsorshipDate" value="${esc(d.sponsorshipDate || '')}"><p id="dedication-selection" class="exact" aria-live="polite">Choose a Hebrew date.</p></section>` : '';
+  page(`<button id="back">← Display dashboard</button><h1>${s.id ? "Edit" : "Add"} ${kind === "dedication" ? "פרנס היום" : kind === "schedule" ? "display schedule" : "announcement"}</h1><p class="subtitle">Only Publish makes an item eligible to appear. All times are America/New_York.</p>${kind === 'dedication' && s.id && s.status === 'published' && can('dedication') ? '<div class="dedication-remove-bar"><button type="button" id="remove-dedication" class="remove-from-screen">Remove from screen</button><span>Stops this dedication from appearing. Keeps it saved under Hidden.</span></div>' : ''}<div id="error" class="error" role="alert"></div><div class="form-layout"><form id="editor" class="${kind === 'dedication' ? 'dedication-editor' : ''}">${datePicker}<section class="panel"><h2>${kind === "schedule" ? "Schedule source" : "Content"}</h2><div class="grid">${fields}</div></section>${timing(s)}<div class="form-footer"><button type="button" id="cancel">Cancel</button><button type="button" id="draft">Save draft</button><button type="button" id="preview">Preview</button><button type="submit" class="primary">Publish</button></div></form><aside class="card-preview"><h2>Card preview</h2><div id="card-preview"></div><p id="length-warning" class="warn"></p><p class="muted">Parnas Hayom stays in the middle, and announcements rotate in the bottom section. Use the screen preview to check each card.</p></aside></div>`);
   const form = document.querySelector("#editor"), el = (n) => form.elements[n];
-  let dateRequest = 0, syncedCivilDate = null, dedicationCalendar = null, recurrenceKey = '', recurrenceDates;
+  let dateRequest = 0, dateKey = '', dateDetails, dedicationCalendar = null, recurrenceKey = '', recurrenceDates;
   const value = () => {
     const fd = new FormData(form), data = {};
     for (const [key, val] of fd) data[key] = val;
     for (const c of form.querySelectorAll("[type=checkbox]")) data[c.name] = c.checked;
+    if (kind === 'dedication') Object.assign(data,{contentMode:'plain',timing:'evening',anonymous:d.anonymous===true,sponsor:d.anonymous?d.sponsor||'':''});
     const yearly = kind === 'announcement' && el('repeat').value === 'before-yom-tov';
     if (yearly) data.recurrence = {type:'before-yom-tov',holidays:YOM_TOV_CHOICES.filter(([id])=>el('before-'+id).checked).map(([id])=>id)};
-    return { id: s.id, version: s.version, kind, title: fd.get("title") || s.title || "", internalName: fd.get("internalName") || "", startLocal: yearly ? "" : el('startLocal')?.value || "", endLocal: yearly || fd.get("untilOff") ? "" : el('endLocal')?.value || "", startFold: fd.get("startFold"), endFold: fd.get("endFold"), data };
+    return { id: s.id, version: s.version, kind, title: fd.get("title") || s.title || "", internalName: fd.get("internalName") || (kind === 'dedication' ? s.internalName || "" : ""), startLocal: yearly ? "" : el('startLocal')?.value || "", endLocal: yearly || fd.get("untilOff") ? "" : el('endLocal')?.value || "", startFold: fd.get("startFold"), endFold: fd.get("endFold"), data };
+  };
+  const updateCard = v => {
+    document.querySelector('#card-preview').innerHTML = cardHTML({...v,title:v.title||'Your title',data:v.data});
+    document.querySelector('#length-warning').textContent = (v.data.message||'').length>220 || (v.data.dedicationText||'').length>180 || (v.title||'').length>70 ? 'This is a longer notice. Preview the full screen to check that its area has enough room before publishing.' : '';
   };
   const update = async () => {
     const request = ++dateRequest;
     const v = value();
+    if (kind === 'dedication') {
+      try {
+        const date = v.data.sponsorshipDate;
+        if (date) {
+          if (date !== dateKey) { dateKey = date; dateDetails = api('date','POST',{date}); }
+          const info = await dateDetails;
+          if (request !== dateRequest || !form.isConnected) return;
+          el('startLocal').value = localStamp(info.previousSunset);
+          el('endLocal').value = localStamp(info.sunset);
+          v.data.hebrewLabel = info.label;
+          document.querySelector('#dedication-selection').textContent = 'Selected: '+info.label;
+          const clock = iso => new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(iso));
+          document.querySelector('#exact-times').innerHTML = `Begins at shkia the evening before: <strong>${esc(clock(info.previousSunset))}</strong><br>Ends at shkia on ${esc(info.label)}: <strong>${esc(clock(info.sunset))}</strong>`;
+        } else {
+          dateKey = '';dateDetails = null;
+          el('startLocal').value = el('endLocal').value = '';
+          document.querySelector('#dedication-selection').textContent = 'Choose a Hebrew date.';
+          document.querySelector('#exact-times').textContent = 'Choose a Hebrew date to see its shkia times.';
+        }
+      } catch (error) {
+        if (request !== dateRequest || !form.isConnected) return;
+        dateKey = '';
+        document.querySelector('#exact-times').textContent = error.message;
+      }
+      updateCard(v);
+      return;
+    }
     const yearly = !!v.data.recurrence;
     if (kind === 'announcement') {
       document.querySelector('#yearly-timing').hidden = !yearly;
@@ -207,51 +242,11 @@ async function edit(s, unsaved = false) {
       }
       el(choice).closest("label").hidden = !ambiguous;
     }
-    if (kind === "dedication" && el("untilOff")) el("untilOff").closest("label").hidden = el("timing").value !== "custom";
-    el("endLocal").disabled = !!el("untilOff")?.checked;
-    if (kind === 'dedication' && el('timing').value === 'custom') el('startLocal').disabled = false;
+    el('endLocal').disabled = !!el('untilOff')?.checked;
     try {
-      let start = v.startLocal ? localToISO(v.startLocal, v.startFold) : null, end = v.endLocal ? localToISO(v.endLocal, v.endFold) : null;
-      if (kind === "dedication" && v.data.sponsorshipDate) {
-        const info = await api("date", "POST", { date: v.data.sponsorshipDate });
-        if (request !== dateRequest || !form.isConnected) return;
-        if (syncedCivilDate !== v.data.sponsorshipDate) {
-          el("hebrewDay").value = info.hebrew.dayOfMonth;
-          el("hebrewMonth").value = info.hebrew.month;
-          el("hebrewYear").value = info.hebrew.year;
-          syncedCivilDate = v.data.sponsorshipDate;
-        }
-        const chosenDate = info.label + " · " + info.date;
-        document.querySelector("#date-equivalent").textContent = chosenDate;
-        document.querySelector("#dedication-selection").textContent = 'Selected: ' + chosenDate;
-        v.data.hebrewLabel = info.label;
-        if (v.data.timing !== "custom") {
-          start = v.data.timing === "evening" ? info.previousSunset : info.civilStart;
-          end = v.data.timing === "evening" ? info.sunset : info.civilEnd;
-          el("startLocal").value = localStamp(start);
-          el("endLocal").value = localStamp(end);
-          el("startLocal").disabled = true;
-          el("endLocal").disabled = true;
-        } else {
-          el("startLocal").disabled = false;
-          el("endLocal").disabled = !!el('untilOff')?.checked;
-        }
-      }
-      if (kind === 'dedication' && !v.data.sponsorshipDate) {
-        document.querySelector('#dedication-selection').textContent = 'Choose a day from the calendar.';
-        document.querySelector('#date-equivalent').textContent = '';
-        syncedCivilDate = null;
-        if (v.data.timing !== 'custom') {
-          start = end = null;
-          el('startLocal').value = el('endLocal').value = '';
-          el('startLocal').disabled = el('endLocal').disabled = true;
-        }
-      }
-      document.querySelector("#exact-times").textContent = kind === 'dedication' && !v.data.sponsorshipDate && v.data.timing !== 'custom' ? 'Choose a sponsorship date to see the exact New York timestamps.' : `Starts: ${start ? formatInstant(start) : "Not set"} (New York) · Ends: ${end ? formatInstant(end) : "Until turned off"}`;
-    } catch (e) {
-      if (request !== dateRequest || !form.isConnected) return;
-      document.querySelector("#exact-times").textContent = e.message;
-    }
+      const start = v.startLocal ? localToISO(v.startLocal,v.startFold) : null, end = v.endLocal ? localToISO(v.endLocal,v.endFold) : null;
+      document.querySelector('#exact-times').textContent = `Starts: ${start ? formatInstant(start) : 'Not set'} (New York) · Ends: ${end ? formatInstant(end) : 'Until turned off'}`;
+    } catch (error) { document.querySelector('#exact-times').textContent = error.message; }
     if (yearly) {
       const key = JSON.stringify(v.data.recurrence);
       if (key !== recurrenceKey) {
@@ -269,8 +264,7 @@ async function edit(s, unsaved = false) {
       }
     }
     if (kind !== "schedule") {
-      document.querySelector("#card-preview").innerHTML = cardHTML({ ...v, title: v.title || "Your title", data: v.data });
-      document.querySelector("#length-warning").textContent = (v.data.message || "").length > 220 || (v.data.dedicationText || "").length > 180 || (v.title || "").length > 70 || (v.data.dedicationName || "").length > 70 || (v.data.sponsor || "").length > 70 ? "This is a longer notice. Preview the full screen to check that its area has enough room before publishing." : "";
+      updateCard(v);
     } else {
       document.querySelector("#card-preview").innerHTML = '<div class="notice">Use Preview to see this schedule with the actual Shul View layout and next minyan.</div>';
       document.querySelector("#conflicts").textContent = items.some((i) => i.id !== s.id && i.kind === "schedule" && i.status === "published" && i.data.appliesFrom <= v.data.appliesTo && v.data.appliesFrom <= i.data.appliesTo) ? "Another published display schedule covers these dates. Review the overlap and assign a distinct precedence." : "";
@@ -289,11 +283,11 @@ async function edit(s, unsaved = false) {
     update();
   };
   if (kind === 'dedication') {
-    dedicationCalendar = previewCalendar(document.querySelector('#dedication-calendar'),api,date => {
+    dedicationCalendar = hebrewDatePicker(document.querySelector('#dedication-calendar'),api,date => {
       el('sponsorshipDate').value = date;
       dirty = true;
       update();
-    },{initialDate:d.sponsorshipDate || '',description:'Choose a day for פרנס היום. Each day shows its English date, Hebrew date and holidays. Hebrew dates refer to daytime; the Evening option starts at sunset the day before.'});
+    },{initialDate:d.sponsorshipDate || ''});
     document.querySelector('#remove-dedication')?.addEventListener('click',async event => {
       const button = event.currentTarget;
       if (dirty && !await confirm('Remove this dedication without saving edits?', 'It will stop appearing and remain saved under Hidden. The unsaved edits will be discarded.', 'Remove from screen')) return;
@@ -305,7 +299,6 @@ async function edit(s, unsaved = false) {
   form.querySelectorAll("[data-shortcut]").forEach((b) => b.onclick = () => {
     const now = localStamp(), date = now.slice(0, 10);
     if (b.dataset.shortcut === "custom") {
-      if (kind === 'dedication') { el('timing').value = 'custom'; dirty = true; update(); }
       el("startLocal").focus();
       return;
     }
@@ -319,7 +312,6 @@ async function edit(s, unsaved = false) {
       el("endLocal").value = endDate + "T00:00";
       if (el("untilOff")) el("untilOff").checked = false;
     }
-    if (kind === "dedication") el("timing").value = "custom";
     dirty = true;
     update();
   });
@@ -330,19 +322,6 @@ async function edit(s, unsaved = false) {
       el("message").placeholder = { "Rav’s hours": "Enter availability, place and how to arrange a time.", "Simcha hall information": "Enter hall details and who to contact.", "Donation appeals": "Enter the purpose and how to contribute.", "Shiurim and events": "Enter topic, speaker, time and location.", "Simcha announcements": "Enter the celebration details approved for public display.", "Community services": "Enter the service, availability and contact.", "General reminders": "Enter a short, clear reminder." }[el("template").value];
       dirty = true;
       update();
-    }
-  };
-  if (kind === "dedication") document.querySelector("#convert-date").onclick = async () => {
-    const request = ++dateRequest;
-    try {
-      const info = await api("date", "POST", { hebrew: { day: el("hebrewDay").value, month: el("hebrewMonth").value, year: el("hebrewYear").value } });
-      if (request !== dateRequest || !form.isConnected) return;
-      el("sponsorshipDate").value = info.date;
-      dedicationCalendar.select(info.date);
-      dirty = true;
-      update();
-    } catch (e) {
-      if (request === dateRequest && form.isConnected) showError(e);
     }
   };
   if (kind === "schedule") {
@@ -399,6 +378,10 @@ async function edit(s, unsaved = false) {
 }
 async function preview(item = null, back = dashboard) {
   let initialAt = localStamp();
+  if (item?.kind === 'dedication' && item.data.sponsorshipDate) {
+    try { initialAt = localStamp((await api('date','POST',{date:item.data.sponsorshipDate})).previousSunset); }
+    catch(error) { showError(error); return; }
+  }
   if (item?.data.recurrence) {
     try {
       const windows = await api('recurrence','POST',{recurrence:item.data.recurrence});
@@ -418,6 +401,10 @@ async function preview(item = null, back = dashboard) {
       const loaded = await api("preview", "POST", { at: localToISO(document.querySelector("#at").value, document.querySelector("#fold").value), item });
       if(token!==previewRequest||!host.isConnected)return;
       result=loaded;
+      if (item && ['dedication','announcement'].includes(item.kind)) {
+        const id = item.id || 'unsaved-preview';
+        if (result.items.some(row=>row.id===id)) previewView.slots.set(item.kind,{id,at:Date.now()});
+      }
       previewView.update(result, { preview: true });
       const warnings = [...result.warnings, ...previewView.warning];
       document.querySelector("#warnings").hidden = !warnings.length;
