@@ -34,13 +34,19 @@ const server = http.createServer((req, res) => {
         assert.deepEqual(await notice.locator('.rain-notice p').allTextContents(), lines);
         assert.equal(await notice.locator('.page-header .header-icon').count(), design === 'new' ? 1 : 0);
         assert.equal(await notice.locator('.poster-rule').count(), design === 'old' ? 1 : 0);
+        assert.equal(await notice.locator('.rain-footer').count(), design === 'new' ? 1 : 0);
         assert.equal(await page.locator('#poster-break-even,#poster-break-day').count(), 0);
         const metrics = await notice.evaluate(sheet => {
           const rect = sheet.getBoundingClientRect(), css = getComputedStyle(sheet), zoom = rect.width / sheet.offsetWidth;
-          const boxes = [...sheet.querySelectorAll('.rain-notice p')].map(line => {
+          const boxes = [...sheet.querySelectorAll('.rain-notice p,.rain-footer p')].map(line => {
             const range = document.createRange(); range.selectNodeContents(line); return range.getBoundingClientRect();
           });
+          const words = sheet.querySelector('.rain-words'), range = document.createRange(); range.selectNodeContents(words);
+          const highlight = words.getBoundingClientRect(), text = range.getBoundingClientRect();
+          const footer = sheet.querySelector('.rain-footer');
           return { width: sheet.offsetWidth, height: sheet.offsetHeight,
+            highlightPadding: (highlight.width - text.width) / zoom,
+            footerGap: footer ? (footer.getBoundingClientRect().top - highlight.bottom) / zoom : null,
             overflow: sheet.scrollWidth > sheet.clientWidth || sheet.scrollHeight > sheet.clientHeight,
             outside: boxes.some(box => box.left < rect.left + parseFloat(css.paddingLeft) * zoom - 1
               || box.right > rect.right - parseFloat(css.paddingRight) * zoom + 1
@@ -52,7 +58,11 @@ const server = http.createServer((req, res) => {
         assert.equal(metrics.width, 816); assert.equal(metrics.height, 1056);
         assert(!metrics.overflow && !metrics.outside && !metrics.overlap, JSON.stringify({ width, design, metrics }));
         assert.equal(metrics.framed, design === 'old');
-        if (design === 'new') assert(metrics.rule);
+        if (design === 'new') {
+          assert(metrics.rule);
+          assert(metrics.highlightPadding >= 20 && metrics.highlightPadding <= 26, 'Highlight hugs the text: ' + JSON.stringify(metrics));
+          assert(metrics.footerGap > 12, 'Footer stays clear of the notice');
+        }
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         return notice;
       };
@@ -63,6 +73,9 @@ const server = http.createServer((req, res) => {
         assert((pdf.toString('latin1').match(/\/MediaBox \[[^\]]+\]/g) || []).every(box => box === '/MediaBox [0 0 612 792]'));
         const text = execFileSync('pdftotext', ['-raw', '-', '-'], { input: pdf, encoding: 'utf8' });
         for (const line of lines.filter(line => /^[A-Za-z]/.test(line))) assert(text.includes(line));
+        if (await page.locator('.rain-footer').count()) {
+          assert(text.includes('Bais Medrash of Lakewood Commons') && text.includes('44 Coles Way Lakewood, NJ 08701'), 'The standard shul footer reaches paper');
+        }
         assert(!/A reminder|Beginning with|Please remember|Shemoneh|December|2026|לברכה/.test(text), 'Only the original notice wording reaches paper');
         if (output) fs.writeFileSync(path.join(output, width + '-' + name + '.pdf'), pdf);
         await page.emulateMedia({ media: 'screen' }); await settle();

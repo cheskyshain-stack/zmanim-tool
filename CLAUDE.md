@@ -119,7 +119,9 @@ Pages with just one design remain available with either selection. Keep
 plus/minus/Current controls and position/focus during changes.
 The ותן טל ומטר notice is under Other schedules and uses this same design switch.
 New design uses the chart header and building picture; Old design keeps the framed
-letterhead and underlined reference copy. Keep only Starting, the starting night,
+letterhead and underlined reference copy. New design fits the Hebrew highlight to
+the text with a little padding and uses the standard shul name/address footer.
+Keep the notice wording to Starting, the starting night,
 the reference (אור ליום ...) line on ordinary weeknights, and ותן טל ומטר.
 For Motzaei Shabbos, omit אור ליום because the English night is already clear.
 Do not add explanatory wording, dates or לברכה to the printed notice. Screen-only
