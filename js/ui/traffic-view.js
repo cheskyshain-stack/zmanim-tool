@@ -16,7 +16,7 @@ const TRAFFIC_RANGES = [
 const TRAFFIC_PAGES = {
   '/': 'Home', '/week/': 'Weekly zmanim', '/chart/': 'Zmanim chart',
   '/schedules/': 'Special schedules', '/donate/': 'Donate', '/tv/': 'Shul View',
-  '/display/': 'Former display address', '/texts/': 'Messages', '/admin/': 'Admin', '/admin/index.html': 'Admin',
+  '/display/': 'Former display address', '/texts/': 'Schedule messages', '/admin/': 'Admin', '/admin/index.html': 'Admin',
   '/seats/': 'Seats', '/seats/index.html': 'Seats', '/texts/index.html': 'Schedule messages', '/messages/': 'Shul Messages', '/messages/index.html': 'Shul Messages', '/calendar/': 'Shul Messages', '/calendar/index.html': 'Shul Messages', '/admin/calendar/': 'Shul Messages', '/admin/calendar/index.html': 'Shul Messages',
 };
 const TRAFFIC_DEVICES = { mobile: 'Phone', desktop: 'Desktop', tablet: 'Tablet' };
@@ -90,8 +90,9 @@ function trafficValidateRange(start, end, today = trafficToday()) {
   return '';
 }
 function trafficPageName(path) {
-  const value = String(path || '').split('?')[0];
-  return TRAFFIC_PAGES[value] || TRAFFIC_PAGES[`${value}/`] || value || 'Page not supplied';
+  const value = String(path || '').split(/[?#]/)[0];
+  const canonical = value.replace(/\/index\.html$/i, '/');
+  return TRAFFIC_PAGES[canonical] || TRAFFIC_PAGES[`${canonical}/`] || value || 'Page not supplied';
 }
 function trafficReferrer(key) {
   if (!key || key === '(none)' || key === '(direct)') return 'Direct / no referrer';
@@ -165,7 +166,7 @@ function trafficAdminStats(data) {
   if (!Number.isFinite(until) || !group || !['complete', 'partial'].includes(group.status)) {
     return { views: null, status: 'unavailable' };
   }
-  const adminRows = (group.rows || []).filter((row) => ['/admin/', '/admin/index.html'].includes(String(row.key ?? row.path ?? '').split('?')[0]));
+  const adminRows = (group.rows || []).filter((row) => ['/admin', '/admin/', '/admin/index.html'].includes(String(row.key ?? row.path ?? '').split('?')[0]));
   const validRows = adminRows.filter((row) => trafficKnown(row.views));
   const views = validRows.reduce((total, row) => total + row.views, 0);
   if (group.status === 'complete' && validRows.length === adminRows.length) return { views, status: 'complete' };
@@ -179,7 +180,7 @@ function trafficAdminActivity(data) {
     : count.status === 'unavailable' ? 'A reliable count is not available for this range yet. This does not mean nobody opened the admin.'
       : count.status === 'partial' ? 'Recorded opens from the available page data. This range is incomplete, so the total may be higher.'
         : 'An open is counted after the admin is unlocked. Reloads count again; changing admin tabs does not.';
-  const browser = excluded === true ? 'This browser is excluded from the count.'
+  const browser = excluded === true ? 'This browser is excluded from website page-view counts.'
     : excluded === false ? 'This browser has no counting exclusion set.' : 'This browser’s exclusion setting could not be read.';
   return `<section class="traffic-panel traffic-admin-activity" aria-label="Admin activity">
     <div class="traffic-admin-count"><h3>Admin page opens</h3>${count.status === 'partial' ? '<span class="traffic-admin-qualifier">Recorded</span>' : ''}<strong>${trafficEsc(value)}</strong></div>
@@ -395,7 +396,7 @@ function trafficContent(data, range) {
     'This selected period was collected successfully and reported zero views. Analytics blockers and device opt-outs can prevent visits from being counted.', 'quiet'));
   return `${trafficSummary(data, daily)}${trafficAdminActivity(data)}${notices.join('')}${trafficDaily(data, daily)}
     <div class="traffic-breakdowns">
-      ${trafficBreakdown(data, 'page', 'Pages viewed', 'Which pages were opened. Entry visits show where a visit began.', { wide: true, visits: true, paths: true, name: trafficPageName, label: 'Page' })}
+      ${trafficBreakdown(data, 'page', 'Pages viewed', 'Which pages were opened. Entry visits show where a visit began. Former Calendar addresses are grouped under Shul Messages.', { wide: true, visits: true, paths: true, name: trafficPageName, label: 'Page' })}
       ${trafficBreakdown(data, 'device', 'Devices', 'Page views by device type.', { name: (key) => TRAFFIC_DEVICES[key.toLowerCase()] || key || 'Not supplied', label: 'Device' })}
       ${trafficBreakdown(data, 'referer', 'Referrers', 'The source attached to each page view, including internal links.', { name: trafficReferrer, label: 'Source' })}
     </div>${trafficPatterns(data, daily)}
@@ -425,7 +426,7 @@ function drawTraffic(container, options) {
       <div class="traffic-ranges" role="group" aria-label="Date range presets">${TRAFFIC_RANGES.map((choice) => `<button type="button" class="traffic-range${trafficSelection.preset === choice.key ? ' is-on' : ''}" data-traffic-preset="${choice.key}" aria-pressed="${trafficSelection.preset === choice.key}">${choice.label}</button>`).join('')}</div>
       <form id="traffic-range-form" class="traffic-range-form"><label>From<input type="date" name="start" value="${range.start}" max="${trafficToday()}" required></label><label>Through<input type="date" name="end" value="${range.end}" max="${trafficToday()}" required></label><button type="submit" class="traffic-apply">Apply dates</button><p class="traffic-range-error" id="traffic-range-error" role="alert"></p></form>
       <div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time · Same range for every panel</span></div><span id="traffic-freshness">Snapshot: ${trafficEsc(trafficStamp(trafficSnapshot))}</span></div>
-    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Calendar and announcement activity"></section><p id="traffic-load-status" class="traffic-load-status" role="status" aria-live="polite">Loading the selected record...</p><div id="traffic-body" class="traffic-body" aria-busy="true"><div class="traffic-loading">Reading recorded activity...</div></div>`}`;
+    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section><p id="traffic-load-status" class="traffic-load-status" role="status" aria-live="polite">Loading the selected record...</p><div id="traffic-body" class="traffic-body" aria-busy="true"><div class="traffic-loading">Reading recorded activity...</div></div>`}`;
   if (offline) return;
   const body = container.querySelector('#traffic-body');
   const activityHost = container.querySelector('#traffic-calendar-activity');
