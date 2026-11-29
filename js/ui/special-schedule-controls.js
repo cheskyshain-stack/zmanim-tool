@@ -116,6 +116,7 @@ export function specialScheduleControls(c) {
       </div></details>` : ''}
       ${c.printable ? `<div class="special-print-action">${printButtonHtml()}<span>${c.count} ${c.count === 1 ? 'sheet' : 'sheets'} · Letter · ${c.landscape ? 'Landscape' : 'Portrait'}</span></div>` : ''}
       ${c.copyText ? '<button type="button" class="copy-btn" id="poster-copy-btn">Copy text</button>' : ''}
+      <a class="special-letterhead-download" href="/assets/downloads/Lakewood-Commons-Letterhead.docx" download="Lakewood-Commons-Letterhead.docx">Download Word letterhead</a>
       <div id="poster-own"></div>
     </div></section><section class="special-preview" aria-label="Schedule preview">
       <div class="special-preview-tools no-print"><h3>Preview</h3><button type="button" data-poster-zmanim aria-pressed="false">Check zmanim</button><button type="button" data-poster-explain aria-pressed="false">Explain times</button></div>`;

@@ -117,6 +117,12 @@ Standalone Yom Kippur and its paired page also retain the after-Yom-Kippur sched
 in compact form. The whole-occasion page has that section separately, so do not repeat it there.
 Pages with just one design remain available with either selection. Keep
 plus/minus/Current controls and position/focus during changes.
+The admin Special schedules controls offer Download Word letterhead, linking to
+`assets/downloads/Lakewood-Commons-Letterhead.docx`. This is a blank Letter Word
+document with the current shul building/logo header and 10pt name/address footer
+in real, repeating header/footer sections. Keep the shul name bold and the body
+editable. This download control stays off paper and is not a conversion of the
+selected schedule. The assets build also carries the file in the offline copy.
 The ותן טל ומטר notice is under Other schedules and uses this same design switch.
 New design uses the chart header and building picture; Old design keeps the framed
 letterhead and underlined reference copy. New design fits the Hebrew highlight to
