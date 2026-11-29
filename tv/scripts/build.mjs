@@ -51,7 +51,7 @@ const assets=[];
 async function publicAssets(relative='display-assets'){
   for(const entry of await readdir(join(root,'dist',relative),{withFileTypes:true})){
     if(entry.isDirectory())await publicAssets(relative+'/'+entry.name);
-    else if(!/^(admin\.|preview-calendar\.)/.test(entry.name))assets.push('/'+relative+'/'+entry.name);
+    else if(!/^(admin\.|preview-calendar\.|hebrew-date-picker\.|dedication-content\.)/.test(entry.name))assets.push('/'+relative+'/'+entry.name);
   }
 }
 await publicAssets();

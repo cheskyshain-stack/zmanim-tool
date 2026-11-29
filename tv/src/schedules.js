@@ -11,7 +11,7 @@ import { resolveSettings, DEFAULT_SETTINGS } from "../../js/settings.js";
 import { minyanimForDay, chartMinyanimForDay, candleLightingForDay, clock } from "../../js/upcoming.js";
 import { dateFromSerial, excelSerial, shulNow } from "../../js/zmanim/solar.js";
 import { sunsetElev } from "../../js/zmanim/zmanim.js";
-import { hebrewDateExtended, hebrewYear, dateFromHebrew, jewishDateString, hasParsha, excelWeekday, hasTaanis, hasYomTov, hasRoshChodesh } from "../../js/hebrew-calendar.js";
+import { hebrewDateExtended, hebrewYear, dateFromHebrew, jewishDateString, JEWISH_MONTHS_HE, hasParsha, excelWeekday, hasTaanis, hasYomTov, hasRoshChodesh } from "../../js/hebrew-calendar.js";
 import { agendaDayKind, weeklyAgenda } from "../../js/ui/weekly-agenda.js";
 import { readerWeekIndex, weeklyReaderData } from "../../js/ui/weekly-reader.js";
 import { buildRoshHashanaPoster } from "../../js/posters/roshhashana.js";
@@ -414,13 +414,45 @@ function createScheduleCalendar(config) {
     return {date,day:i+1,hebrew:jewishDateString(serial,false),holidays:[...new Set([hasYomTov(serial,he,specialDays),hasTaanis(serial,he),hasRoshChodesh(serial,he)].filter(Boolean))]};
    })};
   }
-  return { settings, sunset, dateInfo, catalog, source, scheduleSnapshot, previewMonth };
+  const hebrewMonthYears = new Map();
+  function hebrewPreviewMonth({year,month,date} = {}, instant = new Date().toISOString()) {
+    const localDate = localStamp(instant).slice(0,10), info = dateInfo(localDate);
+    const today = instant >= info.sunset ? civil(excelSerial(new Date(localDate+'T12:00Z'))+1) : localDate;
+    const selected = dateInfo(date || today).hebrew;
+    year = year === undefined ? selected.year : Number(year);
+    month = month === undefined ? selected.month : Number(month);
+    if (!Number.isInteger(year) || year<5700 || year>5900) throw new RangeError('Choose a Hebrew year from 5700 to 5900.');
+    if(!hebrewMonthYears.has(year)) {
+      const values=[],first=dateFromHebrew(1,7,year),end=dateFromHebrew(1,7,year+1);
+      // Read month boundaries from the authoritative day-by-day Hebrew calendar.
+      // This also retains both Adars and the variable Cheshvan/Kislev lengths.
+      for(let serial=first;serial<end;serial++) {
+        const h=hebrewDateExtended(serial);
+        if(values.at(-1)?.month!==h.month) values.push({month:h.month,label:JEWISH_MONTHS_HE[h.month-1],serial});
+      }
+      if(hebrewMonthYears.size>=8)hebrewMonthYears.delete(hebrewMonthYears.keys().next().value);
+      hebrewMonthYears.set(year,values);
+    }
+    const months=hebrewMonthYears.get(year);
+    const index=months.findIndex(m=>m.month===month);
+    if(index<0)throw new RangeError('Choose a valid Hebrew month for this year.');
+    const first=months[index].serial,end=months[index+1]?.serial || dateFromHebrew(1,7,year+1),he={...settings,english:false};
+    const previous=index?{year,month:months[index-1].month}:{year:year-1,month:6};
+    const next=index<months.length-1?{year,month:months[index+1].month}:{year:year+1,month:7};
+    return {year,month,label:JEWISH_MONTHS_HE[month-1]+' '+hebrewYear(year),yearLabel:hebrewYear(year),today,previous,next,
+      months:months.map(({serial,...m})=>m),offset:excelWeekday(first)-1,days:Array.from({length:end-first},(_,index)=>{
+        const serial=first+index,label=jewishDateString(serial,false);
+        return {date:civil(serial),day:index+1,dayLabel:label.split(' ')[0],hebrew:label,
+          holidays:[...new Set([hasYomTov(serial,he,specialDays),hasTaanis(serial,he),hasRoshChodesh(serial,he)].filter(Boolean))]};
+      })};
+  }
+  return { settings, sunset, dateInfo, catalog, source, scheduleSnapshot, previewMonth, hebrewPreviewMonth };
 }
 
 let cachedConfigKey;
 let cachedCalendar;
 const defaultCalendar = createScheduleCalendar(bundledConfig);
-export const { settings, sunset, dateInfo, catalog, source, scheduleSnapshot, previewMonth } = defaultCalendar;
+export const { settings, sunset, dateInfo, catalog, source, scheduleSnapshot, previewMonth, hebrewPreviewMonth } = defaultCalendar;
 
 export function scheduleCalendar(published) {
   if (!published) return defaultCalendar;

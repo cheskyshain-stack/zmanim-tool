@@ -16,10 +16,11 @@ export function validate(raw, { dateInfo, source } = scheduleCalendar()) {
   if (!raw || typeof raw!=="object" || Array.isArray(raw)) throw new ApiError(422,"Enter a valid display item.");
   const kind = choice(raw.kind, ["announcement", "dedication", "schedule"]), status = choice(raw.status, ["draft", "published", "hidden", "archived"], "draft");
   const d = raw.data || {}, data = {};
+  const plainDedication = kind === 'dedication' && d.contentMode === 'plain';
   let startsAt = null, endsAt = null;
   if (d.recurrence && kind !== 'announcement') throw new ApiError(422, 'Yearly Yom Tov timing is only available for announcements.');
-  if (!d.recurrence && raw.startLocal) startsAt = localToISO(raw.startLocal, raw.startFold);
-  if (!d.recurrence && raw.endLocal) endsAt = localToISO(raw.endLocal, raw.endFold);
+  if (!d.recurrence && !plainDedication && raw.startLocal) startsAt = localToISO(raw.startLocal, raw.startFold);
+  if (!d.recurrence && !plainDedication && raw.endLocal) endsAt = localToISO(raw.endLocal, raw.endFold);
   if (endsAt && (!startsAt || endsAt <= startsAt)) throw new ApiError(422, "End must be after start.");
   let title = text(raw.title);
   const internalName = text(raw.internalName);
@@ -34,7 +35,8 @@ export function validate(raw, { dateInfo, source } = scheduleCalendar()) {
     if (status === "published" && (!title || !data.message)) throw new ApiError(422, "Enter a visible title and message.");
   }
   if (kind === "dedication") {
-    Object.assign(data, { sponsor: text(d.sponsor), anonymous: d.anonymous === true, dedicationType: choice(d.dedicationType, ["לע״נ", "לרפואה שלמה", "לזכות", "Custom"], "לע״נ"), dedicationName: text(d.dedicationName), dedicationText: text(d.dedicationText, 500), message: text(d.message, 600), sponsorshipDate: text(d.sponsorshipDate, 10), timing: choice(d.timing, ["evening", "civil", "custom"], "evening"), duration: Math.min(120, Math.max(25, Number(d.duration) || 35)) });
+    Object.assign(data, { sponsor: text(d.sponsor), anonymous: d.anonymous === true, dedicationType: plainDedication ? 'Custom' : choice(d.dedicationType, ["לע״נ", "לרפואה שלמה", "לזכות", "Custom"], "לע״נ"), dedicationName: plainDedication ? '' : text(d.dedicationName), dedicationText: text(d.dedicationText, plainDedication ? 2000 : 500), message: plainDedication ? '' : text(d.message, 600), sponsorshipDate: text(d.sponsorshipDate, 10), timing: plainDedication ? 'evening' : choice(d.timing, ["evening", "civil", "custom"], "evening"), duration: Math.min(120, Math.max(25, Number(d.duration) || 35)) });
+    if (plainDedication) data.contentMode = 'plain';
     title = "פרנס היום";
     if (data.sponsorshipDate) {
       const info = dateInfo(data.sponsorshipDate);
@@ -45,7 +47,7 @@ export function validate(raw, { dateInfo, source } = scheduleCalendar()) {
       }
     }
     if (status === "published" && !data.sponsorshipDate) throw new ApiError(422, "Enter a sponsorship date.");
-    if (status === "published" && !data.dedicationName && !data.dedicationText && !data.message) throw new ApiError(422, "Enter a dedication name, dedication text or additional message.");
+    if (status === "published" && !data.dedicationName && !data.dedicationText && !data.message) throw new ApiError(422, plainDedication ? 'Enter the dedication text.' : "Enter a dedication name, dedication text or additional message.");
   }
   if (kind === "schedule") {
     Object.assign(data, { source: text(d.source), appliesFrom: text(d.appliesFrom, 10), appliesTo: text(d.appliesTo, 10), portion: choice(d.portion, ["all", "morning", "mincha", "maariv"], "all"), precedence: Number(d.precedence) || 0, overlapAcknowledged: d.overlapAcknowledged === true });
@@ -70,6 +72,7 @@ export function conflicts(item, others) {
 export function publicItem(item) {
   const d = { ...item.data };
   if (item.kind === "dedication" && d.anonymous) delete d.sponsor;
+  if (item.kind === 'dedication' && d.contentMode === 'plain') { delete d.sponsor; delete d.anonymous; }
   delete d.overlapAcknowledged;
   return { id: item.id, kind: item.kind, title: item.title, startsAt: item.startsAt, endsAt: item.endsAt, data: d };
 }
