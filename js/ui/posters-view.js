@@ -35,6 +35,7 @@ import { buildSukkosPoster, buildSukkosShuavaPoster, SK_TEXT, SK_SHUAVA } from '
 import { buildPesachPoster, PS_TEXT } from '../posters/pesach.js';
 import { buildVasikinPoster, VS_TEXT } from '../posters/vasikin.js';
 import { buildChanukahPoster, CH_TEXT, toCell } from '../posters/chanukah.js';
+import { buildTalUmatarPoster, TAL_UMATAR_TEXT } from '../posters/tal-umatar.js';
 import { buildOwnPoster } from '../posters/own.js';
 import { renderOwnEditor } from './own-view.js';
 import { saveState } from '../storage.js';
@@ -143,6 +144,18 @@ function yearLabel(y) {
  *  can be built from, and how to draw it. A source is one option in the picker, carrying
  *  its own build() so this table is the only place that knows what a given poster needs. */
 const POSTERS = [
+  {
+    key: 'talumatar', label: TAL_UMATAR_TEXT.title, group: TAL_UMATAR_TEXT.title,
+    covers: y => `${TAL_UMATAR_TEXT.title} ${hebrewYear(y)}`,
+    when: built => when(built.evening),
+    starts: (year, settings) => buildTalUmatarPoster(year, settings)?.evening ?? null,
+    sources: (state, settings) => {
+      const { years, preferred } = posterYears(state);
+      return years.map(year => ({ id: String(year), year, label: yearLabel(year), preferred: year === preferred,
+        build: () => ({ poster: buildTalUmatarPoster(year, settings) }) }));
+    },
+    render: renderTalUmatarPoster,
+  },
   ...[
     { key: 'asarashacharis', label: 'עשרה בטבת · שחרית', build: buildAsaraShacharisPoster },
     { key: 'behabcheshvan', label: BEHAB_SHACHARIS_TEXT.afterSukkos, build: (y, s) => buildBehabShacharisPoster(y, 8, s, posterTables) },
@@ -616,6 +629,7 @@ function postersByDate(year, settings, state) {
 const POSTER_OCCASIONS = [
   'ראש השנה יום כיפור',
   'סוכות',
+  TAL_UMATAR_TEXT.title,
   'חנוכה',
   'עשרה בטבת',
   'פורים',
@@ -1029,12 +1043,12 @@ const isReckoned = (times) => times.length > 1 && times.every((t) => t.name);
  *
  *  Shared so the two posters cannot drift apart on the parts that are the shul rather than
  *  the occasion. */
-function posterShell(settings, body, legend = [], { dense = false, pair = false, landscape = false, chartHead = false, onepage = false, sukkos = false, vasikin = false, modernVasikin = false, both = false, chanukah = false, halfpage = false, shacharis = false, asaraDetailed = false } = {}) {
+function posterShell(settings, body, legend = [], { dense = false, pair = false, landscape = false, chartHead = false, onepage = false, sukkos = false, vasikin = false, modernVasikin = false, both = false, chanukah = false, halfpage = false, shacharis = false, asaraDetailed = false, rainNotice = false } = {}) {
   const rabbi = String(settings.headerRabbiLine || '').split('\n').filter(Boolean);
   const cls = `poster${dense ? ' is-dense' : ''}${pair ? ' is-pair' : ''}`
     + `${landscape ? ' is-landscape' : ''}${chartHead ? ' is-chart-head' : ''}`
     + `${onepage ? ' is-onepage' : ''}${sukkos ? ' is-sukkos' : ''}${vasikin ? ' is-vasikin' : ''}`
-    + `${modernVasikin ? ' is-modern-vasikin' : ''}${both ? ' is-both' : ''}${chanukah ? ' is-chanukah' : ''}${halfpage ? ' is-halfpage' : ''}${shacharis ? ' is-shacharis' : ''}${asaraDetailed ? ' is-asara-detailed' : ''}`;
+    + `${modernVasikin ? ' is-modern-vasikin' : ''}${both ? ' is-both' : ''}${chanukah ? ' is-chanukah' : ''}${halfpage ? ' is-halfpage' : ''}${shacharis ? ' is-shacharis' : ''}${asaraDetailed ? ' is-asara-detailed' : ''}${rainNotice ? ' is-rain-notice' : ''}`;
   const wordmark = `<img class="poster-wordmark" src="/assets/logo-text.png"
          alt="${escAttr(settings.shulName)}"${hebrewLang(settings.shulName)} width="1776" height="237">
     <div class="poster-subtitle"${hebrewLang(settings.headerSubtitle)}>${escAttr(settings.headerSubtitle)}</div>`;
@@ -1085,6 +1099,16 @@ function posterShell(settings, body, legend = [], { dense = false, pair = false,
           .map((l) => `<div dir="${l.dir}"${hebrewLang(l.text)}>${escAttr(l.text)}</div>`).join('')}</div>`
       : ''}
   </div>`;
+}
+
+function renderTalUmatarPoster(poster, settings, { modern = false } = {}) {
+  const body = `<div class="rain-notice">
+    <p class="rain-start" dir="ltr">${TAL_UMATAR_TEXT.starting}</p>
+    <p class="rain-night" dir="ltr">${escAttr(poster.englishNight)}</p>
+    ${poster.hebrewNight ? `<p class="rain-hebrew-night" lang="he">${escAttr(poster.hebrewNight)}</p>` : ''}
+    <p class="rain-words" lang="he">${TAL_UMATAR_TEXT.title}</p>
+  </div>`;
+  return posterShell(settings, body, [], { rainNotice: true, onepage: modern, chartHead: modern });
 }
 
 function renderShuvaPoster(poster, settings) {
@@ -2025,6 +2049,10 @@ const onePlain = (text, trace = null, explanation = '') => [{ text, underlined: 
  *  key, so adding a poster to the run and adding it here are the same word twice and a
  *  poster with no entry simply does not appear. */
 const ONEPAGE_SECTIONS = {
+  talumatar: p => [oneSection('', [
+    { label: TAL_UMATAR_TEXT.starting, times: onePlain(p.englishNight), note: p.hebrewNight },
+    { label: TAL_UMATAR_TEXT.title, times: [] },
+  ])],
   /* Less the three lines that are a whole block further down this same sheet, and less
      עשי"ת, which is a block of its own placed by date below. The סליחות sheet on its own keeps
      all of them: it is hung alone and has to say what happens on every morning it covers. */
@@ -2187,6 +2215,9 @@ function onePageRows(r) {
  *
  *  Nothing is dropped to make it fit: see fitOnePage, which sets the type instead. */
 function renderOnePagePoster(built, settings, { halfLetter = false, asaraShacharis = 'compact' } = {}) {
+  if (built.items?.length === 1 && built.items[0].key === 'talumatar') {
+    return renderTalUmatarPoster(built.items[0].poster, settings, { modern: true });
+  }
   if (halfLetter && built.items?.length === 1 && HALF_PAGE_POSTERS.has(built.items[0].key)) {
     const item = built.items[0];
     return renderHalfSchedulePoster(item.poster, item.key, settings, { asaraShacharis });
@@ -2852,10 +2883,11 @@ export function fitPoster(container) {
     fitSukkos(container);
     fitChanukah(container);
     fitModernVasikin(container);
+    fitRainNotices(container);
     fitHalfPage(container);
   };
   decide();
-  if (document.fonts.status !== 'loaded' && container.querySelector('.poster.is-halfpage,.poster.is-chanukah,.poster.is-modern-vasikin')) {
+  if (document.fonts.status !== 'loaded' && container.querySelector('.poster.is-halfpage,.poster.is-chanukah,.poster.is-modern-vasikin,.poster.is-rain-notice')) {
     document.fonts.ready.then(() => {
       if (document.body.contains(all[0])) keepPosition(container, decide);
     });
@@ -2865,6 +2897,29 @@ export function fitPoster(container) {
   if (fitHandler) window.removeEventListener('resize', fitHandler);
   fitHandler = () => { if (document.body.contains(all[0])) decide(); };
   window.addEventListener('resize', fitHandler);
+}
+
+/** Keep every notice line inside the chosen print margins, including after fonts load. */
+function fitRainNotices(container) {
+  for (const sheet of container.querySelectorAll('.poster.is-rain-notice')) {
+    if (sheet.classList.contains('is-onepage')) {
+      sheet.style.setProperty('--op-pad', `${chosenMargin}in`);
+      sheet.classList.toggle('is-mono', chosenInk === 'mono');
+    }
+    const fits = () => {
+      const r = sheet.getBoundingClientRect(), css = getComputedStyle(sheet), zoom = r.width / sheet.offsetWidth;
+      return [...sheet.querySelectorAll('.rain-notice p')].every(line => {
+        const range = document.createRange(); range.selectNodeContents(line); const box = range.getBoundingClientRect();
+        return box.left >= r.left + parseFloat(css.paddingLeft) * zoom - 1
+          && box.right <= r.right - parseFloat(css.paddingRight) * zoom + 1
+          && box.bottom <= r.bottom - parseFloat(css.paddingBottom) * zoom + 1;
+      });
+    };
+    for (let size = 1; size >= 0.6; size = Math.round((size - 0.02) * 100) / 100) {
+      sheet.style.setProperty('--rain-scale', size);
+      if (fits()) break;
+    }
+  }
 }
 
 /** Retain the full-page poster's type while tightening section gaps only when the
@@ -3107,6 +3162,7 @@ function resolveSpecialPage(entry, settings, year) {
   const modern = entry.whole || original?.own || original?.handout || entry.locations
     || chosenDesign === 'new' && (half || original?.key === 'vasikinboth' || original?.key !== 'shuva' && Boolean(ONEPAGE_SECTIONS[original?.key]));
   const render = () => {
+    if (original?.key === 'talumatar') return renderTalUmatarPoster(entry.value, settings, { modern });
     if (modern && original?.key === 'vasikinboth') return renderModernVasikinPoster(entry.value, settings);
     if (original?.handout) return renderShacharisHandout(entry.value, settings, { standalone: true });
     if (half) return renderHalfSchedulePoster(entry.value, original.key, settings, { standalone: true, asaraShacharis: entry.locations ? 'locations' : 'compact' });
@@ -3259,7 +3315,7 @@ export function renderPosters(container, state, routeChanged, tables) {
     margin: chosenMargin, padMin: OP_PAD_MIN, padMax: OP_PAD_MAX, padOriginal: OP_PAD, padSteps: padSteps(), padLabel,
     ink: chosenInk, brk: chosenBreak, orientation: chosenOrientation,
     canPad: entries.some(entry => entry.modern || entry.half),
-    canColumns: entries.some(entry => entry.modern && !entry.half && entry.poster?.key !== 'vasikinboth'), canTurn: entries.some(entry => !entry.modern && entry.poster?.orientations),
+    canColumns: entries.some(entry => entry.modern && !entry.half && !['vasikinboth', 'talumatar'].includes(entry.poster?.key)), canTurn: entries.some(entry => !entry.modern && entry.poster?.orientations),
     copyText: Boolean(!chosenCollection && primary?.value && primary.poster?.erevText),
     conflict: primary?.conflict, conflictPick, chartLabel,
   }) + `<div id="poster-sheet">${chosenPrintPages.length ? renderSpecialPrintJob(chosenPrintPages, plan, groups, catalog, resolve, year)

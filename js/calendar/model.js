@@ -1,4 +1,5 @@
 import { dateFromSerial, excelSerial } from '../zmanim/solar.js';
+import { rainPrayerFirstDay } from '../rain-prayer.js';
 import { hebrewDateExtended, jewishDateString, hebrewYear, dateFromHebrew, hasParsha, hasYomTov, hasRoshChodesh, hasTaanis, hasBehab, hasSpecialParsha, isShabbosMevarchim, JEWISH_MONTHS_HE } from '../hebrew-calendar.js';
 
 export const CALENDAR_TYPES = [
@@ -137,16 +138,7 @@ function calendarHoliday(serial, hebrew, settings, table) {
 }
 
 function calendarRainPrayer(serial, hebrew, settings) {
-  if (settings.inIsrael) return hebrew.month === 8 && hebrew.dayOfMonth === 7;
-  const year = dateFromSerial(serial).getUTCFullYear();
-  // The diaspora's first daytime date is normally Dec 5, Dec 6 before a Julian
-  // leap year. Gregorian/Julian century drift remains relevant after 2099.
-  // Its first recitation is the preceding evening; a Shabbos start waits until
-  // Motzaei Shabbos, displayed under Sunday's Hebrew date in the reference style.
-  const drift = Math.floor(year / 100) - Math.floor(year / 400) - 15;
-  let start = calendarSerial(`${year}-12-${String(5 + drift + ((year + 1) % 4 === 0 ? 1 : 0)).padStart(2, '0')}`);
-  if (dateFromSerial(start).getUTCDay() === 6) start++;
-  return serial === start;
+  return serial === rainPrayerFirstDay(hebrew.year, settings);
 }
 
 export function calendarMonth(month, settings, tables) {
