@@ -4284,11 +4284,11 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
 .rain-hebrew-night { font-size: calc(43pt * var(--rain-scale)); }
 .rain-words { font-size: calc(67pt * var(--rain-scale)); }
 .poster.is-rain-notice.is-onepage .page-header { flex: none; --sheet-header-scale: 0.88; padding-bottom: 17px; margin-bottom: 0; border-bottom: 1.5pt solid var(--op-rule); }
-.poster.is-rain-notice.is-onepage .rain-notice { justify-content: center; padding: 0 0 0.45in; gap: calc(0.3in * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-notice { justify-content: center; padding: 0 0 0.45in; gap: calc(0.2in * var(--rain-scale)); }
 .poster.is-rain-notice.is-onepage .rain-notice p { text-decoration: none; }
 .poster.is-rain-notice.is-onepage .rain-start { font-size: calc(37pt * var(--rain-scale)); }
-.poster.is-rain-notice.is-onepage .rain-night { font-size: calc(53pt * var(--rain-scale)); }
-.poster.is-rain-notice.is-onepage .rain-words { width: fit-content; padding: 0.1in 0.12in; margin-top: 0.07in; background: var(--op-band); font-size: calc(67pt * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-night { font-size: calc(64pt * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-words { width: fit-content; padding: 0.1in 0.12in; margin-top: 0.07in; background: color-mix(in srgb, var(--op-band) 55%, white); font-size: calc(80pt * var(--rain-scale)); }
 
 /* The divider belongs to the letterhead, above the Netz title and location. */
 .poster.is-modern-vasikin { --netz-scale: 1; padding: var(--op-pad, 0.2in); }
@@ -4324,6 +4324,8 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
 .netz-kippur .netz-rows { padding-top: 7px; }
 .netz-footer, .rain-footer { flex: none; width: 100%; margin-top: auto; padding-top: 8px; border-top: 1pt solid var(--op-rule); text-align: center; font-family: Georgia, serif; font-size: 8pt; line-height: 1.35; }
 .netz-footer p, .rain-footer p { margin: 0; }
+.rain-footer { font-size: 10pt; }
+.rain-footer p:first-child { font-weight: 700; }
 
 .onepage-times { font-weight: 700; text-align: left; }
 .onepage-line { display: block; }
