@@ -1477,6 +1477,13 @@ Count retries once. Keep activity entries with their successful mutation, and re
 the first tracking timestamp so older ranges show Not tracked or partial coverage.
 Operational counts include successful operations from excluded browsers. Sign-in
 history remains unchanged and owner-only. No new public feed or billing plan is added.
+The activity panel uses Shul Messages and Message access wording. Restore the
+existing saved messages session when the admin opens in a new tab; server ownership
+still controls the private activity endpoint. Keep the six current account/message
+metrics visible and retain three paused calendar-event metrics under Earlier
+calendar activity. Unknown coverage is unavailable, never measured zero. Group
+known page aliases, including index.html addresses, without changing their summed
+views or visits. `/texts/` is Schedule messages; legacy calendar paths join Shul Messages.
 
 An empty `/schedules/` replaces its current history entry with the congregation home
 page and updates the title/canonical URL. Legacy `/#schedules` behaves the same way.

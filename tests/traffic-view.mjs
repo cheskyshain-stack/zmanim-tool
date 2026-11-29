@@ -21,6 +21,7 @@ globalThis.trafficTest = {
   content: trafficContent, breakdown: trafficBreakdown, patterns: trafficPatterns,
   reconciliation: trafficReconciliation, periods: trafficChartPeriods, daily: trafficDaily,
   adminStats: trafficAdminStats, adminActivity: trafficAdminActivity,
+  pageName: trafficPageName, merge: trafficMerge,
   preset(key, snapshot) { trafficSelection = { preset: key }; trafficSnapshot = snapshot; return trafficWindow(); },
   selectPreset(key, now) { trafficSelectPreset(key, now); return { range: trafficWindow(), snapshot: trafficSnapshot, cached: trafficCache.size }; },
   keepResponse() { trafficCache.set('completed-window', {}); },
@@ -188,6 +189,22 @@ test('normalized and legacy referrer keys receive meaningful labels', () => {
   assert.equal(ui.referrer('example.com'), 'example.com');
 });
 
+test('current page names merge address aliases without losing recorded views', () => {
+  for (const path of ['/texts', '/texts/', '/texts/index.html?from=admin']) assert.equal(ui.pageName(path), 'Schedule messages');
+  for (const path of ['/messages/', '/messages/index.html', '/calendar/', '/admin/calendar/index.html']) assert.equal(ui.pageName(path), 'Shul Messages');
+  assert.equal(ui.pageName('/index.html'), 'Home');
+  assert.equal(ui.pageName('/week/index.html'), 'Weekly zmanim');
+  assert.equal(ui.pageName('/unknown/index.html'), '/unknown/index.html');
+  const rows = [{ key: '/texts/', views: 3, visits: 1 }, { key: '/texts/index.html', views: 4, visits: 2 },
+    { key: '/messages/', views: 5, visits: 2 }, { key: '/calendar/', views: 6, visits: 3 }];
+  const original = JSON.stringify(rows), merged = ui.merge(rows, ui.pageName);
+  assert.equal(merged.length, 2);
+  assert.equal(merged.find(row => row.name === 'Schedule messages').views, 7);
+  assert.equal(merged.find(row => row.name === 'Shul Messages').views, 11);
+  assert.equal(merged.reduce((n, row) => n + row.visits, 0), 8);
+  assert.equal(JSON.stringify(rows), original);
+});
+
 function hourly(since, until, select = () => true) {
   const rows = [];
   for (let at = Date.parse(since); at < Date.parse(until); at += 3600000) {
@@ -300,17 +317,18 @@ function adminReport(group = { status: 'complete', rows: [] }) {
   return report({ range: { start: '2026-10-02', end: '2026-10-02', since: '2026-10-02T04:00:00Z', until: '2026-10-03T04:00:00Z' }, groups: { page: group } });
 }
 
-test('admin opens use page views across the two admin addresses, excluding display control', () => {
+test('admin opens include address aliases while excluding display control', () => {
   const data = adminReport({ status: 'complete', rows: [
     { key: '/admin/', views: 6, visits: 0 },
     { key: '/admin/index.html', views: 3, visits: 1 },
+    { key: '/admin', views: 2, visits: 0 },
     { key: '/admin/display/', views: 90, visits: 50 },
     { key: '/admin/elsewhere', views: 20, visits: 20 },
     { key: '/', views: 50, visits: 20 },
   ] });
-  assert.equal(ui.adminStats(data).views, 9);
+  assert.equal(ui.adminStats(data).views, 11);
   assert.equal(ui.adminStats(data).status, 'complete');
-  assert.match(ui.adminActivity(data), /Admin page opens<\/h3><strong>9<\/strong>/);
+  assert.match(ui.adminActivity(data), /Admin page opens<\/h3><strong>11<\/strong>/);
 });
 
 test('admin history before tracking began is not presented as zero', () => {
@@ -340,7 +358,7 @@ test('admin zero requires complete page detail, while measured partial opens are
 test('admin exclusion indicator safely mirrors this browser stored exclusion', () => {
   try {
     context.localStorage = { getItem(key) { assert.equal(key, 'zmanim-nocount'); return '1'; } };
-    assert.match(ui.adminActivity(adminReport()), /This browser is excluded from the count/);
+    assert.match(ui.adminActivity(adminReport()), /This browser is excluded from website page-view counts/);
     context.localStorage = { getItem() { return null; } };
     assert.match(ui.adminActivity(adminReport()), /This browser has no counting exclusion set/);
     context.localStorage = { getItem() { throw new Error('storage unavailable'); } };
