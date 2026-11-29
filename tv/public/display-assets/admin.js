@@ -1,4 +1,5 @@
 import {hebrewDatePicker} from './hebrew-date-picker.js';
+import {keepPosition} from './admin.position.js';
 import {dedicationEditorText} from './dedication-content.js';
 import {YOM_TOV_CHOICES} from './notice-recurrence.js';
 import {previewCalendar} from './preview-calendar.js';
@@ -98,7 +99,7 @@ async function dashboard() {
       try {
         const snapshot = await api('preview','POST',{at:new Date().toISOString()});
         if (!host.isConnected || request !== dashboardLoad) return;
-        screenEditor = mountScreenEditor(host,{snapshot,items,can,onEdit:edit,onAdd:edit,onRemoveDedication:removeDedication,selectedArea:selectedScreenArea,onSelect:id => {selectedScreenArea=id;}});
+        mountCurrentScreen(host,snapshot);
       } catch (error) {
         if (!host.isConnected || request !== dashboardLoad) return;
         host.innerHTML = '<p class="notice">The screen could not load. Try Refresh screen, or open Saved items to manage your content.</p>';
@@ -108,6 +109,52 @@ async function dashboard() {
   } catch (e) {
     showError(e);
   }
+}
+function mountCurrentScreen(host,snapshot) {
+  screenEditor = mountScreenEditor(host,{snapshot,items,can,onEdit:edit,onAdd:edit,onRemoveDedication:removeDedication,onAnnouncementAction:manageScreenAnnouncement,selectedArea:selectedScreenArea,onSelect:id=>{selectedScreenArea=id;}});
+}
+async function manageScreenAnnouncement(item,action,button) {
+  if (!can('announcement') || item.kind !== 'announcement' || !['duplicate','hide','archive'].includes(action)) return;
+  if (action === 'archive' && !await confirm('Archive this announcement?', '“'+item.title+'” will stop appearing and remain saved in Archive.', 'Archive')) return;
+  const startedOn = navigation;
+  let result;
+  try { result = await api(`items/${item.id}/${action}`,'POST',{version:item.version}); }
+  catch(error) { if(!button.isConnected) { toast(error.message); return; } throw error; }
+  if (startedOn !== navigation) return;
+  if (action === 'duplicate') {
+    toast('Unpublished draft created. Review its dates.');
+    edit(result);
+    return;
+  }
+  const host = document.querySelector('#screen-editor');
+  let loaded,snapshot;
+  try { [loaded,snapshot] = await Promise.all([api('items'),api('preview','POST',{at:new Date().toISOString()})]); }
+  catch {
+    const error = Error(`The announcement was ${action === 'hide' ? 'hidden' : 'archived'}, but the list could not refresh. Tap Refresh screen.`);
+    if(!button.isConnected) { toast(error.message); return; }
+    throw error;
+  }
+  if (startedOn !== navigation || !host?.isConnected) return;
+  const focused = document.activeElement;
+  const rect = button.getBoundingClientRect();
+  const focusRemoved = focused === button && rect.top>=0 && rect.bottom<=innerHeight;
+  const oldRow = button.closest('.screen-item');
+  const rowIndex = [...(oldRow?.parentElement?.children || [])].indexOf(oldRow);
+  keepPosition(app,()=>{
+    items = loaded;
+    screenEditor?.destroy();
+    mountCurrentScreen(host,snapshot);
+    if (focusRemoved) {
+      const remaining = [...host.querySelectorAll('.screen-area-items [data-screen-edit]')];
+      const fallback = remaining[Math.min(Math.max(0,rowIndex),remaining.length-1)] || host.querySelector('#screen-add-announcement');
+      fallback?.focus({preventScroll:true});
+    }
+  });
+  if (focusRemoved) {
+    const target = document.activeElement,rect = target.getBoundingClientRect();
+    if (rect.top<0 || rect.bottom>innerHeight) target.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+  toast(action === 'hide' ? 'Announcement hidden. It remains saved under Hidden.' : 'Announcement archived.');
 }
 async function removeDedication(item, button) {
   if (!can('dedication') || item.kind !== 'dedication' || item.status !== 'published' || button?.disabled) return;
