@@ -4288,7 +4288,7 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
 .poster.is-rain-notice.is-onepage .rain-notice p { text-decoration: none; }
 .poster.is-rain-notice.is-onepage .rain-start { font-size: calc(37pt * var(--rain-scale)); }
 .poster.is-rain-notice.is-onepage .rain-night { font-size: calc(53pt * var(--rain-scale)); }
-.poster.is-rain-notice.is-onepage .rain-words { width: 100%; padding: 0.1in 0; margin-top: 0.07in; background: var(--op-band); font-size: calc(67pt * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-words { width: fit-content; padding: 0.1in 0.12in; margin-top: 0.07in; background: var(--op-band); font-size: calc(67pt * var(--rain-scale)); }
 
 /* The divider belongs to the letterhead, above the Netz title and location. */
 .poster.is-modern-vasikin { --netz-scale: 1; padding: var(--op-pad, 0.2in); }
@@ -4322,8 +4322,8 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
 .netz-row strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 .netz-kippur { margin-top: calc(26px * var(--netz-scale)); }
 .netz-kippur .netz-rows { padding-top: 7px; }
-.netz-footer { flex: none; width: 100%; margin-top: auto; padding-top: 8px; border-top: 1pt solid var(--op-rule); text-align: center; font-family: Georgia, serif; font-size: 8pt; line-height: 1.35; }
-.netz-footer p { margin: 0; }
+.netz-footer, .rain-footer { flex: none; width: 100%; margin-top: auto; padding-top: 8px; border-top: 1pt solid var(--op-rule); text-align: center; font-family: Georgia, serif; font-size: 8pt; line-height: 1.35; }
+.netz-footer p, .rain-footer p { margin: 0; }
 
 .onepage-times { font-weight: 700; text-align: left; }
 .onepage-line { display: block; }

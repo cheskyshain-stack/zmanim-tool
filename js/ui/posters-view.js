@@ -1102,12 +1102,13 @@ function posterShell(settings, body, legend = [], { dense = false, pair = false,
 }
 
 function renderTalUmatarPoster(poster, settings, { modern = false } = {}) {
+  const address = modern ? String(settings.footerAddress || '').trim().replace(/\s+(?=\d)/, '\n') : '';
   const body = `<div class="rain-notice">
     <p class="rain-start" dir="ltr">${TAL_UMATAR_TEXT.starting}</p>
     <p class="rain-night" dir="ltr">${escAttr(poster.englishNight)}</p>
     ${poster.hebrewNight ? `<p class="rain-hebrew-night" lang="he">${escAttr(poster.hebrewNight)}</p>` : ''}
     <p class="rain-words" lang="he">${TAL_UMATAR_TEXT.title}</p>
-  </div>`;
+  </div>${address ? `<footer class="rain-footer" dir="ltr">${address.split('\n').map(line => `<p>${escAttr(line)}</p>`).join('')}</footer>` : ''}`;
   return posterShell(settings, body, [], { rainNotice: true, onepage: modern, chartHead: modern });
 }
 
@@ -2908,7 +2909,7 @@ function fitRainNotices(container) {
     }
     const fits = () => {
       const r = sheet.getBoundingClientRect(), css = getComputedStyle(sheet), zoom = r.width / sheet.offsetWidth;
-      return [...sheet.querySelectorAll('.rain-notice p')].every(line => {
+      return [...sheet.querySelectorAll('.rain-notice p,.rain-footer p')].every(line => {
         const range = document.createRange(); range.selectNodeContents(line); const box = range.getBoundingClientRect();
         return box.left >= r.left + parseFloat(css.paddingLeft) * zoom - 1
           && box.right <= r.right - parseFloat(css.paddingRight) * zoom + 1
