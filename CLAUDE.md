@@ -117,6 +117,16 @@ Standalone Yom Kippur and its paired page also retain the after-Yom-Kippur sched
 in compact form. The whole-occasion page has that section separately, so do not repeat it there.
 Pages with just one design remain available with either selection. Keep
 plus/minus/Current controls and position/focus during changes.
+The ותן טל ומטר notice is under Other schedules and uses this same design switch.
+New design uses the chart header and building picture; Old design keeps the framed
+letterhead and underlined reference copy. Keep only Starting, the starting night,
+the reference (אור ליום ...) line on ordinary weeknights, and ותן טל ומטר.
+For Motzaei Shabbos, omit אור ליום because the English night is already clear.
+Do not add explanatory wording, dates or לברכה to the printed notice. Screen-only
+dates identify the selected year's notice. `rain-prayer.js` shares the calendar's
+first-recitation rule, including Friday-night deferral and civil-calendar drift.
+`tests/tal-umatar.mjs` and `tests/tal-umatar-browser.cjs` check the dates, exact copy,
+both designs, margins, saved selections, mixed print jobs and congregation view.
 The Occasion dropdown has Yom Tov, Rosh Chodesh and Other schedules sections.
 Rosh Hashana and Yom Kippur are one choice, opening the whole-occasion page with
 all its schedules. Netz is a separate direct choice for their combined Vasikin page.
