@@ -20,6 +20,10 @@ async function build(relative = "") {
   }
 }
 await build();
+// Use the site's shared synchronous scroll/focus preservation for admin redraws.
+await bundle({entryPoints:[join(root,'public/display-assets/admin.position.js')],
+  outfile:join(root,'dist/display-assets/admin.position.js'),bundle:true,format:'esm',platform:'browser',minify:true,
+  legalComments:'none',target:'es2022'});
 // Shared Hebrew-calendar timing is also used by the small admin time helpers.
 await bundle({entryPoints:[join(root,'public/display-assets/notice-recurrence.js')],
   outfile:join(root,'dist/display-assets/notice-recurrence.js'),bundle:true,format:'esm',platform:'browser',minify:true,

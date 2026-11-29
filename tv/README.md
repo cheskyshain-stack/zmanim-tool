@@ -446,6 +446,16 @@ dedication area also links to permitted dedication edits.
 
 **Saved items** retains the existing status filters, search, duplicate, hide and
 archive actions. The existing editor still controls dates, drafts and publication.
+Each active announcement card in a selected group also has **Edit announcement**,
+**Duplicate**, **Hide now** and **Archive** controls. Duplicate opens an unpublished
+copy with its dates cleared. Archive confirms the selected title and keeps a copy
+under Archive. Hide and Archive update the screen and counts in place, retaining
+the selected group, current scroll and a nearby keyboard focus target. A version
+conflict stays beside the card as an error; it never forces an overwrite. These
+controls use the existing protected action endpoints and are not shown on the
+public screen. `tests/inline-announcement-actions-browser.mjs` verifies the built
+admin at phone and desktop sizes against an in-memory API, including cancellation,
+version conflicts, duplicate-click protection and scrolling during a request.
 Nothing is published by selecting an area. Edits use capability-filtered records
 with their original version/timing; server permissions and validation are unchanged.
 The admin interaction module is excluded from the public offline asset cache.

@@ -377,6 +377,10 @@ dialog::backdrop {
 .screen-item h3{font-size:19px;margin:0 0 8px}
 .screen-item p{font-size:16px;line-height:1.5;white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
 .screen-item .screen-contact{margin-top:10px;font-weight:600}
+.screen-announcement-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
+.screen-announcement-actions button{width:100%;min-width:0}
+.screen-announcement-actions button[aria-disabled=true]{opacity:.5;cursor:wait}
+.screen-item .screen-action-feedback{color:#92392f;font-size:15px}
 .screen-dedication-controls{margin-top:20px}
 @media(max-width:700px){
  .screen-edit-intro,.screen-area-heading{flex-direction:column;gap:12px}
