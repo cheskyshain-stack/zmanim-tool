@@ -1070,7 +1070,7 @@ Export/Import in Settings moves it between devices.
   Use “Choose a campaign” in the existing subtitle line below Donate so the prompt
   does not add another row or extra scrolling.
   Opening a campaign closes the others, reveals Card · ACH and DAF, and reveals Zelle
-  only for Ravs Fund and Neileich. Give the expanded campaign heading and its payment choices one
+  only for Neileich while Ravs Fund Zelle is temporarily paused. Give the expanded campaign heading and its payment choices one
   continuous light background with a 3px gold line along the left of the active group.
   Use an overlay for that line so grouping adds no height or changes to content width.
   Payment methods are visibly separate rounded white buttons with an outline and subtle
@@ -1097,10 +1097,12 @@ Export/Import in Settings moves it between devices.
   Keep the condensed nonprofit information and plain EIN inside the contact footer
   at the bottom. The footer follows expanded forms and uses spare height above it
   when the page is short. Switching methods preserves entered payment forms.
-  Zelle is available inside Ravs Fund and Neileich, after Card · ACH and DAF, using its
+  Zelle is available inside Neileich, after Card · ACH and DAF, using its
   real brand mark in `GIVE_ICONS`. Store the recipient email on each campaign:
-  Ravs Fund uses `donations@baismedrashoflakewoodcommons.org`; Neileich uses
-  `donations@neileich.org`. Show the recipient name, banking-app instructions,
+  Neileich uses `donations@neileich.org`. Ravs Fund Zelle is temporarily removed
+  at the user's request. Its paused address is `donations@baismedrashoflakewoodcommons.org`;
+  restore it only when the user requests it. Keep Ravs Fund Card · ACH and DAF available.
+  Show the recipient name, banking-app instructions,
   Copy email button and shared reminder: Please include the purpose in your Zelle note.
   Keep the email selectable and let its copy row wrap on phones.
 - `main:not(.is-sheet-view)` is capped at 62rem and left aligned against the sidebar.

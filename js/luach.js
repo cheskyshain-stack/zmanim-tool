@@ -504,7 +504,7 @@ const DONATE = {
         },
         {
           title: 'Ravs Fund',
-          zelle: 'donations@baismedrashoflakewoodcommons.org',
+          // Zelle is temporarily paused. Restore only when the user requests it.
           href: 'https://secure.cardknox.com/ravsfundtzorcheishchuna',
         },
         {
