@@ -127,11 +127,13 @@ The ותן טל ומטר notice is under Other schedules and uses this same desi
 New design uses the chart header and building picture; Old design keeps the framed
 letterhead and underlined reference copy. New design fits the Hebrew highlight to
 the text with a little padding and uses a 10pt shul name/address footer, with the
-shul name bold. Its enlarged main lines, tighter spacing and lighter highlight
-follow the approved preview. Keep the shared Netz footer at its original size.
+shul name bold. Its enlarged main lines and lighter highlight follow the approved
+preview. The approved spelling is Motzai Shabbos, matching the weekly page. In New
+design, stack Motzai over Shabbos with a small gap between them and wider spacing
+around the phrase. Keep the shared Netz footer at its original size.
 Keep the notice wording to Starting, the starting night,
 the reference (אור ליום ...) line on ordinary weeknights, and ותן טל ומטר.
-For Motzaei Shabbos, omit אור ליום because the English night is already clear.
+For Motzai Shabbos, omit אור ליום because the English night is already clear.
 Do not add explanatory wording, dates or לברכה to the printed notice. Screen-only
 dates identify the selected year's notice. `rain-prayer.js` shares the calendar's
 first-recitation rule, including Friday-night deferral and civil-calendar drift.

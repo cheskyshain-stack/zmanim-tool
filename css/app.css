@@ -4284,10 +4284,11 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
 .rain-hebrew-night { font-size: calc(43pt * var(--rain-scale)); }
 .rain-words { font-size: calc(67pt * var(--rain-scale)); }
 .poster.is-rain-notice.is-onepage .page-header { flex: none; --sheet-header-scale: 0.88; padding-bottom: 17px; margin-bottom: 0; border-bottom: 1.5pt solid var(--op-rule); }
-.poster.is-rain-notice.is-onepage .rain-notice { justify-content: center; padding: 0 0 0.45in; gap: calc(0.2in * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-notice { justify-content: center; padding: 0 0 0.45in; gap: calc(0.42in * var(--rain-scale)); }
 .poster.is-rain-notice.is-onepage .rain-notice p { text-decoration: none; }
 .poster.is-rain-notice.is-onepage .rain-start { font-size: calc(37pt * var(--rain-scale)); }
 .poster.is-rain-notice.is-onepage .rain-night { font-size: calc(64pt * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-night.is-stacked { display: flex; flex-direction: column; gap: 0.12in; line-height: 1.05; }
 .poster.is-rain-notice.is-onepage .rain-words { width: fit-content; padding: 0.1in 0.12in; margin-top: 0.07in; background: color-mix(in srgb, var(--op-band) 55%, white); font-size: calc(80pt * var(--rain-scale)); }
 
 /* The divider belongs to the letterhead, above the Netz title and location. */

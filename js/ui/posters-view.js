@@ -1103,9 +1103,11 @@ function posterShell(settings, body, legend = [], { dense = false, pair = false,
 
 function renderTalUmatarPoster(poster, settings, { modern = false } = {}) {
   const address = modern ? String(settings.footerAddress || '').trim().replace(/\s+(?=\d)/, '\n') : '';
+  const stackedNight = modern && poster.englishNight === TAL_UMATAR_TEXT.motzaiShabbos;
+  const night = stackedNight ? poster.englishNight.split(' ').map(word => `<span>${escAttr(word)}</span>`).join(' ') : escAttr(poster.englishNight);
   const body = `<div class="rain-notice">
     <p class="rain-start" dir="ltr">${TAL_UMATAR_TEXT.starting}</p>
-    <p class="rain-night" dir="ltr">${escAttr(poster.englishNight)}</p>
+    <p class="rain-night${stackedNight ? ' is-stacked' : ''}" dir="ltr">${night}</p>
     ${poster.hebrewNight ? `<p class="rain-hebrew-night" lang="he">${escAttr(poster.hebrewNight)}</p>` : ''}
     <p class="rain-words" lang="he">${TAL_UMATAR_TEXT.title}</p>
   </div>${address ? `<footer class="rain-footer" dir="ltr">${address.split('\n').map(line => `<p>${escAttr(line)}</p>`).join('')}</footer>` : ''}`;
