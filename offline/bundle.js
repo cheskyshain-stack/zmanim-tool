@@ -12886,6 +12886,44 @@ function wirePdfButton(root, opts = {}) {
 }
 
 // ==== ui/print-page.js ====
+let currentPrintName = '';
+let heldPrintTitle = null;
+let printTitleEvents = false;
+
+function printDocumentName(label, year) {
+  const name = String(label ?? '').replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const suffix = Number.isInteger(year) ? hebrewYear(year) : '';
+  return suffix && !name.includes(suffix) ? `${name} ${suffix}`.trim() : name;
+}
+
+function restorePrintTitle() {
+  if (heldPrintTitle && document.title === heldPrintTitle.printed) document.title = heldPrintTitle.original;
+  heldPrintTitle = null;
+}
+
+function applyPrintTitle(name) {
+  const title = printDocumentName(typeof name === 'function' ? name() : name);
+  if (!title) return;
+  heldPrintTitle = { original: heldPrintTitle?.original ?? document.title, printed: title };
+  document.title = title;
+}
+
+function ensurePrintTitleEvents() {
+  if (printTitleEvents) return;
+  printTitleEvents = true;
+  window.addEventListener('beforeprint', () => { if (!heldPrintTitle) applyPrintTitle(currentPrintName); });
+  window.addEventListener('afterprint', restorePrintTitle);
+}
+
+// Android can return from print() while its native preview is still open.
+// Keep the suggested name until afterprint, rather than restoring it on return.
+function printDocument(name = currentPrintName) {
+  ensurePrintTitleEvents();
+  applyPrintTitle(name);
+  try { window.print(); }
+  catch (error) { restorePrintTitle(); throw error; }
+}
+
 // Printing.
 //
 // One button a screen, which opens the browser's own print dialog and lets the person
@@ -12899,14 +12937,13 @@ function wirePdfButton(root, opts = {}) {
 // pairView in ui/week-view.js), so there is nothing left that has to be assembled for the
 // dialog and pulled down afterwards. Printing is printing what is on the screen.
 
-/** The one print button a screen carries. Plain window.print(): everything on the screen
- *  is what goes to the dialog, and the choosing happens there. */
+/** The native print dialog uses the selected document's name and current paper layout. */
 function printButtonHtml(id = 'print-btn') {
   return `<button type="button" class="btn-primary print-btn" id="${id}">Print</button>`;
 }
 
-function wirePrintButton(root, id = 'print-btn') {
-  root.querySelector(`#${id}`)?.addEventListener('click', () => window.print());
+function wirePrintButton(root, id = 'print-btn', name) {
+  root.querySelector(`#${id}`)?.addEventListener('click', () => printDocument(name));
 }
 
 /* --- Which way up the paper goes ------------------------------------------------------
@@ -12934,7 +12971,10 @@ function wirePrintButton(root, id = 'print-btn') {
    wins the cascade against the landscape default there. That default is what a browser
    with no JavaScript gets, and it is the charts' orientation because the charts are the
    thing this site is for. */
-function setPrintPage(size) {
+function setPrintPage(size, name = '') {
+  ensurePrintTitleEvents();
+  currentPrintName = name;
+  if (!name) restorePrintTitle();
   clearCombinedChartPrint();
   let el = document.getElementById('print-page-size');
   if (!el) {
@@ -14391,7 +14431,7 @@ function renderSheet(container, state, sheet, onChange) {
 
   // A board is 11in across. See setPrintPage for why the document's one page size is set
   // from the view rather than from a named page in the stylesheet.
-  setPrintPage(printSize.css);
+  setPrintPage(printSize.css, () => printDocumentName(sheet.name || sheetLabel(sheet), sheet.hebrewYear));
   container.innerHTML = `
     <div class="sheet-toolbar no-print">
       <button id="back-btn">&larr; Back</button>
@@ -14436,7 +14476,7 @@ function renderSheet(container, state, sheet, onChange) {
   `;
   useStraightHebrewQuotes(container);
   container.querySelector('#back-btn').addEventListener('click', () => onChange({ back: true }));
-  container.querySelector('#print-btn').addEventListener('click', () => window.print());
+  wirePrintButton(container);
   container.querySelector('#chart-print-layout').addEventListener('change', event => {
     rememberChartPrintLayout(event.target.value);
     keepPosition(container, () => renderSheet(container, state, sheet, onChange));
@@ -15614,7 +15654,7 @@ function renderChartBrowser(container, state, opts = {}) {
     const activeLayout = spread.weekday ? printLayout : 'separate';
     const combinedPrint = isCombinedChartLayout(activeLayout);
     const printSize = chartPrintSize(activeLayout);
-    setPrintPage(printSize.css);
+    setPrintPage(printSize.css, () => printDocumentName(pdfName(spreadLabel(spread).english), spread.sheet.hebrewYear));
     const label = spreadLabel(spread);
     const nav = `
       <div class="week-nav no-print">
@@ -15665,7 +15705,7 @@ function renderChartBrowser(container, state, opts = {}) {
       disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint));
       if (highlightCurrentWeek) disposers.push(wireChartCurrentWeek(scope, state, settings, watch));
       scope.querySelector(`#${printId}`)?.addEventListener('click', () => selectPrint(scope));
-      wirePrintButton(scope, printId);
+      wirePrintButton(scope, printId, () => printDocumentName(pdfName(spreadLabel(entry).english), entry.sheet.hebrewYear));
       wirePdfButton(scope, { id: pdfId, host: () => pagesEl, name: () => pdfName(spreadLabel(entry).english),
         sheet: '.page', orientation: 'landscape', size: [printSize.width, printSize.height] });
       if (held) wireSecretTaps(pagesEl, () => { unlockNav(); draw(); });
@@ -21916,7 +21956,11 @@ function renderPosters(container, state, routeChanged, tables) {
     },
     onDelete: () => { state.own = (state.own || []).filter(sheet => sheet.id !== own.id); saveState(state); chosenPrintPages.shift(); chosen = null; commit(); },
   });
-  setPrintPage(plan.landscape ? 'letter landscape' : 'letter portrait');
+  setPrintPage(plan.landscape ? 'letter landscape' : 'letter portrait', () => {
+    const collection = SPECIAL_COLLECTIONS.find(item => item.kind === chosenCollection);
+    const names = [...new Set(entries.map(entry => entry.poster?.own?.name || (entry.whole ? entry.group : entry.label)))];
+    return printDocumentName(collection?.name || names.join(' + '), year);
+  });
   if (plan.frames.length && !plan.issues.length) wirePrintButton(container);
   layoutPosters(container);
 }
@@ -25491,8 +25535,9 @@ function renderWeek(container, state, onSerialChange, serial = null, opts = {}) 
   if (held) serials = (chartStretchSerials(showing, index, state) || serials)
     .filter(s => availableSerials.includes(s));
   const at = serials.indexOf(showing);
+  const printName = () => printDocumentName(`Weekly zmanim - ${weekTitle(showing, index)}`, hebrewDateExtended(showing).year);
   if (luach) {
-    setPrintPage('letter portrait');
+    setPrintPage('letter portrait', printName);
     renderWeeklyReader(container, { showing, index, state, settings, serials, onSerialChange,
       title: index.get(showing).week.parsha ? weekTitle(showing, index) : 'זמני השבוע' });
     return;
@@ -25512,7 +25557,7 @@ function renderWeek(container, state, onSerialChange, serial = null, opts = {}) 
   // A card is 8.5in across, and so is the two-card sheet: a column of times wants height
   // rather than width. See setPrintPage for why the document's one page size is set from
   // the view rather than from a named page in the stylesheet.
-  setPrintPage('letter portrait');
+  setPrintPage('letter portrait', printName);
 
   container.innerHTML = `
     ${
@@ -25614,7 +25659,7 @@ function renderWeek(container, state, onSerialChange, serial = null, opts = {}) 
       breakAtLineEnds(container, '.onepage-times');
     });
   } else if (onSheet) {
-    setPrintPage('letter landscape');
+    setPrintPage('letter landscape', printName);
     /* The columns are a different shape from the cards they came out of, so the times are
        sized again for them, and then again once the sheet has been scaled to the window.
 
@@ -25779,7 +25824,7 @@ function renderWeek(container, state, onSerialChange, serial = null, opts = {}) 
       onSerialChange(showing);
     };
     window.addEventListener('afterprint', restore);
-    window.print();
+    printDocument(printDocumentName('Weekly schedules', hebrewDateExtended(showing).year));
     setTimeout(restore, 1500);
   });
   // Remembering it is the whole point (see optionsOpen). toggle fires on open and close

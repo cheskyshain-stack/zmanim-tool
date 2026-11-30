@@ -1,4 +1,43 @@
 import { clearCombinedChartPrint } from './combined-chart-print.js';
+import { hebrewYear } from '../hebrew-calendar.js';
+
+let currentPrintName = '';
+let heldPrintTitle = null;
+let printTitleEvents = false;
+
+export function printDocumentName(label, year) {
+  const name = String(label ?? '').replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const suffix = Number.isInteger(year) ? hebrewYear(year) : '';
+  return suffix && !name.includes(suffix) ? `${name} ${suffix}`.trim() : name;
+}
+
+function restorePrintTitle() {
+  if (heldPrintTitle && document.title === heldPrintTitle.printed) document.title = heldPrintTitle.original;
+  heldPrintTitle = null;
+}
+
+function applyPrintTitle(name) {
+  const title = printDocumentName(typeof name === 'function' ? name() : name);
+  if (!title) return;
+  heldPrintTitle = { original: heldPrintTitle?.original ?? document.title, printed: title };
+  document.title = title;
+}
+
+function ensurePrintTitleEvents() {
+  if (printTitleEvents) return;
+  printTitleEvents = true;
+  window.addEventListener('beforeprint', () => { if (!heldPrintTitle) applyPrintTitle(currentPrintName); });
+  window.addEventListener('afterprint', restorePrintTitle);
+}
+
+// Android can return from print() while its native preview is still open.
+// Keep the suggested name until afterprint, rather than restoring it on return.
+export function printDocument(name = currentPrintName) {
+  ensurePrintTitleEvents();
+  applyPrintTitle(name);
+  try { window.print(); }
+  catch (error) { restorePrintTitle(); throw error; }
+}
 
 // Printing.
 //
@@ -13,14 +52,13 @@ import { clearCombinedChartPrint } from './combined-chart-print.js';
 // pairView in ui/week-view.js), so there is nothing left that has to be assembled for the
 // dialog and pulled down afterwards. Printing is printing what is on the screen.
 
-/** The one print button a screen carries. Plain window.print(): everything on the screen
- *  is what goes to the dialog, and the choosing happens there. */
+/** The native print dialog uses the selected document's name and current paper layout. */
 export function printButtonHtml(id = 'print-btn') {
   return `<button type="button" class="btn-primary print-btn" id="${id}">Print</button>`;
 }
 
-export function wirePrintButton(root, id = 'print-btn') {
-  root.querySelector(`#${id}`)?.addEventListener('click', () => window.print());
+export function wirePrintButton(root, id = 'print-btn', name) {
+  root.querySelector(`#${id}`)?.addEventListener('click', () => printDocument(name));
 }
 
 /* --- Which way up the paper goes ------------------------------------------------------
@@ -48,7 +86,10 @@ export function wirePrintButton(root, id = 'print-btn') {
    wins the cascade against the landscape default there. That default is what a browser
    with no JavaScript gets, and it is the charts' orientation because the charts are the
    thing this site is for. */
-export function setPrintPage(size) {
+export function setPrintPage(size, name = '') {
+  ensurePrintTitleEvents();
+  currentPrintName = name;
+  if (!name) restorePrintTitle();
   clearCombinedChartPrint();
   let el = document.getElementById('print-page-size');
   if (!el) {

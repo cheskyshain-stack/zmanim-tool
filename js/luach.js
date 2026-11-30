@@ -18,7 +18,7 @@ import { showBlocked } from './ui/blocked.js';
 import { renderWeek } from './ui/week-view.js';
 import { renderChartBrowser, chartSpreads, spreadIndexForNow, CHART_EARLY_DAYS } from './ui/chart-view.js';
 import { currentOnePageSheets, layoutPosters } from './ui/posters-view.js';
-import { printButtonHtml, wirePrintButton, setPrintPage } from './ui/print-page.js';
+import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName } from './ui/print-page.js';
 import { shulNow, dateFromSerial } from './zmanim/solar.js';
 import { loadTables } from './data-loader.js';
 let congregationScheduleTables = null;
@@ -1050,7 +1050,8 @@ function renderSchedulesPage(published) {
   }
   const allHandouts = sheets.length > 0 && sheets.every(sheet => sheet.handout);
   const mixedHandouts = !allHandouts && sheets.some(sheet => sheet.handout);
-  setPrintPage(allHandouts ? 'letter landscape' : 'letter portrait');
+  setPrintPage(allHandouts ? 'letter landscape' : 'letter portrait', () =>
+    [...new Set(sheets.map(sheet => printDocumentName(sheet.label, sheet.year)))].join(' + '));
   main.className = '';
   main.innerHTML = backBar('schedules') + `<div class="luach-sheets${allHandouts ? ' is-half-letter-print' : mixedHandouts ? ' has-mixed-handouts' : ''}">
     ${sheets.length ? `<div class="luach-sheet-print no-print">${printButtonHtml('sheet-print')}</div>` : ''}

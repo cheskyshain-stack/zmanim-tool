@@ -41,7 +41,7 @@ import { renderOwnEditor } from './own-view.js';
 import { saveState } from '../storage.js';
 import { hebrewDateExtended, hebrewYear, roshHashana, jewishDateString, excelWeekday, dateFromHebrew, hasParsha } from '../hebrew-calendar.js';
 import { excelSerial, dateFromSerial, shulNow } from '../zmanim/solar.js';
-import { printButtonHtml, wirePrintButton, setPrintPage } from './print-page.js';
+import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName } from './print-page.js';
 import { fontStackFor } from './sheet-view.js';
 import { hebrewLang, DAY_NAMES, SLASH, escAttr, useStraightHebrewQuotes } from '../util.js';
 import { switchHtml, wireSwitch } from './switch.js';
@@ -3479,7 +3479,11 @@ export function renderPosters(container, state, routeChanged, tables) {
     },
     onDelete: () => { state.own = (state.own || []).filter(sheet => sheet.id !== own.id); saveState(state); chosenPrintPages.shift(); chosen = null; commit(); },
   });
-  setPrintPage(plan.landscape ? 'letter landscape' : 'letter portrait');
+  setPrintPage(plan.landscape ? 'letter landscape' : 'letter portrait', () => {
+    const collection = SPECIAL_COLLECTIONS.find(item => item.kind === chosenCollection);
+    const names = [...new Set(entries.map(entry => entry.poster?.own?.name || (entry.whole ? entry.group : entry.label)))];
+    return printDocumentName(collection?.name || names.join(' + '), year);
+  });
   if (plan.frames.length && !plan.issues.length) wirePrintButton(container);
   layoutPosters(container);
 }

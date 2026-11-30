@@ -107,6 +107,14 @@ after a manual scroll.
 
 ## Special schedules and chart printing
 
+Native Print / Save as PDF uses the selected document's name and Hebrew year,
+including saved charts, weekly schedules and multi-page special-schedule jobs.
+Keep this print-specific title separate from the normal browser/SEO title.
+Use `setPrintPage(size, name)` and `printDocument` from `ui/print-page.js`;
+restore the browser title on `afterprint`, not when `window.print()` returns,
+because Android can return while its native preview is still open.
+`tests/print-document-names.cjs` checks names, title restoration and native PDFs.
+
 The rejected Schedules/Pages/Appearance navigation remains removed. Special schedules
 now start with **Year**, **Occasion**, and one **New design / Old design** switch.
 New design uses the compact page and is the default; Old design uses the framed original where available.
