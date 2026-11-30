@@ -1,7 +1,7 @@
 import { excelWeekday } from '../hebrew-calendar.js';
 import { rainPrayerFirstDay } from '../rain-prayer.js';
 
-export const TAL_UMATAR_TEXT = { title: 'ותן טל ומטר', starting: 'Starting', motzaiShabbos: 'Motzai Shabbos' };
+export const TAL_UMATAR_TEXT = { title: 'ותן טל ומטר', starting: 'Starting', motzaiShabbos: 'מוצאי שבת' };
 
 export function buildTalUmatarPoster(year, settings = {}) {
   if (!year) return null;
@@ -11,8 +11,9 @@ export function buildTalUmatarPoster(year, settings = {}) {
   return {
     hebrewYear: year, title: TAL_UMATAR_TEXT.title, day, evening,
     span: { from: evening, to: day },
-    englishNight: motzaiShabbos ? TAL_UMATAR_TEXT.motzaiShabbos
+    nightLabel: motzaiShabbos ? TAL_UMATAR_TEXT.motzaiShabbos
       : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][night] + ' night',
+    nightLanguage: motzaiShabbos ? 'he' : 'en',
     hebrewNight: motzaiShabbos ? '' : `(אור ליום ${['א', 'ב', 'ג', 'ד', 'ה', 'ו'][excelWeekday(day) - 1]}')`,
   };
 }
