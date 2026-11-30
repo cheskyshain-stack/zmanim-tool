@@ -1087,10 +1087,11 @@ Export/Import in Settings moves it between devices.
   motion, stop on manual scrolling or navigation, and add only the bottom scroll room
   needed to align the last campaign. `tests/donation-campaign-scroll.cjs` checks the
   animation duration, alignment, interruption and navigation cleanup.
-  DAF shows five matching full-width provider rows in this
-  order: The Donors Fund, Pledger, OJC Fund, Matbia and iMaaser. Use their local original
-  logos in compact 56px rows with 34px logo boxes, a gold arrow and quiet dividers. iMaaser links to
-  `https://app.imaaser.org/donor/login`. DAF has the only Copy EIN button; clicking any
+  DAF shows four matching full-width provider rows in this
+  order: The Donors Fund, Pledger, OJC Fund and Matbia. iMaaser is removed from
+  every campaign at the user's request, including the donation page's search description.
+  Use their local original logos in compact 56px rows with 34px logo boxes, a gold arrow
+  and quiet dividers. DAF has the only Copy EIN button; clicking any
   provider also copies the shul's EIN once per visit. Keep the complete row clickable
   and open provider accounts in a separate tab. `tests/daf-copy.cjs` covers the layout,
   link order, clipboard, keyboard and fund form lifecycle on phones and desktop.

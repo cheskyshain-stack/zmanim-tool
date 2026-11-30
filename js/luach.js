@@ -543,7 +543,6 @@ const DONATE = {
         { name: 'Pledger', url: 'https://pledgercharitable.org/', logo: '/assets/daf-pledger.svg' },
         { name: 'OJC Fund', url: 'https://portal.ojcfund.org/Account/Login', logo: '/assets/daf-ojc.png' },
         { name: 'Matbia', url: 'https://app.matbia.org/welcomebox', logo: '/assets/daf-matbia.svg' },
-        { name: 'iMaaser', url: 'https://app.imaaser.org/donor/login', logo: '/assets/daf-imaaser.svg' },
       ],
       how: 'Search using the shul\u2019s EIN.',
       copy: { label: 'EIN', value: SHUL_TAX_ID, buttonLabel: 'Copy EIN' },

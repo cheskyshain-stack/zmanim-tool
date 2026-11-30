@@ -89,7 +89,7 @@ const server = http.createServer((req, res) => {
         assert.match(await dafPanel.innerText(), new RegExp('Designate your gift for ' + title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
         const providers = dafPanel.locator('.luach-daf-provider');
         assert.deepEqual(await providers.locator('img').evaluateAll(images => images.map(img => img.alt)),
-          ['The Donors Fund', 'Pledger', 'OJC Fund', 'Matbia', 'iMaaser']);
+          ['The Donors Fund', 'Pledger', 'OJC Fund', 'Matbia']);
         await page.waitForFunction(id => [...document.getElementById(id).querySelectorAll('.luach-daf-provider img')].every(img => img.complete && img.naturalWidth > 0), await dafPanel.getAttribute('id'));
         const rows = await providers.evaluateAll(links => links.map(link => {
           const row = link.getBoundingClientRect(), logo = link.querySelector('img').getBoundingClientRect(), arrow = link.querySelector('svg').getBoundingClientRect();
@@ -101,7 +101,7 @@ const server = http.createServer((req, res) => {
           assert.equal(await provider.getAttribute('data-tax-id'), '26-4527675');
         }
         const provider = providers.last();
-        assert.equal(await provider.getAttribute('href'), 'https://app.imaaser.org/donor/login');
+        assert.equal(await provider.getAttribute('href'), 'https://app.matbia.org/welcomebox');
         await provider.evaluate(link => link.addEventListener('click', event => event.preventDefault(), {once:true}));
         await provider.click();
         const einCopy = dafPanel.locator('.luach-copy-btn');
