@@ -1103,11 +1103,11 @@ function posterShell(settings, body, legend = [], { dense = false, pair = false,
 
 function renderTalUmatarPoster(poster, settings, { modern = false } = {}) {
   const address = modern ? String(settings.footerAddress || '').trim().replace(/\s+(?=\d)/, '\n') : '';
-  const stackedNight = modern && poster.englishNight === TAL_UMATAR_TEXT.motzaiShabbos;
-  const night = stackedNight ? poster.englishNight.split(' ').map(word => `<span>${escAttr(word)}</span>`).join(' ') : escAttr(poster.englishNight);
+  const stackedNight = modern && poster.nightLabel === TAL_UMATAR_TEXT.motzaiShabbos;
+  const night = stackedNight ? poster.nightLabel.split(' ').map(word => `<span>${escAttr(word)}</span>`).join(' ') : escAttr(poster.nightLabel);
   const body = `<div class="rain-notice">
     <p class="rain-start" dir="ltr">${TAL_UMATAR_TEXT.starting}</p>
-    <p class="rain-night${stackedNight ? ' is-stacked' : ''}" dir="ltr">${night}</p>
+    <p class="rain-night${stackedNight ? ' is-stacked' : ''}" lang="${poster.nightLanguage}" dir="${poster.nightLanguage === 'he' ? 'rtl' : 'ltr'}">${night}</p>
     ${poster.hebrewNight ? `<p class="rain-hebrew-night" lang="he">${escAttr(poster.hebrewNight)}</p>` : ''}
     <p class="rain-words" lang="he">${TAL_UMATAR_TEXT.title}</p>
   </div>${address ? `<footer class="rain-footer" dir="ltr">${address.split('\n').map(line => `<p>${escAttr(line)}</p>`).join('')}</footer>` : ''}`;
@@ -2053,7 +2053,7 @@ const onePlain = (text, trace = null, explanation = '') => [{ text, underlined: 
  *  poster with no entry simply does not appear. */
 const ONEPAGE_SECTIONS = {
   talumatar: p => [oneSection('', [
-    { label: TAL_UMATAR_TEXT.starting, times: onePlain(p.englishNight), note: p.hebrewNight },
+    { label: TAL_UMATAR_TEXT.starting, times: onePlain(p.nightLabel), note: p.hebrewNight },
     { label: TAL_UMATAR_TEXT.title, times: [] },
   ])],
   /* Less the three lines that are a whole block further down this same sheet, and less

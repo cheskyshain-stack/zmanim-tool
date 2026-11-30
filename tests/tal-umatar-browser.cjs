@@ -32,8 +32,11 @@ const server = http.createServer((req, res) => {
         await settle();
         const notice = page.locator('.poster.is-rain-notice');
         assert.deepEqual(await notice.locator('.rain-notice p').allTextContents(), lines);
-        const stackedNight = design === 'new' && lines.includes('Motzai Shabbos');
-        assert.deepEqual(await notice.locator('.rain-night > span').allTextContents(), stackedNight ? ['Motzai', 'Shabbos'] : []);
+        const hebrewNight = lines.includes('מוצאי שבת');
+        assert.equal(await notice.locator('.rain-night').getAttribute('lang'), hebrewNight ? 'he' : 'en');
+        assert.equal(await notice.locator('.rain-night').getAttribute('dir'), hebrewNight ? 'rtl' : 'ltr');
+        const stackedNight = design === 'new' && hebrewNight;
+        assert.deepEqual(await notice.locator('.rain-night > span').allTextContents(), stackedNight ? ['מוצאי', 'שבת'] : []);
         if (stackedNight) {
           const words = await notice.locator('.rain-night > span').evaluateAll(nodes => nodes.map(node => {
             const range = document.createRange(); range.selectNodeContents(node); const r = range.getBoundingClientRect();
@@ -83,6 +86,11 @@ const server = http.createServer((req, res) => {
         assert((pdf.toString('latin1').match(/\/MediaBox \[[^\]]+\]/g) || []).every(box => box === '/MediaBox [0 0 612 792]'));
         const text = execFileSync('pdftotext', ['-raw', '-', '-'], { input: pdf, encoding: 'utf8' });
         for (const line of lines.filter(line => /^[A-Za-z]/.test(line))) assert(text.replace(/\s+/g, ' ').includes(line));
+        if (lines.includes('מוצאי שבת')) {
+          assert(!/Motzai|Shabbos/.test(text), 'The starting night is printed in Hebrew');
+          const plain = text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+          for (const word of ['מוצאי', 'שבת']) assert(plain.includes(word) || plain.includes([...word].reverse().join('')), 'Hebrew starting-night wording reaches paper');
+        }
         if (await page.locator('.rain-footer').count()) {
           assert(text.includes('Bais Medrash of Lakewood Commons') && text.includes('44 Coles Way Lakewood, NJ 08701'), 'The standard shul footer reaches paper');
         }
@@ -91,7 +99,7 @@ const server = http.createServer((req, res) => {
         await page.emulateMedia({ media: 'screen' }); await settle();
         checks.push({ width, name, pages: count });
       };
-      const thisYear = ['Starting', 'Motzai Shabbos', 'ותן טל ומטר'];
+      const thisYear = ['Starting', 'מוצאי שבת', 'ותן טל ומטר'];
       await page.goto(origin + '/admin/#posters/talumatar');
       await page.locator('.is-rain-notice').waitFor();
       assert.equal(await page.locator('#poster-group').inputValue(), 'ותן טל ומטר');
