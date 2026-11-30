@@ -25,7 +25,7 @@ import { hebrewDateExtended, hasRoshChodesh, hasBehab, hasTaanis,
 import { UL_START, UL_END, markHeaderRoom } from '../format.js';
 import { buildPublishedPayload, publishableGroups, getPublishToken, publishToSite, unpublishFromSite, fetchPublished } from '../publish.js';
 import { SLASH, SOFT_SLASH, DAY_NAMES, hebrewLang, escAttr, useStraightHebrewQuotes } from '../util.js';
-import { printButtonHtml, wirePrintButton, setPrintPage } from './print-page.js';
+import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName, printDocument } from './print-page.js';
 import { switchHtml } from './switch.js';
 import { weekSheetHtml, fitWeekSheet } from './week-sheet.js';
 import { announcedWeekCell } from '../announced.js';
@@ -1535,8 +1535,9 @@ export function renderWeek(container, state, onSerialChange, serial = null, opts
   if (held) serials = (chartStretchSerials(showing, index, state) || serials)
     .filter(s => availableSerials.includes(s));
   const at = serials.indexOf(showing);
+  const printName = () => printDocumentName(`Weekly zmanim - ${weekTitle(showing, index)}`, hebrewDateExtended(showing).year);
   if (luach) {
-    setPrintPage('letter portrait');
+    setPrintPage('letter portrait', printName);
     renderWeeklyReader(container, { showing, index, state, settings, serials, onSerialChange,
       title: index.get(showing).week.parsha ? weekTitle(showing, index) : 'זמני השבוע' });
     return;
@@ -1556,7 +1557,7 @@ export function renderWeek(container, state, onSerialChange, serial = null, opts
   // A card is 8.5in across, and so is the two-card sheet: a column of times wants height
   // rather than width. See setPrintPage for why the document's one page size is set from
   // the view rather than from a named page in the stylesheet.
-  setPrintPage('letter portrait');
+  setPrintPage('letter portrait', printName);
 
   container.innerHTML = `
     ${
@@ -1658,7 +1659,7 @@ export function renderWeek(container, state, onSerialChange, serial = null, opts
       breakAtLineEnds(container, '.onepage-times');
     });
   } else if (onSheet) {
-    setPrintPage('letter landscape');
+    setPrintPage('letter landscape', printName);
     /* The columns are a different shape from the cards they came out of, so the times are
        sized again for them, and then again once the sheet has been scaled to the window.
 
@@ -1823,7 +1824,7 @@ export function renderWeek(container, state, onSerialChange, serial = null, opts
       onSerialChange(showing);
     };
     window.addEventListener('afterprint', restore);
-    window.print();
+    printDocument(printDocumentName('Weekly schedules', hebrewDateExtended(showing).year));
     setTimeout(restore, 1500);
   });
   // Remembering it is the whole point (see optionsOpen). toggle fires on open and close

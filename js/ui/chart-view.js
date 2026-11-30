@@ -14,7 +14,7 @@ import { weekEndsMins } from '../upcoming.js';
 import { buildSheetPages, buildCombinedChartPages, chartPaperFitter } from './sheet-view.js';
 import { chartPrintLayout, chartPrintLayoutHtml, rememberChartPrintLayout, isCombinedChartLayout, chartPrintSize } from './chart-print-layout.js';
 import { wireCombinedChartPrint } from './combined-chart-print.js';
-import { printButtonHtml, wirePrintButton, setPrintPage } from './print-page.js';
+import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName } from './print-page.js';
 import { pdfButtonHtml, wirePdfButton } from './pdf-page.js';
 import { splitWeeksIntoPages } from '../pagination.js';
 import { currentSerial, wireSwipe, wireSecretTaps, navUnlocked, unlockNav } from './nav-helpers.js';
@@ -245,7 +245,7 @@ export function renderChartBrowser(container, state, opts = {}) {
     const activeLayout = spread.weekday ? printLayout : 'separate';
     const combinedPrint = isCombinedChartLayout(activeLayout);
     const printSize = chartPrintSize(activeLayout);
-    setPrintPage(printSize.css);
+    setPrintPage(printSize.css, () => printDocumentName(pdfName(spreadLabel(spread).english), spread.sheet.hebrewYear));
     const label = spreadLabel(spread);
     const nav = `
       <div class="week-nav no-print">
@@ -296,7 +296,7 @@ export function renderChartBrowser(container, state, opts = {}) {
       disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint));
       if (highlightCurrentWeek) disposers.push(wireChartCurrentWeek(scope, state, settings, watch));
       scope.querySelector(`#${printId}`)?.addEventListener('click', () => selectPrint(scope));
-      wirePrintButton(scope, printId);
+      wirePrintButton(scope, printId, () => printDocumentName(pdfName(spreadLabel(entry).english), entry.sheet.hebrewYear));
       wirePdfButton(scope, { id: pdfId, host: () => pagesEl, name: () => pdfName(spreadLabel(entry).english),
         sheet: '.page', orientation: 'landscape', size: [printSize.width, printSize.height] });
       if (held) wireSecretTaps(pagesEl, () => { unlockNav(); draw(); });

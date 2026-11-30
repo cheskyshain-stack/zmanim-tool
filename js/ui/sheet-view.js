@@ -23,7 +23,7 @@ import {
   SMALL_START, SMALL_END,
   markHeaderRoom,
 } from '../format.js';
-import { setPrintPage } from './print-page.js';
+import { setPrintPage, wirePrintButton, printDocumentName } from './print-page.js';
 import { switchHtml, wireSwitch } from './switch.js';
 import { chartExplanationAttrs, timeExplanationAttrs } from './time-explanations.js';
 import { attachZmanimReference } from './zmanim-references.js';
@@ -527,7 +527,7 @@ export function renderSheet(container, state, sheet, onChange) {
 
   // A board is 11in across. See setPrintPage for why the document's one page size is set
   // from the view rather than from a named page in the stylesheet.
-  setPrintPage(printSize.css);
+  setPrintPage(printSize.css, () => printDocumentName(sheet.name || sheetLabel(sheet), sheet.hebrewYear));
   container.innerHTML = `
     <div class="sheet-toolbar no-print">
       <button id="back-btn">&larr; Back</button>
@@ -572,7 +572,7 @@ export function renderSheet(container, state, sheet, onChange) {
   `;
   useStraightHebrewQuotes(container);
   container.querySelector('#back-btn').addEventListener('click', () => onChange({ back: true }));
-  container.querySelector('#print-btn').addEventListener('click', () => window.print());
+  wirePrintButton(container);
   container.querySelector('#chart-print-layout').addEventListener('change', event => {
     rememberChartPrintLayout(event.target.value);
     keepPosition(container, () => renderSheet(container, state, sheet, onChange));
