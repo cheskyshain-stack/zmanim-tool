@@ -1892,6 +1892,21 @@ was that it does not really have to be hidden. So do not raise it again, and do 
 
 ## Seats chart scrolling
 
+Seats has a browser-specific home redirect in `js/seats/access.js`. Match only the
+saved Seats sign-in/profile hashes listed there, including legacy or expired saved
+profiles, or a matching successful new Seats sign-in. Remember the matching hash
+in its own browser key so sign-out does not remove the redirect. Redirect with
+`location.replace('/')` before opening the tool. Do not inspect chart names,
+last-editor metadata, seat assignments, or yahrzeit identities for this decision.
+Keep target names out of public source, and preserve local charts, backups and
+existing sessions. Removing a hash from the policy restores those browsers.
+This is a browser convenience restriction, not server authorization: clearing
+browser data or using another identity/browser can bypass it. Seats still uses
+the existing shared PIN. Do not describe this as reliable account revocation.
+`tests/seats-access.mjs` and `tests/seats-access.cjs` use synthetic profile policies
+to check matching, persistence, redirects before chart reads, other organizers,
+failed/successful sign-ins and preserved files. Retain the regular session checks.
+
 Seats home prioritizes updating existing charts. View saved charts comes first
 and uses the prominent navy style; Create new chart is the secondary white action.
 The Saved charts folder keeps compact list rows with matching navy and gold

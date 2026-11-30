@@ -1,5 +1,6 @@
 import { escAttr, escText } from '../util.js';
 import { shulSessionExpiration } from '../session-expiration.js';
+import { seatsRedirectProfile } from './access.js';
 
 export const SEATS_SESSION_KEY = 'lakewood-commons-seats-session-v1';
 export const SEATS_UNLOCK_KEY = 'lakewood-commons-seats-unlock';
@@ -96,6 +97,7 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
           if (hash !== 'c5eebef6b017a917b05502fb6016a9dadfd75f31b2e48aa445175a5827a6cc55') throw new Error('That PIN did not match. Try again.');
           result = { name, expires: shulSessionExpiration(Date.now()) };
         }
+        if (!requireOnline && await seatsRedirectProfile(name)) { resolve(null); return; }
         resolve({ ...result, name, endpoint, version: 1 });
       } catch (error) {
         message.textContent = error instanceof TypeError || error instanceof SyntaxError ? 'Could not connect. Check your connection and try again.' : error.message;
@@ -103,6 +105,7 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
       } finally { button.disabled = false; }
     }));
   }
+  if (!session) return null;
   persist(session, keys); document.body.classList.remove('seats-locked');
   return seatsWatchSession(session, keys);
 }

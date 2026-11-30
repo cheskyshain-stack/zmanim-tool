@@ -27,6 +27,7 @@ import { seatsSeatingRows, seatsSeatingCsv, seatsRosterRows, seatsRosterCsv } fr
 import { seatsCreateNavigation } from './seats/navigation.js';
 import { seatsFormatName } from './seats/name-format.js';
 import { seatsCreateUpdates } from './seats/updates.js';
+import { seatsRedirectRememberedBrowser } from './seats/access.js';
 
 const SEATS_NAME_SORT_KEY = 'lakewood-commons-seats-name-sort';
 const SEATS_SHORT_NAMES_KEY = 'lakewood-commons-seats-short-names';
@@ -35,12 +36,14 @@ const SEATS_VIEW_KEY = 'lakewood-commons-seats-view-v1';
 
 async function seatsEntry() {
   const root = document.getElementById('seats-app');
+  if (await seatsRedirectRememberedBrowser()) return;
   const updates = seatsCreateUpdates();
   if (await updates.check()) return;
   updates.protect(() => !root.querySelector('#seats-unlock'));
   const nameFontReady = document.fonts.load('450 13px "Seats Serif"', 'Aaאב').catch(() => {});
   document.fonts.load('700 17pt "Seats David"', SEATS_CHART_PRINT_TITLE).catch(() => {});
   const auth = await seatsOpenSession(root);
+  if (!auth) return;
   await nameFontReady;
   window.dispatchEvent(new Event('zmanim-seats-open'));
   seatsStart(root, auth, updates);
