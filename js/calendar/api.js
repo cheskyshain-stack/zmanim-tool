@@ -50,6 +50,10 @@ export function restoreCalendarSession() {
   return remembered;
 }
 
+export function rememberedCalendarSession() {
+  return validCalendarSession(storedCalendarSession('localStorage'));
+}
+
 export function calendarSessionWasCleared(event) {
   if (event.key !== CALENDAR_SESSION_KEY || event.newValue !== null || !event.oldValue) return false;
   const token = storedCalendarSession('sessionStorage')?.token;
