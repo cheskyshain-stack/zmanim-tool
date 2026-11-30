@@ -35,16 +35,11 @@ const server = http.createServer((req, res) => {
         const hebrewNight = lines.includes('מוצאי שבת');
         assert.equal(await notice.locator('.rain-night').getAttribute('lang'), hebrewNight ? 'he' : 'en');
         assert.equal(await notice.locator('.rain-night').getAttribute('dir'), hebrewNight ? 'rtl' : 'ltr');
-        const stackedNight = design === 'new' && hebrewNight;
-        assert.deepEqual(await notice.locator('.rain-night > span').allTextContents(), stackedNight ? ['מוצאי', 'שבת'] : []);
-        if (stackedNight) {
-          const words = await notice.locator('.rain-night > span').evaluateAll(nodes => nodes.map(node => {
-            const range = document.createRange(); range.selectNodeContents(node); const r = range.getBoundingClientRect();
-            return { top: r.top, bottom: r.bottom, center: r.left + r.width / 2 };
-          }));
-          assert(words[0].bottom < words[1].top, 'The two words occupy distinct lines');
-          assert(Math.abs(words[0].center - words[1].center) < 1, 'Both lines stay centered');
-        }
+        assert.equal(await notice.locator('.rain-night > span').count(), 0);
+        assert.equal(await notice.locator('.rain-night').evaluate(line => {
+          const range = document.createRange(); range.selectNodeContents(line);
+          return range.getClientRects().length;
+        }), 1, 'The starting night stays on one line');
         assert.equal(await notice.locator('.page-header .header-icon').count(), design === 'new' ? 1 : 0);
         assert.equal(await notice.locator('.poster-rule').count(), design === 'old' ? 1 : 0);
         assert.equal(await notice.locator('.rain-footer').count(), design === 'new' ? 1 : 0);
@@ -90,6 +85,8 @@ const server = http.createServer((req, res) => {
           assert(!/Motzai|Shabbos/.test(text), 'The starting night is printed in Hebrew');
           const plain = text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
           for (const word of ['מוצאי', 'שבת']) assert(plain.includes(word) || plain.includes([...word].reverse().join('')), 'Hebrew starting-night wording reaches paper');
+          assert(plain.split('\n').some(line => (line.includes('מוצאי') || line.includes('יאצומ'))
+            && (line.includes('שבת') || line.includes('תבש'))), 'Both words share one line in the native PDF');
         }
         if (await page.locator('.rain-footer').count()) {
           assert(text.includes('Bais Medrash of Lakewood Commons') && text.includes('44 Coles Way Lakewood, NJ 08701'), 'The standard shul footer reaches paper');
