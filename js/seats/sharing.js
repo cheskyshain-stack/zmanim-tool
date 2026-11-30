@@ -7,6 +7,7 @@ import { seatsCreateNameEditor } from './name-editor.js';
 import { seatsChartName } from './chart-names.js';
 import { seatsCreateTrash } from './trash-ui.js';
 import { seatsAssignmentHistory, seatsCreateSeatActivity } from './seat-activity.js';
+import { seatsRedirectProfile } from './access.js';
 
 export const SEATS_SHARING_KEY = 'lakewood-commons-seats-shared-v1';
 const SEATS_SHARING_SESSION = 'lakewood-commons-seats-online-session';
@@ -542,6 +543,7 @@ export function seatsCreateSharing({ getState, getLocalPlans = () => getState().
     try {
       profile = dialog.querySelector('#sharing-name').value.trim();
       const result = await request('/api/session', { method: 'POST', body: JSON.stringify({ name: profile, pin: entryPin || dialog.querySelector('#sharing-pin').value }) });
+      if (await seatsRedirectProfile(profile)) return;
       entryPin = null; session = { ...result, endpoint }; sessionStorage.setItem(SEATS_SHARING_SESSION, JSON.stringify(session)); persist(); connect(); await continueIntent(); changed();
     } catch (error) { if (session) { dialog.close(); notify(error.message); } else showLogin(error.message); }
   });
