@@ -137,8 +137,8 @@ letterhead and underlined reference copy. New design fits the Hebrew highlight t
 the text with a little padding and uses a 10pt shul name/address footer, with the
 shul name bold. Its enlarged main lines and lighter highlight follow the approved
 preview. The starting night is מוצאי שבת in Hebrew in both designs, matching the
-user's reference. In New design, stack מוצאי over שבת with a small gap between
-them and wider spacing around the phrase. The weekly page retains Motzai Shabbos
+user's reference. Keep מוצאי שבת together on one line in both designs, with
+the approved spacing around the phrase. The weekly page retains Motzai Shabbos
 in English. Keep the shared Netz footer at its original size.
 Keep the notice wording to Starting, the starting night,
 the reference (אור ליום ...) line on ordinary weeknights, and ותן טל ומטר.
