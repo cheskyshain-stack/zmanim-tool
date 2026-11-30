@@ -17986,19 +17986,19 @@ function buildShuvaFromCalendar(hebrewYearNum, state, settings, tables) {
 }
 
 // ==== posters/tal-umatar.js ====
-const TAL_UMATAR_TEXT = { title: 'ותן טל ומטר', starting: 'Starting' };
+const TAL_UMATAR_TEXT = { title: 'ותן טל ומטר', starting: 'Starting', motzaiShabbos: 'Motzai Shabbos' };
 
 function buildTalUmatarPoster(year, settings = {}) {
   if (!year) return null;
   const day = rainPrayerFirstDay(year, settings), evening = day - 1;
   const night = excelWeekday(evening) - 1;
-  const motzaeiShabbos = night === 6;
+  const motzaiShabbos = night === 6;
   return {
     hebrewYear: year, title: TAL_UMATAR_TEXT.title, day, evening,
     span: { from: evening, to: day },
-    englishNight: motzaeiShabbos ? 'Motzaei Shabbos'
+    englishNight: motzaiShabbos ? TAL_UMATAR_TEXT.motzaiShabbos
       : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][night] + ' night',
-    hebrewNight: motzaeiShabbos ? '' : `(אור ליום ${['א', 'ב', 'ג', 'ד', 'ה', 'ו'][excelWeekday(day) - 1]}')`,
+    hebrewNight: motzaiShabbos ? '' : `(אור ליום ${['א', 'ב', 'ג', 'ד', 'ה', 'ו'][excelWeekday(day) - 1]}')`,
   };
 }
 
@@ -19540,9 +19540,11 @@ function posterShell(settings, body, legend = [], { dense = false, pair = false,
 
 function renderTalUmatarPoster(poster, settings, { modern = false } = {}) {
   const address = modern ? String(settings.footerAddress || '').trim().replace(/\s+(?=\d)/, '\n') : '';
+  const stackedNight = modern && poster.englishNight === TAL_UMATAR_TEXT.motzaiShabbos;
+  const night = stackedNight ? poster.englishNight.split(' ').map(word => `<span>${escAttr(word)}</span>`).join(' ') : escAttr(poster.englishNight);
   const body = `<div class="rain-notice">
     <p class="rain-start" dir="ltr">${TAL_UMATAR_TEXT.starting}</p>
-    <p class="rain-night" dir="ltr">${escAttr(poster.englishNight)}</p>
+    <p class="rain-night${stackedNight ? ' is-stacked' : ''}" dir="ltr">${night}</p>
     ${poster.hebrewNight ? `<p class="rain-hebrew-night" lang="he">${escAttr(poster.hebrewNight)}</p>` : ''}
     <p class="rain-words" lang="he">${TAL_UMATAR_TEXT.title}</p>
   </div>${address ? `<footer class="rain-footer" dir="ltr">${address.split('\n').map(line => `<p>${escAttr(line)}</p>`).join('')}</footer>` : ''}`;

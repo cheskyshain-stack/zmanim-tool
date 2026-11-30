@@ -32,6 +32,16 @@ const server = http.createServer((req, res) => {
         await settle();
         const notice = page.locator('.poster.is-rain-notice');
         assert.deepEqual(await notice.locator('.rain-notice p').allTextContents(), lines);
+        const stackedNight = design === 'new' && lines.includes('Motzai Shabbos');
+        assert.deepEqual(await notice.locator('.rain-night > span').allTextContents(), stackedNight ? ['Motzai', 'Shabbos'] : []);
+        if (stackedNight) {
+          const words = await notice.locator('.rain-night > span').evaluateAll(nodes => nodes.map(node => {
+            const range = document.createRange(); range.selectNodeContents(node); const r = range.getBoundingClientRect();
+            return { top: r.top, bottom: r.bottom, center: r.left + r.width / 2 };
+          }));
+          assert(words[0].bottom < words[1].top, 'The two words occupy distinct lines');
+          assert(Math.abs(words[0].center - words[1].center) < 1, 'Both lines stay centered');
+        }
         assert.equal(await notice.locator('.page-header .header-icon').count(), design === 'new' ? 1 : 0);
         assert.equal(await notice.locator('.poster-rule').count(), design === 'old' ? 1 : 0);
         assert.equal(await notice.locator('.rain-footer').count(), design === 'new' ? 1 : 0);
@@ -72,7 +82,7 @@ const server = http.createServer((req, res) => {
         assert.equal((pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length, count);
         assert((pdf.toString('latin1').match(/\/MediaBox \[[^\]]+\]/g) || []).every(box => box === '/MediaBox [0 0 612 792]'));
         const text = execFileSync('pdftotext', ['-raw', '-', '-'], { input: pdf, encoding: 'utf8' });
-        for (const line of lines.filter(line => /^[A-Za-z]/.test(line))) assert(text.includes(line));
+        for (const line of lines.filter(line => /^[A-Za-z]/.test(line))) assert(text.replace(/\s+/g, ' ').includes(line));
         if (await page.locator('.rain-footer').count()) {
           assert(text.includes('Bais Medrash of Lakewood Commons') && text.includes('44 Coles Way Lakewood, NJ 08701'), 'The standard shul footer reaches paper');
         }
@@ -81,7 +91,7 @@ const server = http.createServer((req, res) => {
         await page.emulateMedia({ media: 'screen' }); await settle();
         checks.push({ width, name, pages: count });
       };
-      const thisYear = ['Starting', 'Motzaei Shabbos', 'ותן טל ומטר'];
+      const thisYear = ['Starting', 'Motzai Shabbos', 'ותן טל ומטר'];
       await page.goto(origin + '/admin/#posters/talumatar');
       await page.locator('.is-rain-notice').waitFor();
       assert.equal(await page.locator('#poster-group').inputValue(), 'ותן טל ומטר');

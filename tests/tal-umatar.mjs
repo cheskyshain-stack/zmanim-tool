@@ -14,11 +14,11 @@ test('last year retains the reference wording and Thursday-night date', () => {
   assert.equal(notice.title, 'ותן טל ומטר');
 });
 
-test('a Friday-night start waits for Motzaei Shabbos without an אור ליום line', () => {
+test('a Friday-night start waits for Motzai Shabbos without an אור ליום line', () => {
   for (const [year, date] of [[5787, '2026-12-05'], [5792, '2031-12-06']]) {
     const notice = buildTalUmatarPoster(year);
     assert.equal(iso(notice.evening), date);
-    assert.equal(notice.englishNight, 'Motzaei Shabbos');
+    assert.equal(notice.englishNight, 'Motzai Shabbos');
     assert.equal(notice.hebrewNight, '');
     assert.equal(excelWeekday(notice.day), 1);
   }
