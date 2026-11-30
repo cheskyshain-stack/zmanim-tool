@@ -1,31 +1,37 @@
-// Build first. All accounts, events, latency and view counters are isolated fixtures.
+// Build first. All accounts, messages, latency and counters are isolated fixtures.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
 const { spawn } = require('node:child_process');
 const root = path.resolve(process.env.CALENDAR_TEST_DIST || path.join(__dirname, '../dist'));
 const token = 'd'.repeat(64), sessionKey = 'lakewood-commons-calendar-session-v1';
-const date = new Intl.DateTimeFormat('en-CA', { timeZone:'America/New_York' }).format(new Date());
-let origin, endpoint, mode, role, calls = [], views = 0, calendarRequests = [], activate = false, paint = null, prepared = false, expectCalendar = false;
+let origin, endpoint, mode, role, calls = [], views = 0, calendarRequests = [], activate = false, paint = null, prepared = false, expectCalendar = false, messageOpens = 0, readWrites = 0, signout = false, readIds = new Set();
 const user = () => ({ id:'synthetic-' + role, role, name:'Calendar preload fixture', active:true });
-const api = http.createServer((req, res) => {
+const api = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   if (req.method === 'OPTIONS') return res.writeHead(204).end();
   const url = new URL(req.url, endpoint);
   const call = { path:url.pathname, method:req.method, completed:false }; calls.push(call);
-  assert.equal(req.method, 'GET', 'Preparing the calendar must not write calendar or message records');
+  if (req.method !== 'GET' && !activate) return res.writeHead(409).end('{"error":"Background writes are forbidden"}');
   if (url.pathname !== '/api/info') assert.equal(req.headers.authorization, 'Bearer ' + token);
-  const event = { id:'preload-fixture-event', type:'kiddush', title:'Prepared calendar event', details:'Fixture event details', description:'Fixture event details', date, endDate:date, allDay:true, revision:1, createdBy:user().id };
+  if (req.method === 'POST' && url.pathname === '/api/announcements/open') messageOpens++;
+  if (req.method === 'POST' && url.pathname === '/api/announcements/read') {
+    readWrites++;let body='';for await(const chunk of req)body+=chunk;
+    for(const id of JSON.parse(body).ids || [])readIds.add(id);
+  }
+  const messages = Array.from({length:20},(_,index)=>{
+    const id=index===19?'preload-fixture-message':'preload-fixture-message-'+index;
+    return {id,text:'Prepared shul message '+index+'\nA synthetic community update for measuring the full message page.',sequence:index+1,read:readIds.has(id),revision:1,addedAt:new Date(Date.now()-(20-index)*60000).toISOString(),createdAt:new Date().toISOString()};
+  });
   const body = url.pathname === '/api/session' ? { user:user() }
-    : url.pathname === '/api/events' ? { events:[event] }
-    : { ready:true, selfRegistration:true, messages:[], nextBefore:null, total:0, unread:0, deletedCount:0, editCount:0 };
+    : { ready:true, selfRegistration:true, messages, nextBefore:null, total:20, unread:20-readIds.size, deletedCount:0, editCount:0, canPost:role !== 'viewer', canDelete:role !== 'viewer', canEdit:role !== 'viewer' };
   setTimeout(() => { call.completed = true; res.setHeader('Content-Type','application/json'); res.end(JSON.stringify(body)); }, 350);
 });
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, origin);
   if (url.pathname === '/prepare') { res.setHeader('Content-Type','text/html'); return res.end('<!doctype html><title>Fixture setup</title>'); }
   if (url.pathname === '/qa/prepared') { prepared=true;return res.writeHead(204).end(); }
-  if (url.pathname === '/qa/activate') { res.setHeader('Content-Type','application/json'); return res.end(JSON.stringify({activate})); }
+  if (url.pathname === '/qa/activate') { res.setHeader('Content-Type','application/json'); return res.end(JSON.stringify({activate,signout})); }
   if (url.pathname === '/qa/paint') { let body='';req.on('data',part=>body+=part);req.on('end',()=>{paint=JSON.parse(body);res.writeHead(204).end();});return; }
   if (url.pathname === '/qa/calendar-open') { views++; return res.writeHead(204).end(); }
   if (url.pathname === '/data/calendar.json') { res.setHeader('Content-Type','application/json'); return res.end(JSON.stringify({ endpoint })); }
@@ -37,14 +43,14 @@ const server = http.createServer((req, res) => {
   res.setHeader('Content-Type', ({ '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.woff2':'font/woff2', '.png':'image/png', '.jpg':'image/jpeg', '.ico':'image/x-icon' })[path.extname(file)] || 'application/octet-stream');
   res.setHeader('Cache-Control','public, max-age=600');
   let body = fs.readFileSync(file);
-  if (url.pathname === '/calendar/') {
+  if (url.pathname === '/messages/') {
     calendarRequests.push(req.headers['sec-purpose'] || 'ordinary');
     body = body.toString().replace('</head>', `<script>
 const testErrors=[];window.addEventListener('error',event=>testErrors.push(event.message||event.target.src||'Resource error'));window.addEventListener('unhandledrejection',event=>testErrors.push(String(event.reason)));
 window.addEventListener('zmanim-calendar-open',()=>fetch('/qa/calendar-open',{method:'POST'}));
 let sentPrepared=false;
 const paintTimer=setInterval(()=>{
- const calendarReady=!!document.querySelector('[data-cal-day="${date}"]:not([disabled])') && !!document.querySelector('.cal-event-chip[title$="Prepared calendar event"]');
+ const calendarReady=!!document.querySelector('[data-announcement-id="preload-fixture-message"]');
  const loginReady=!!document.querySelector('.cal-login h2');
  if(document.prerendering&&!sentPrepared&&(calendarReady||loginReady)){sentPrepared=true;fetch('/qa/prepared');}
  const ready=${expectCalendar}?calendarReady:loginReady;
@@ -118,9 +124,10 @@ async function startChrome(profile,width) {
       { mode:'warm', role:null, width:393 },
       { mode:'warm', role:'viewer', width:393, fragment:'#invite=synthetic-private-invitation' },
       { mode:'warm', role:'viewer', width:393, expires:true },
+      { mode:'warm', role:'viewer', width:393, signout:true },
       { mode:'save-data', role:'viewer', width:375 },
     ]) {
-      ({ mode, role } = scenario); calls=[]; views=0; calendarRequests=[]; activate=false;paint=null;prepared=false;expectCalendar=!!role&&!scenario.expires&&!scenario.fragment;
+      ({ mode, role } = scenario); calls=[]; views=0; calendarRequests=[]; activate=false;paint=null;prepared=false;messageOpens=readWrites=0;readIds=new Set();signout=false;expectCalendar=!!role&&!scenario.expires&&!scenario.fragment&&!scenario.signout;
       const profile = fs.mkdtempSync(path.join(os.tmpdir(),'calendar-prerender-'));
       const browser = await startChrome(profile, scenario.width);
       try {
@@ -137,37 +144,46 @@ async function startChrome(profile,width) {
           // Chrome disables prerender while DevTools inspects the initiating page.
           // Detach while the real page prepares, then inspect the activated result.
           await browser.evaluate(`setTimeout(()=>{
-            const timer=setInterval(async()=>{if((await(await fetch('/qa/activate')).json()).activate){clearInterval(timer);sessionStorage.setItem('qa-click-at',String(Date.now()));const link=document.querySelector('[data-community-calendar]');link.href+=${JSON.stringify(scenario.fragment||'')};link.click();}},50);
+            const timer=setInterval(async()=>{const action=await(await fetch('/qa/activate')).json();if(action.activate){clearInterval(timer);if(action.signout){localStorage.removeItem(${JSON.stringify(sessionKey)});sessionStorage.removeItem(${JSON.stringify(sessionKey)});}sessionStorage.setItem('qa-click-at',String(Date.now()));const link=document.querySelector('[data-community-calendar]');link.href+=${JSON.stringify(scenario.fragment||'')};link.click();}},50);
           },100);`);
           await browser.detach();
           try { await waitFor(() => prepared); }
           catch (error) { console.error(JSON.stringify({scenario,preloadStatus:browser.preloads,errors:browser.errors})); throw error; }
           await new Promise(resolve => setTimeout(resolve,600));
-          assert.equal(views,0,'Background loading is not a calendar view');
+          assert.equal(views,0,'Background loading is not a page view');
+          assert.equal(messageOpens,0);assert.equal(readWrites,0);
+          assert(calls.every(call=>call.method==='GET'),'Preparing messages never writes activity or read status');
+          assert(!calls.some(call=>call.path.startsWith('/api/events')),'The paused calendar stays disabled');
         } else if (mode === 'fallback') {
           await waitFor(() => calendarRequests.length > 0);
           assert.equal(calls.length,0,'The fallback only warms public files');
         }
         if(mode==='save-data'){await new Promise(resolve=>setTimeout(resolve,600));assert.equal(calendarRequests.length,0);assert.equal(calls.length,0);}
         if(scenario.expires)await new Promise(resolve=>setTimeout(resolve,Math.max(0,expires-Date.now()+150)));
+        if(scenario.signout)signout=true;
         if(mode==='warm') activate=true;
         else {
+          activate=true;
           const box = await browser.evaluate(`(()=>{const r=document.querySelector('[data-community-calendar]').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
           await browser.evaluate(`sessionStorage.setItem('qa-click-at',String(Date.now()))`);
           await browser.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...box});
           await browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...box});
         }
         await waitFor(()=>paint);
-        await browser.attachActiveCalendar(origin+'/calendar/');
+        await browser.attachActiveCalendar(origin+'/messages/');
         if (expectCalendar) {
-          await browser.until(`!!document.querySelector('[data-cal-day="${date}"]:not([disabled])') && !!document.querySelector('.cal-event-chip[title$="Prepared calendar event"]')`);
-          assert.equal(await browser.evaluate(`document.querySelectorAll('[data-cal-access]').length`), role === 'owner' ? 1 : 0);
+          await browser.until(`!!document.querySelector('[data-announcement-id="preload-fixture-message"]')`);
+          assert.equal(await browser.evaluate(`document.querySelectorAll('.cal-announcement-compose:not([hidden])').length`), role === 'viewer' ? 0 : 1);
           assert.equal(views,1);
+          await waitFor(()=>messageOpens===1);
+          assert.equal(messageOpens,1,'The real opening is recorded once after activation');
+          await browser.until(`(()=>{const feed=document.querySelector('.cal-announcement-feed');return feed&&feed.scrollHeight-feed.scrollTop-feed.clientHeight<20;})()`);
         } else {
-          await browser.until(`!!document.querySelector('.cal-login h2') && document.querySelector('.cal-login h2').textContent === ${JSON.stringify(scenario.fragment ? 'Choose your calendar password' : 'Calendar sign in')}`);
-          if(!role)assert(!calls.some(c => c.path === '/api/events'),'No private event requests without sign-in');
-          assert.equal(await browser.evaluate(`document.querySelectorAll('.shul-calendar').length`),0,'Expired or missing access cannot display a prepared calendar');
+          await browser.until(`!!document.querySelector('.cal-login h2') && document.querySelector('.cal-login h2').textContent === ${JSON.stringify(scenario.fragment ? 'Choose your password' : 'Shul Messages sign in')}`);
+          if(!role)assert(!calls.some(c => c.path === '/api/announcements'),'No private messages without sign-in');
+          assert.equal(await browser.evaluate(`document.querySelectorAll('[data-announcement-id]').length`),0,'Expired, signed-out or missing access cannot display prepared messages');
           assert.equal(views,0);
+          assert.equal(messageOpens,0);assert.equal(readWrites,0);
         }
         const elapsed = paint.ready-paint.click;
         const metrics = await browser.evaluate(`({activation:performance.getEntriesByType('navigation')[0].activationStart || 0,width:innerWidth,scroll:document.documentElement.scrollWidth})`);
@@ -175,6 +191,7 @@ async function startChrome(profile,width) {
         assert(metrics.scroll <= metrics.width);
         assert.deepEqual(browser.errors,[]);assert.deepEqual(paint.errors,[]);
         results.push({...scenario,elapsed,...metrics});
+        console.log(JSON.stringify({scenario,elapsed,activation:metrics.activation}));
       } finally { await browser.close(); }
     }
     assert(results[1].elapsed < results[0].elapsed * .65, JSON.stringify(results));

@@ -70,6 +70,15 @@ preserving stored data and allowing disconnection cleanup. Message alerts contin
 This supersedes the older calendar layout/navigation instructions below while paused.
 Verify with `tests/shul-messages.cjs` and `tests/shul-messages-service.cjs` using only
 isolated synthetic accounts/messages, never production test records.
+The homepage prepares `/messages/` with native browser prerendering after first
+paint, with public document/module/style warming as a fallback. Keep authenticated
+prepared messages only in the browser's memory. Do not mark messages read, record
+message/page views, or update phone-alert workers before activation. Recheck local
+session expiry/sign-out on activation and open invitation/reset fragments afresh.
+Respect Save Data and restart preparation when the homepage returns from its cache.
+`tests/calendar-preload.cjs` measures real Chrome preparation and activation with
+isolated accounts/messages, including unread/view writes, expiry, sign-out,
+invitation fragments, the public-file fallback and Save Data.
 
 ## Ground rules
 

@@ -99,7 +99,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     await active?.syncDeleted(); await active?.syncEdits();
   }
   async function refresh() {
-    if (!actor || document.visibilityState !== 'visible') return;
+    if (!actor || document.prerendering || document.visibilityState !== 'visible') return;
     if (calendarSession()?.token !== actor.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
     const id = actor;
     try {
@@ -109,7 +109,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     }
     catch (error) { if (matches(id) && !failed(error, id)) { unavailable = true; paint(); } }
   }
-  function visible() { refresh(); active?.observe(); }
+  function visible() { refresh(); active?.recordOpen(); active?.observe(); }
   function stop() {
     actor = null; clearInterval(timer); timer = null;
     document.removeEventListener('visibilitychange', visible); window.removeEventListener('focus', visible);
@@ -210,7 +210,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       if (textarea.value.trim() || form.elements.addedAt.value || editDirty()) { event.preventDefault(); event.returnValue = ''; }
     }
     if (host) window.addEventListener('beforeunload', unsaved);
-    function cleanup() { observer?.disconnect(); clearTimeout(pendingTimer); window.removeEventListener('beforeunload', unsaved); }
+    function cleanup() { observer?.disconnect(); clearTimeout(pendingTimer); window.removeEventListener('beforeunload', unsaved); document.removeEventListener('prerenderingchange', activate); }
     function notice(text, error = false, source = '') {
       messageStatus.textContent = text; messageStatus.classList.toggle('cal-error', error); messageStatus.dataset.source = source;
     }
@@ -331,7 +331,8 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       try { await syncing; } finally { syncing = null; }
     }
     async function markRead() {
-      if (previewing() || !current() || reading || !pending.size || document.visibilityState !== 'visible') return;
+      if (previewing() || !current() || document.prerendering || reading || !pending.size || document.visibilityState !== 'visible') return;
+      if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
       reading = true; let saved = false;
       const ids = [...pending].slice(0, 100); ids.forEach(value => pending.delete(value));
       try {
@@ -355,13 +356,13 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     }
     function observe() {
       observer?.disconnect();
-      if (previewing() || !current() || document.visibilityState !== 'visible') return;
+      if (previewing() || !current() || document.prerendering || document.visibilityState !== 'visible') return;
       for (const node of feed.querySelectorAll('[data-cal-announcement-end]')) {
         if (!messages.get(node.dataset.calAnnouncementEnd)?.read) observer.observe(node);
       }
     }
     observer = new IntersectionObserver(entries => {
-      if (previewing() || !current() || document.visibilityState !== 'visible') return;
+      if (previewing() || !current() || document.prerendering || document.visibilityState !== 'visible') return;
       for (const entry of entries) if (entry.isIntersecting) {
         pending.add(entry.target.dataset.calAnnouncementEnd); observer.unobserve(entry.target);
       }
@@ -370,7 +371,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     function followNew() {
       if (pageLoaded && !editing && !deleting && atLatest()) load(false, true);
     }
-    active = { view, latest: 0, following: false, form, feed, newButton, expire, observe, cleanup, canLeave, syncDeleted, syncEdits, followNew }; paint();
+    active = { view, latest: 0, following: false, form, feed, newButton, expire, observe, cleanup, canLeave, syncDeleted, syncEdits, followNew, recordOpen }; paint();
     async function load(append = false, follow = false, cachedPage = null) {
       if (!current() || loading || posting) return;
       if (!append && editing) {
@@ -449,12 +450,23 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       if (total > active.latest) load(); else { scrollToLatest(); observe(); }
     });
     retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
+    let openRecorded = false;
+    async function recordOpen() {
+      if (openRecorded || !current() || previewing() || document.prerendering || document.visibilityState !== 'visible') return;
+      if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
+      openRecorded = true;
+      try {
+        const value = await request('/api/announcements/open', { method: 'POST', body: { id: crypto.randomUUID(), recordOnly: true } });
+        if (matches(id)) await applyStatus(value);
+      } catch (error) { failed(error, id); }
+    }
+    function activate() {
+      if (!current()) return;
+      scrollToLatest(); observe(); recordOpen();
+    }
+    if (document.prerendering) document.addEventListener('prerenderingchange', activate, { once: true });
     await load(false, false, cached);
-    if (!matches(id) || previewing()) return;
-    try {
-      const value = await request('/api/announcements/open', { method: 'POST', body: { id: crypto.randomUUID(), recordOnly: true } });
-      if (matches(id)) await applyStatus(value);
-    } catch (error) { failed(error, id); }
+    await recordOpen();
   }
   return { start, stop, bind, markup, open, canLeave: () => active?.canLeave() ?? true, dispose: stop };
 }

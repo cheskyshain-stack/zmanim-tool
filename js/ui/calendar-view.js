@@ -6,7 +6,7 @@ import { openCalendarSimchaImport } from './calendar-simcha-import.js';
 import { CALENDAR_TYPES, CALENDAR_LEGACY_TYPES, CALENDAR_EVENT_DETAILS_MAX, calendarEventCategory, calendarEventDetails, calendarCongregationDetails, calendarAdminDetails, calendarDetailsFields, calendarEventTime, calendarMonth, calendarDateInMonth, calendarEvent, calendarEventsOn, calendarSerial, calendarISO, calendarStepMonth, calendarReaderMonths } from '../calendar/model.js';
 import { calendarCompactDayFacts, fitCalendarDayFacts } from './calendar-day-facts.js';
 import { calendarReadPreview, calendarWritePreview, CALENDAR_STORAGE_KEY } from '../calendar/storage.js';
-import { calendarConfig, calendarRequest, calendarSession, calendarSessionWasCleared, restoreCalendarSession } from '../calendar/api.js';
+import { calendarConfig, calendarRequest, calendarSession, calendarSessionWasCleared, restoreCalendarSession, rememberedCalendarSession } from '../calendar/api.js';
 import { calendarReminderSlot, calendarSupportsReminderSchedule } from '../calendar/reminder-date.js';
 import { shulNow } from '../zmanim/solar.js';
 import { jewishDateString } from '../hebrew-calendar.js';
@@ -56,6 +56,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
   let month = today.slice(0, 7), selected = today, events = [], endpoint = '', user = null, previewRole = congregationPreview ? 'viewer' : 'owner';
   let reminderPublicKey = '', reminderSchedules = false, eventAudienceDetails = false, messageAlerts = false;
   let disposed = false, requestNumber = 0, busy = false, examples = false, storageError = '', loadError = '', note = '', registering = false;
+  const preparedRememberedToken = document.prerendering ? rememberedCalendarSession()?.token : '';
   const readerCache = new Map(), readerPending = new Map();
   let cacheEpoch = 0, swipe = null, swipeFrame = 0, suppressClickUntil = 0;
   const wheel = { last: 0, distance: 0, moved: false };
@@ -746,7 +747,8 @@ export function renderCalendar(container, settings, tables, { standalone = false
     window.dispatchEvent(new Event('zmanim-calendar-open'));
   }
   const activateCalendar = () => {
-    if (endpoint && user && !calendarSession()) {
+    if (endpoint && user && (!calendarSession() || preparedRememberedToken && !rememberedCalendarSession())) {
+      calendarSession(null);
       user = null; events = []; messageEvents = []; simchaReview = []; signIn();
       return;
     }
