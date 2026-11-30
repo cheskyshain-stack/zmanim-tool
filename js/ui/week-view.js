@@ -37,7 +37,7 @@ import { dateFromSerial, shulNow } from '../zmanim/solar.js';
 import { weekEndsMins } from '../upcoming.js';
 import { weekIndex, weekdayChartFor, weekdayCompanionOf, rowFor } from '../sheets/rows.js';
 import { currentSerial, wireSwipe, navUnlocked } from './nav-helpers.js';
-import { chartSpreads, CHART_EARLY_DAYS } from './chart-view.js';
+import { liveChartRange } from './chart-view.js';
 import { chartExplanationAttrs, timeExplanationAttrs } from './time-explanations.js';
 import { zmanimReferenceAttrs } from './zmanim-references.js';
 import { chartReferenceDates } from '../zmanim/references.js';
@@ -1450,39 +1450,6 @@ function weekCardsHtml(showing, index, state, settings) {
 }
 
 
-/** Every week the chart covering this one is the chart for, in order.
- *
- *  The stretch a chart page covers, rather than the list of weeks printed on it, and the
- *  difference is the weeks that have no row. A Yom Tov Shabbos has no parsha and so nothing
- *  on the שבת chart, but its weekdays are real and its card is worth reading. Going by the
- *  printed rows dropped them: from האזינו the congregation could not reach סוכות the week
- *  after, and could not reach ראש השנה the week before either, which sits inside the very
- *  dates the chart covers.
- *
- *  So a chart owns from CHART_EARLY_DAYS before its own first week until the same point
- *  before the next chart begins, and the last one owns everything after it: a chart posts
- *  a week ahead of its own first date everywhere, including the turn into בראשית, so the
- *  summer chart's own stretch ends a week before שבת בראשית rather than running through it.
- *
- *  chartSpreads is the chart browser's own list, already in date order across the seasons,
- *  and CHART_EARLY_DAYS is shared from there too, so the two views cannot disagree about
- *  where one chart ends and the next starts. */
-function chartStretchSerials(showing, index, state) {
-  const spreads = chartSpreads(state);
-  if (!spreads.length) return null;
-  const starts = spreads.map((s) => Math.min(...s.serials));
-  let i = -1;
-  for (let n = 0; n < starts.length; n++) {
-    if (starts[n] - CHART_EARLY_DAYS <= showing) i = n;
-  }
-  if (i === -1) return null; // before the first chart there is: nothing to be held to
-  const from = starts[i] - CHART_EARLY_DAYS;
-  const nextStart = starts[i + 1] ?? Infinity;
-  const until = nextStart === Infinity ? Infinity : nextStart - CHART_EARLY_DAYS;
-  const within = [...index.keys()].filter((s) => s >= from && s < until).sort((a, b) => a - b);
-  return within.length ? within : null;
-}
-
 export function renderWeek(container, state, onSerialChange, serial = null, opts = {}) {
   // opts.luach: the congregation-facing view, which has no app chrome around it.
   const luach = Boolean(opts.luach);
@@ -1518,22 +1485,19 @@ export function renderWeek(container, state, onSerialChange, serial = null, opts
      they asked for that one. Only the default is moved on.
      See currentReaderWeek above, which is this same computation pulled out so the admin's
      status panel can ask it too, rather than a second copy of the rule living there. */
-  const showing = serials.includes(serial) ? serial
-    : luach ? (currentReaderWeek(state, settings) ?? serials[0])
-    : currentSerial(serials, settings, (s) => weekEndsMins(s, state, settings));
-  /* On the congregation's site, Previous and Next reach only the weeks printed on the
-     chart that is up now, and stop at its first and last. A published sheet is a season,
-     but what is on the wall is one page of it, and the weeks on that page are the ones
-     worth being able to look at: the rest is either months behind or months ahead.
-
-     "The chart that is up" is the stretch it covers rather than the rows printed on it,
-     so a Yom Tov week with no row of its own is still reachable: see chartStretchSerials.
-
-     Three taps on the chart lets the whole season out again (navUnlocked in nav-helpers),
-     and the admin app is never held at all. */
+  const thisWeek = luach ? (currentReaderWeek(state, settings) ?? serials[0]) : null;
+  // Both navigation buttons follow the charts displayed now, including the upcoming
+  // and previous pair during early release. Keep holiday weeks between the rows and
+  // the current week available, but do not let a browsed week expand its own range.
+  // Admin and explicitly unlocked navigation still reach all available weeks.
   const held = luach && !navUnlocked();
-  if (held) serials = (chartStretchSerials(showing, index, state) || serials)
-    .filter(s => availableSerials.includes(s));
+  if (held) {
+    const range = liveChartRange(state, settings);
+    serials = availableSerials.filter(s => s === thisWeek || (range && s >= range.from && s < range.until));
+  }
+  const showing = serials.includes(serial) ? serial
+    : luach ? thisWeek
+    : currentSerial(serials, settings, (s) => weekEndsMins(s, state, settings));
   const at = serials.indexOf(showing);
   const printName = () => printDocumentName(`Weekly zmanim - ${weekTitle(showing, index)}`, hebrewDateExtended(showing).year);
   if (luach) {

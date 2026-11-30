@@ -18,7 +18,7 @@ import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName } fro
 import { pdfButtonHtml, wirePdfButton } from './pdf-page.js';
 import { splitWeeksIntoPages } from '../pagination.js';
 import { currentSerial, wireSwipe, wireSecretTaps, navUnlocked, unlockNav } from './nav-helpers.js';
-import { jewishDateString } from '../hebrew-calendar.js';
+import { jewishDateString, excelWeekday } from '../hebrew-calendar.js';
 import { dateFromSerial } from '../zmanim/solar.js';
 import { useStraightHebrewQuotes } from '../util.js';
 import { wireChartCurrentWeek } from './chart-week-indicator.js';
@@ -53,16 +53,13 @@ export function chartSpreads(state) {
 }
 
 /** How many days early a chart goes up: a page is "now" from a week before its own first
- *  week starts. Shared with chartStretchSerials in week-view.js, which the doc comment on
- *  spreadIndexForNow below explains has to agree with this one. */
+ *  week starts. */
 export const CHART_EARLY_DAYS = 7;
 
 /** The latest spread released, including its early-release week.
  *
- *  A chart page owns from seven days before its own first week until seven days before the
- *  next page's first week, which is the span chartStretchSerials already gives the week
- *  view (CHART_EARLY_DAYS, shared so the two can't drift). A span rather than a list of
- *  rows for one reason: a Shabbos that is yom tov has no parsha and so no row on either
+ *  A chart page is released seven days before its own first week. A span rather than a
+ *  list of rows for one reason: a Shabbos that is yom tov has no parsha and so no row on either
  *  chart, and the summer chart is what is hanging on the wall through it.
  *
  *  So this asks every Shabbos of the year which week it is now, not just the ones that have
@@ -107,27 +104,20 @@ export function chartDisplayForNow(spreads, state, settings) {
   return { current, upcoming: available > current ? available : null };
 }
 
-/** The span of weeks the chart that is live right now actually reaches: from
- *  CHART_EARLY_DAYS before its own first week to CHART_EARLY_DAYS before the next page's
- *  first week, or forever on the last page there is. Anchored on real now, the same target
- *  spreadIndexForNow asks, rather than on whatever week a caller happens to be looking at -
- *  a week browsed away from today must not borrow "is a chart live" from whichever season
- *  was live back then, which would send someone to today's chart under the belief it was
- *  showing the week they were reading.
- *
- *  See hasChart in weekly-reader.js: a Yom Tov week with no row of its own is still worth
- *  a live "Zmanim Chart" link once the next chart has come up seven days early and is
- *  already showing something, rather than staying greyed out on a technicality now that
- *  the chart itself no longer waits for that week to end. */
+/** Weeks covered by the charts displayed now, including both charts during early release.
+ *  Use the actual last row, not the next chart's release date. Weekday holiday rows may
+ *  be dated midweek, so normalize them to the reader's Sunday-through-Shabbos week.
+ *  Include gaps between chart rows and the leading early-release week for Yom Tov.
+ *  Always anchor on now, so browsing a future week cannot unlock an unreleased chart. */
 export function liveChartRange(state, settings) {
   const spreads = chartSpreads(state);
   if (!spreads.length) return null;
-  const starts = spreads.map((s) => Math.min(...s.serials));
-  const at = spreadIndexForNow(spreads, state, settings);
-  const nextStart = starts[at + 1] ?? Infinity;
+  const { current, upcoming } = chartDisplayForNow(spreads, state, settings);
+  const visible = [spreads[current], ...(upcoming === null ? [] : [spreads[upcoming]])];
+  const weeks = visible.flatMap(spread => spread.serials).map(serial => serial + 7 - excelWeekday(serial));
   return {
-    from: starts[at] - CHART_EARLY_DAYS,
-    until: nextStart === Infinity ? Infinity : nextStart - CHART_EARLY_DAYS,
+    from: Math.min(...weeks) - CHART_EARLY_DAYS,
+    until: Math.max(...weeks) + 1,
   };
 }
 

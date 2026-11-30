@@ -1120,6 +1120,14 @@ Export/Import in Settings moves it between devices.
   indoor room. Keep the hint and dialog off paper, and defer the minute redraw while
   the dialog is open. `tests/weekly-room-details.cjs` checks phone taps, keyboard access,
   all four rooms, week navigation, and native printing.
+- Public weekly Previous/Next follows the weeks covered by the charts displayed on
+  `/chart/`, including the current and newly released charts during their overlap.
+  Include the final visible row, normalize midweek holiday rows to their Shabbos,
+  and retain holiday gaps and This week. Anchor the range on the shul's current clock,
+  not the browsed week, so Next cannot unlock unpublished chart parts. Past weeks
+  remain unavailable; admin and explicitly unlocked navigation retain their full range.
+  `tests/weekly-chart-navigation.cjs` checks visible ranges, holiday gaps, complete
+  forward/back navigation and automatic release rollover on phone and desktop.
 - Weekly day headings also name Rosh Chodesh (including its month), BHB, and fast days
   beside the weekday. Read these labels from the existing calendar helpers in English;
   keep section keys, grouping, and minyan calculations independent of the labels. Use
