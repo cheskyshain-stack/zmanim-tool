@@ -38,12 +38,14 @@ position. The Info button and dialog stay off paper. Do not mention a spreadshee
 visible credit. This is website attribution, excluded from printed sheets.
 The Info panel lists 21 contact entries based on the supplied Useful_Information.xlsx
 in `js/site-contacts.js`, arranged in this order: Community services, Gabboim,
-Mikva & eruv, then Rav. All four sections start collapsed. Keep exact category
+Mikva & eruv, then Rav. All four sections start collapsed. Opening one Info section
+closes the previous one, including About & privacy. Keep exact category
 labels, names and phone numbers, including contacts repeated for separate roles. Use labelled tap-to-call cards,
 search by name/service/number, and an internally scrolling body so the close button
 stays visible on short screens. The fixed search field stays above the list, including
-when the phone keyboard opens. Search reveals matching sections and clearing it
-restores their previous open states and scroll position. Credits, privacy and nonprofit details are in
+when the phone keyboard opens. Search shows all matching contacts with dropdown
+headings hidden; clearing it restores the previous single open section and scroll
+position. Credits, privacy and nonprofit details are in
 the About & privacy disclosure below the directory.
 The Rav section follows the owner's latest appointment notice: short Tuesday-night
 appointments, 9:00-10:30 PM, through R' Pinchos Englander at (848) 226-7186;

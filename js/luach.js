@@ -408,6 +408,18 @@ function wireSiteInfo() {
     }
     const dialog = event.target.closest('.luach-info-dialog');
     if (!dialog) return;
+    const summary = event.target.closest('.luach-info-section > summary, .luach-info-about > summary');
+    if (summary) {
+      event.preventDefault();
+      const section = summary.parentElement, opening = !section.open;
+      const content = dialog.querySelector('.luach-info-content');
+      const top = summary.getBoundingClientRect().top;
+      dialog.querySelectorAll('.luach-info-section, .luach-info-about').forEach(other => {
+        other.open = other === section && opening;
+      });
+      content.scrollTop += summary.getBoundingClientRect().top - top;
+      return;
+    }
     if (event.target.closest('[data-site-info-close]')) dialog.close();
     else if (event.target === dialog) {
       const bounds = dialog.getBoundingClientRect();
