@@ -30,8 +30,8 @@ not guarantee a ranking or submit a Google Search Console indexing request.
 The homepage has a small Info button at the top right of its navy header, opposite
 the shul photo. Do not duplicate it at the bottom. The Donate page retains its footer
 Info button. Their shared native dialog contains
-the shul's contact details, the donation page's nonprofit details, Google Calendar
-privacy link and **Zmanim calculations by Shai Hershfeld**, with his name linking
+the shul's contact details, the donation page's nonprofit details and
+**Zmanim calculations by Shai Hershfeld**, with his name linking
 to `mailto:rambamkh@gmail.com`. Keep the quiet 12px credit below the contact details.
 Retain Escape, backdrop/close dismissal, keyboard focus and the reader's scroll
 position. The Info button and dialog stay off paper. Do not mention a spreadsheet in the
@@ -2235,8 +2235,9 @@ and the optional Google Calendar connection. Existing server registrations and
 message alert delivery are not changed by this interface removal.
 
 The Google Calendar connection has a public privacy notice at
-`/privacy/google-calendar/`, linked from the public footer and the Google Calendar
-connection dialog. Keep it readable without JavaScript or sign-in. Its wording
+`/privacy/google-calendar/`, linked from the Google Calendar connection dialog.
+The owner removed its link from the public Info panel. Keep the notice itself
+readable without JavaScript or sign-in. Its wording
 must match the existing app-created-calendar scope, encrypted authorization,
 Cloudflare processing, cleanup and retention behavior. Publishing or materially
 changing this notice requires the owner's review. Do not substitute a placeholder
