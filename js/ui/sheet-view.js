@@ -40,14 +40,14 @@ const COMBINED_CHART_FONT_SCALE = 1.2;
 const PAGE_HEIGHT_EPSILON = 1 / 256;
 const chartPad = (value, fallback) => Number.isFinite(Number(value)) && value != null
   ? Math.max(CHART_PAD_MIN, Math.min(CHART_PAD_MAX, Number(value))) : fallback;
-function chartMarginControl(key, label, value, original) {
+function chartMarginControl(key, label, value, original, atOriginal = Math.abs(value-original)<0.001) {
   const steps = Array.from({ length: 13 }, (_, i) => (15 + i * 5) / 100);
   return `<div class="poster-year"><span class="poster-year-label" id="${key}-label">${label}</span>
     <div class="poster-year-step">
       <button type="button" id="${key}-less" aria-label="Decrease ${label}" ${value <= CHART_PAD_MIN ? 'disabled' : ''}>&minus;</button>
       <select id="${key}" aria-labelledby="${key}-label">${steps.map(v => `<option value="${v}" ${Math.abs(v-value)<0.001?'selected':''}>${v.toFixed(2)}in</option>`).join('')}</select>
       <button type="button" id="${key}-more" aria-label="Increase ${label}" ${value >= CHART_PAD_MAX ? 'disabled' : ''}>+</button>
-      <button type="button" id="${key}-original" class="poster-year-reset" ${Math.abs(value-original)<0.001?'disabled':''}>Original</button>
+      <button type="button" id="${key}-original" class="poster-year-reset" ${atOriginal?'disabled':''}>Original</button>
     </div></div>`;
 }
 
@@ -521,6 +521,9 @@ export function renderSheet(container, state, sheet, onChange) {
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const winterSheet = sheet.season === 'choref' ? sheet : companion?.season === 'choref' ? companion : null;
   if (winterSheet && !winterSheet.style) winterSheet.style = { ...state.settings.sheetStyle };
+  const paddingSheets = [sheet, companion].filter(Boolean);
+  const originalPadding = (field, original) => paddingSheets.every(target =>
+    Math.abs(chartPad((target.style || state.settings.sheetStyle)?.[field], original) - original) < 0.001);
   const printLayout = chartPrintLayout(Boolean(companion));
   const combinedPrint = isCombinedChartLayout(printLayout);
   const printSize = chartPrintSize(printLayout);
@@ -537,8 +540,8 @@ export function renderSheet(container, state, sheet, onChange) {
     <div id="chart-layout-panel" class="panel no-print">
       <div class="panel-body">
         <div class="poster-bar">
-          ${chartMarginControl('chart-pad-y', 'Top and bottom padding', chartPad(sheet.style.paddingY, 0.35), 0.35)}
-          ${chartMarginControl('chart-pad-x', 'Left and right padding', chartPad(sheet.style.paddingX, 0.5), 0.5)}
+          ${chartMarginControl('chart-pad-y', 'Top and bottom padding', chartPad(sheet.style.paddingY, 0.35), 0.35, originalPadding('paddingY', 0.35))}
+          ${chartMarginControl('chart-pad-x', 'Left and right padding', chartPad(sheet.style.paddingX, 0.5), 0.5, originalPadding('paddingX', 0.5))}
           ${winterSheet ? `<div class="poster-bar-switch">${switchHtml('chart-dst-headers', 'Spring clock change', [
             { value: 'one', label: 'One header', on: !winterSheet.style.splitSpringDst },
             { value: 'separate', label: 'Separate headers', on: Boolean(winterSheet.style.splitSpringDst) },
@@ -558,7 +561,7 @@ export function renderSheet(container, state, sheet, onChange) {
           <details id="chart-settings-help" class="chart-settings-help">
             <summary>Explain settings</summary>
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
-            <p class="hint">Padding applies to this chart. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. None of the three ever reaches the congregation's own copy of the chart, printed or online, whatever this is set to.</p>
+            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. None of the three ever reaches the congregation's own copy of the chart, printed or online, whatever this is set to.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
             <p id="page-fit-notice" class="hint" hidden></p>
           </details>
@@ -690,9 +693,11 @@ export function renderSheet(container, state, sheet, onChange) {
   // overflowing mixed-header page and let its address print above the next header.
   autoFit(container);
 
-  const restyleOwnPages = () => {
-    const selector = combinedPrint ? '.page' : `.page[data-sheet-label="${sheetLabel(sheet)}"]`;
-    pagesEl.querySelectorAll(selector).forEach((el) => applyStyle(el, sheet.style, chartInk(state)));
+  const restylePages = (sheets = [sheet]) => {
+    for (const target of combinedPrint ? [sheet] : sheets) {
+      const selector = combinedPrint ? '.page' : `.page[data-sheet-label="${sheetLabel(target)}"]`;
+      pagesEl.querySelectorAll(selector).forEach((el) => applyStyle(el, target.style, chartInk(state)));
+    }
     syncPageHeights(pagesEl);
   };
 
@@ -707,8 +712,13 @@ export function renderSheet(container, state, sheet, onChange) {
   for (const [key, field, original] of [['chart-pad-y', 'paddingY', 0.35], ['chart-pad-x', 'paddingX', 0.5]]) {
     const select = container.querySelector('#' + key);
     const change = value => {
-      sheet.style[field] = Math.round(chartPad(value, original) * 100) / 100;
-      restyleOwnPages();
+      // The charts share their top and bottom edges. Changing only one left the
+      // companion's older padding in control of the printable area.
+      for (const target of paddingSheets) {
+        if (!target.style) target.style = { ...state.settings.sheetStyle };
+        target.style[field] = Math.round(chartPad(value, original) * 100) / 100;
+      }
+      restylePages(paddingSheets);
       commit();
     };
     select.addEventListener('change', () => change(select.value));
@@ -718,10 +728,10 @@ export function renderSheet(container, state, sheet, onChange) {
   }
   wireSwitch(container, 'chart-ink', value => {
     state.settings.chartInk = value === 'mono' ? 'mono' : 'colour';
-    restyleOwnPages();
+    restylePages();
     commit();
   });
-  // No restyleOwnPages here: unlike Ink, this changes which lines a row has, not just
+  // No restylePages here: unlike Ink, this changes which lines a row has, not just
   // their colour, so the existing DOM cannot simply be restyled - commit()'s own
   // onChange({save:true}) re-renders the whole view, which rebuilds the rows themselves
   // with the new setting read fresh.

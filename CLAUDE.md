@@ -835,6 +835,12 @@ Measure and shrink the full-size pages before applying Fit to screen. Measuring 
 phone's zoomed preview hid the overflow and put page 5's address on page 6. Browser
 coverage must start on a phone viewport and check footer placement in the actual PDF.
 All charts in a print job share the same top and bottom edges for double-sided printing.
+Saved-copy padding controls apply the changed margin to both the Shabbos chart and
+its Weekday companion, including older pairs found by season/year. Updating only
+one chart lets the companion's old padding hold the shared frame in place. Keep
+all other saved styles, times, overrides and page splits intact; opening a copy
+alone does not change its saved margins. Original resets the chosen margin on both
+charts and stays available if either chart differs from the original value.
 Each physical chart page explains the location stars it prints: `*בעזרת נשים` and
 `**באולם השמחות`. Build this key from the rendered tables after joining DST sections,
 including saved edits, rules and the weekday morning panel. Keep each star count with
