@@ -4968,6 +4968,13 @@ body.is-locked { overflow: hidden; }
 .traffic-activity-grid > div { min-width:0; padding:.8rem; border:1px solid var(--traffic-line); border-radius:8px; }
 .traffic-activity-grid dt { font-size:.75rem; color:#697486; overflow-wrap:anywhere; }
 .traffic-activity-grid dd { margin:.4rem 0 0; font-size:1.35rem; font-weight:700; color:var(--traffic-navy); }
+.traffic-audience-grid { margin-top:1rem; }
+.traffic-audience-note { padding:.75rem; background:#faf7ef; border-left:3px solid var(--traffic-gold); border-radius:5px; }
+.traffic-message-details, .traffic-custom-dates { margin-top:1rem; border-top:1px solid var(--traffic-line); padding-top:.6rem; }
+.traffic-message-details > summary, .traffic-custom-dates > summary, .traffic-website-details > summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:600; color:var(--traffic-navy); }
+.traffic-message-details > summary::before, .traffic-custom-dates > summary::before, .traffic-website-details > summary::before { content:'›'; margin-right:.6rem; font-size:1.2rem; }
+.traffic-message-details[open] > summary::before, .traffic-custom-dates[open] > summary::before, .traffic-website-details[open] > summary::before { transform:rotate(90deg); }
+.traffic-website-details > summary::-webkit-details-marker, .traffic-custom-dates > summary::-webkit-details-marker, .traffic-message-details > summary::-webkit-details-marker { display:none; }
 .traffic-admin-activity { display: grid; grid-template-columns: minmax(9rem, 0.8fr) minmax(0, 2fr); gap: 1.2rem; align-items: center; border-left: 3px solid var(--traffic-gold); }
 .traffic-admin-count strong { display: block; margin-top: 0.35rem; font-size: 1.5rem; line-height: 1.2; color: var(--traffic-navy); font-variant-numeric: tabular-nums; }
 .traffic-admin-count .traffic-admin-qualifier { display: block; color: #846631; font-size: 0.7rem; margin-top: 0.5rem; }

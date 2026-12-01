@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 
 // Exercise the exact generated loader with a fake DOM. No analytics requests are sent.
 const adminHtml = await readFile(new URL('../admin/index.html', import.meta.url), 'utf8');
@@ -16,8 +17,9 @@ const loader = (html) => {
   return code;
 };
 
-function browser({ host = 'baismedrashoflakewoodcommons.org', search = '', hash = '', excluded = false, storageFails = false, page = adminHtml } = {}) {
+function browser({ host = 'baismedrashoflakewoodcommons.org', search = '', hash = '', excluded = false, storageFails = false, page = adminHtml, user, crypto = webcrypto } = {}) {
   const records = new Map(excluded ? [['zmanim-nocount', '1']] : []);
+  if (user) records.set('lakewood-commons-calendar-session-v1', JSON.stringify({ user }));
   const scripts = [], listeners = new Map();
   const localStorage = {
     getItem(key) { if (storageFails) throw new Error('Storage blocked'); return records.get(key) || null; },
@@ -29,8 +31,8 @@ function browser({ host = 'baismedrashoflakewoodcommons.org', search = '', hash 
     createElement(name) { return { name, attributes: {}, setAttribute(key, value) { this.attributes[key] = value; } }; },
     head: { appendChild(script) { scripts.push(script); } },
   };
-  vm.runInNewContext(loader(page), { location: { hostname: host, search, hash }, URLSearchParams, localStorage, window, document, alert() {} });
-  return { scripts, records, open(event = 'zmanim-admin-open') { const listener = listeners.get(event); if (!listener) return; if (listener.options?.once) listeners.delete(event); listener.fn(); } };
+  const ready = vm.runInNewContext(loader(page), { location: { hostname: host, search, hash }, URLSearchParams, localStorage, window, document, crypto, TextEncoder, alert() {} });
+  return { scripts, records, ready, open(event = 'zmanim-admin-open') { const listener = listeners.get(event); if (!listener) return; if (listener.options?.once) listeners.delete(event); return listener.fn(); } };
 }
 
 test('admin tracking starts only after unlock and starts once per document', () => {
@@ -96,4 +98,35 @@ test('one-time calendar account links never start the third-party beacon', () =>
   for (const hash of ['#setup=synthetic-private-token', '#invite=synthetic-private-token']) {
     const b = browser({ page: calendarHtml, hash }); b.open('zmanim-calendar-open'); assert.equal(b.scripts.length, 0);
   }
+});
+
+test('owner and server-confirmed self accounts opt this browser out before requesting the beacon', async () => {
+  for (const user of [{ role: 'owner', email: 'synthetic-owner@example.test' }, { role: 'viewer', email: 'synthetic-self@example.test', statisticsExcluded: true }]) {
+    for (const page of [publicHtml, adminHtml, calendarHtml]) {
+      const b = browser({ page, user }); await b.ready;
+      await b.open(page === calendarHtml ? 'zmanim-calendar-open' : 'zmanim-admin-open');
+      assert.equal(b.scripts.length, 0); assert.equal(b.records.get('zmanim-nocount'), '1');
+    }
+  }
+});
+
+test('older stored Gmail aliases are normalized and checked before any beacon request', async () => {
+  const hashes = JSON.parse(await readFile(new URL('../data/statistics-excluded-accounts.json', import.meta.url)));
+  let calls = 0;
+  const crypto = { subtle: { async digest(algorithm, input) {
+    calls++; assert.equal(algorithm, 'SHA-256');
+    assert.equal(new TextDecoder().decode(input), 'syntheticself@gmail.com');
+    return Uint8Array.from(Buffer.from(hashes[0], 'hex')).buffer;
+  } } };
+  const b = browser({ page: publicHtml, user: { role: 'viewer', email: ' Synthetic.Self+phone@Googlemail.com ' }, crypto });
+  assert.equal(b.scripts.length, 0, 'Do not start analytics while exclusion is being checked');
+  await b.ready; assert.equal(calls, 1); assert.equal(b.scripts.length, 0);
+  assert.equal(b.records.get('zmanim-nocount'), '1');
+});
+
+test('ordinary signed-in accounts still count, and a concurrent opt-out prevents delayed tracking', async () => {
+  const user = { role: 'viewer', email: 'reader@example.test' };
+  const normal = browser({ page: publicHtml, user }); await normal.ready; assert.equal(normal.scripts.length, 1);
+  const excluded = browser({ page: publicHtml, user }); excluded.records.set('zmanim-nocount', '1');
+  await excluded.ready; assert.equal(excluded.scripts.length, 0);
 });

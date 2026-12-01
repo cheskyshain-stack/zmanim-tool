@@ -30,6 +30,9 @@ export function calendarSession(value) {
   const current = storedCalendarSession('sessionStorage');
   if (value === undefined) return validCalendarSession(current);
   const saved = value ? JSON.stringify(value) : null;
+  if (value?.user?.statisticsExcluded || value?.user?.role === 'owner') {
+    try { localStorage.setItem('zmanim-nocount', '1'); } catch { /* Account exclusions still apply on the server. */ }
+  }
   try { saved ? sessionStorage.setItem(CALENDAR_SESSION_KEY, saved) : sessionStorage.removeItem(CALENDAR_SESSION_KEY); }
   catch { if (saved) throw new Error('Allow session storage to sign in to the calendar.'); }
   try {

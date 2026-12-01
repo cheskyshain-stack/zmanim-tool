@@ -3720,6 +3720,9 @@ function calendarSession(value) {
   const current = storedCalendarSession('sessionStorage');
   if (value === undefined) return validCalendarSession(current);
   const saved = value ? JSON.stringify(value) : null;
+  if (value?.user?.statisticsExcluded || value?.user?.role === 'owner') {
+    try { localStorage.setItem('zmanim-nocount', '1'); } catch { /* Account exclusions still apply on the server. */ }
+  }
   try { saved ? sessionStorage.setItem(CALENDAR_SESSION_KEY, saved) : sessionStorage.removeItem(CALENDAR_SESSION_KEY); }
   catch { if (saved) throw new Error('Allow session storage to sign in to the calendar.'); }
   try {
@@ -26087,36 +26090,73 @@ function renderStatus(main) {
 }
 
 // ==== ui/traffic-activity.js ====
-const messageActivityLabels = { signIns: 'Successful sign-ins', registrations: 'Viewing accounts created', announcementsPosted: 'Messages posted', announcementsEdited: 'Messages edited', announcementsDeleted: 'Messages deleted', announcementOpens: 'Message feed opens' };
+const messageOperationLabels = { signIns: 'Account sign-ins', registrations: 'Accounts created', announcementsEdited: 'Messages edited', announcementsDeleted: 'Messages deleted' };
 const calendarActivityLabels = { eventsCreated: 'Calendar events added', eventsEdited: 'Calendar events edited', eventsDeleted: 'Calendar events deleted' };
-let calendarHistoryOpen = false;
+const trafficActivityRequests = new WeakMap();
+const trafficActivityPanels = new Map();
+const audienceCount = value => Number.isSafeInteger(value) && value >= 0;
+const audienceNumber = value => audienceCount(value) ? value.toLocaleString('en-US') : 'Not recorded';
+const audienceStamp = value => new Date(value).toLocaleString('en-US', {
+  timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+
+function trafficAudienceSummary(value) {
+  const audience = value.audience;
+  const valid = audience && Number.isFinite(Date.parse(audience.startedAt))
+    && ['complete', 'partial', 'not-tracked'].includes(audience.coverage)
+    && (audience.coverage === 'not-tracked' ? audience.visitors === null && audience.opens === null
+      : audienceCount(audience.visitors) && audienceCount(audience.opens) && audience.visitors <= audience.opens);
+  const known = valid && audience.coverage !== 'not-tracked';
+  const card = (label, number, detail, primary = false) => `<section class="traffic-total${primary ? ' traffic-total-primary' : ''}">
+    <span class="traffic-total-label">${label}</span><strong class="traffic-total-n">${audienceNumber(number)}</strong><p>${detail}</p></section>`;
+  const note = !valid ? 'Separate visitor counts are not available yet. Use Refresh data to check again.'
+    : audience.coverage === 'complete' ? ''
+    : `Visitor tracking started ${audienceStamp(audience.startedAt)} New York time. Earlier opens included your activity and cannot be separated.${known ? ' Visitor totals cover only the recorded part of these dates.' : ''}`;
+  return `<h3>Shul Messages</h3><p class="traffic-small">Your accounts are excluded from visitor and open counts.</p>
+    <div class="traffic-totals traffic-audience-grid">
+      ${card('Message visitors', known ? audience.visitors : null, 'Each signed-in account counts once, across devices.', true)}
+      ${card('Message opens', known ? audience.opens : null, 'Includes repeat opens by those visitors.')}
+      ${card('Messages posted', value.coverage === 'not-tracked' ? null : value.counts.announcementsPosted, 'Messages added during the selected dates.')}
+    </div>${note ? `<p class="traffic-small traffic-audience-note">${escText(note)}</p>` : ''}`;
+}
 
 async function renderTrafficActivity(host, range, snapshot) {
-  const write = html => { if (host.isConnected) keepPosition(host.closest('.traffic-view') || host, () => {
-    host.innerHTML = html;
-    const history = host.querySelector('.traffic-calendar-history');
-    if (history) {
-      history.open = calendarHistoryOpen;
-      history.addEventListener('toggle', () => { if (history.isConnected) calendarHistoryOpen = history.open; });
-    }
-  }); };
-  const heading = '<h3>Shul Messages activity</h3>';
-  const signIn = heading + '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Messages</a>, then return here to see private activity totals. Individual names and sign-in history remain under Message access.</p>';
+  const revision = (trafficActivityRequests.get(host) || 0) + 1;
+  trafficActivityRequests.set(host, revision);
+  const write = html => {
+    if (!host.isConnected || trafficActivityRequests.get(host) !== revision) return;
+    keepPosition(host.closest('.traffic-view') || host, () => {
+      host.innerHTML = html;
+      host.querySelectorAll('[data-message-statistics-panel]').forEach(panel => {
+        panel.open = trafficActivityPanels.get(panel.dataset.messageStatisticsPanel) || false;
+        panel.addEventListener('toggle', () => {
+          if (panel.isConnected) trafficActivityPanels.set(panel.dataset.messageStatisticsPanel, panel.open);
+        });
+      });
+    });
+  };
+  const heading = '<h3>Shul Messages</h3>';
+  const signIn = heading + '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Messages</a> to see message visitors. Your saved account works here too.</p>';
   if (restoreCalendarSession()?.user?.role !== 'owner') { write(signIn); return; }
-  write(heading + '<p class="traffic-small">Loading recorded activity…</p>');
+  write(heading + '<p class="traffic-small">Loading message visitors…</p>');
   try {
     const params = new URLSearchParams({ start: range.start, end: range.end, asOf: snapshot });
     const value = await calendarRequest('/api/activity?' + params);
     if (value.schemaVersion !== 1 || value.timezone !== 'America/New_York' || value.range?.start !== range.start || value.range?.end !== range.end || value.snapshotAt !== snapshot) throw new Error('The activity service did not return the selected dates and snapshot.');
     if (!['complete', 'partial', 'not-tracked'].includes(value.coverage) || !Number.isFinite(Date.parse(value.startedAt))
-      || ![...Object.keys(messageActivityLabels), ...Object.keys(calendarActivityLabels)].every(key => Number.isSafeInteger(value.counts?.[key]) && value.counts[key] >= 0)) throw new Error('Recorded activity counts are unavailable.');
-    const started = new Date(value.startedAt).toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' });
-    const known = value.coverage !== 'not-tracked';
-    const counts = labels => `<dl class="traffic-activity-grid">${Object.entries(labels).map(([key, label]) => `<div><dt>${escText(label)}</dt><dd>${known ? Number(value.counts[key]).toLocaleString('en-US') : 'Not tracked'}</dd></div>`).join('')}</dl>`;
-    write(`${heading}<p class="traffic-small">Owner-only activity for the selected New York dates and snapshot. Tracking began ${escText(started)}. Earlier activity is not included in these totals.${value.coverage === 'partial' ? ' These totals cover only the recorded part of this range.' : ''}</p>${counts(messageActivityLabels)}<details class="traffic-calendar-history"><summary>Earlier calendar activity</summary><p class="traffic-small">The calendar is paused. Recorded event totals remain available for the selected dates.</p>${counts(calendarActivityLabels)}</details><p class="traffic-small">Successful sign-ins include account creation and accepted invitations. Activity counts successful operations, including those from browsers excluded from page-view tracking. Reopening the message feed counts again; retries do not. Individual sign-in history is retained under Message access.</p>`);
+      || ![...Object.keys(messageOperationLabels), ...Object.keys(calendarActivityLabels), 'announcementsPosted', 'announcementOpens'].every(key => audienceCount(value.counts?.[key]))) throw new Error('Recorded activity counts are unavailable.');
+    const counts = labels => `<dl class="traffic-activity-grid">${Object.entries(labels).map(([key, label]) => `<div><dt>${label}</dt><dd>${audienceNumber(value.coverage === 'not-tracked' ? null : value.counts[key])}</dd></div>`).join('')}</dl>`;
+    const legacy = audienceCount(value.audience?.unattributedOpens) && value.audience.unattributedOpens > 0
+      ? `<p class="traffic-small">Earlier feed opens: <strong>${audienceNumber(value.audience.unattributedOpens)}</strong>. These include your activity and cannot be assigned to individual accounts.</p>` : '';
+    write(`${trafficAudienceSummary(value)}<details class="traffic-message-details" data-message-statistics-panel="operations"><summary>More message statistics</summary>
+      <p class="traffic-small">Account operations below include your own accounts. Sign-in history is under Message access.</p>
+      ${counts(messageOperationLabels)}${legacy}
+      <p class="traffic-small">Operation tracking began ${escText(audienceStamp(value.startedAt))} New York time.${value.coverage === 'partial' ? ' These dates include time before operation tracking began.' : ''}</p>
+      <details class="traffic-calendar-history" data-message-statistics-panel="calendar"><summary>Earlier calendar activity</summary>${counts(calendarActivityLabels)}</details>
+    </details>`);
   } catch (error) {
     if (error.status === 401 || error.status === 403) { write(signIn); return; }
-    write(`${heading}<p class="traffic-small">Activity totals are unavailable. ${escText(error.message)} Use Refresh data to try again.</p>`);
+    write(`${heading}<p class="traffic-small">Message visitor totals are unavailable. ${escText(error.message)} Use Refresh data to try again.</p>`);
   }
 }
 
@@ -26544,15 +26584,23 @@ function drawTraffic(container, options) {
   const rangeLabel = range.start === range.end ? trafficDateLabel(range.start, true)
     : `${trafficDateLabel(range.start)}${range.start.slice(0, 4) !== range.end.slice(0, 4) ? `, ${range.start.slice(0, 4)}` : ''} to ${trafficDateLabel(range.end)}, ${range.end.slice(0, 4)}`;
   const offline = location.protocol === 'file:';
-  container.innerHTML = `<header class="traffic-header"><div><p class="traffic-eyebrow">Bais Medrash of Lakewood Commons</p><h2>Site statistics</h2><p>Page views and entry visits, using New York dates.</p></div><button type="button" class="traffic-refresh" id="traffic-refresh" ${offline ? 'disabled' : ''}>Refresh data</button></header>
+  container.innerHTML = `<header class="traffic-header"><div><p class="traffic-eyebrow">Bais Medrash of Lakewood Commons</p><h2>Site statistics</h2><p>See how often Shul Messages is opened.</p></div><button type="button" class="traffic-refresh" id="traffic-refresh" ${offline ? 'disabled' : ''}>Refresh data</button></header>
     ${offline ? trafficNotice('Statistics need an internet connection', 'Open the online admin to read the Cloudflare analytics record. The offline copy does not contain visitor data.') : `<section class="traffic-controls" aria-label="Statistics date range">
       <div class="traffic-ranges" role="group" aria-label="Date range presets">${TRAFFIC_RANGES.map((choice) => `<button type="button" class="traffic-range${trafficSelection.preset === choice.key ? ' is-on' : ''}" data-traffic-preset="${choice.key}" aria-pressed="${trafficSelection.preset === choice.key}">${choice.label}</button>`).join('')}</div>
-      <form id="traffic-range-form" class="traffic-range-form"><label>From<input type="date" name="start" value="${range.start}" max="${trafficToday()}" required></label><label>Through<input type="date" name="end" value="${range.end}" max="${trafficToday()}" required></label><button type="submit" class="traffic-apply">Apply dates</button><p class="traffic-range-error" id="traffic-range-error" role="alert"></p></form>
-      <div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time · Same range for every panel</span></div><span id="traffic-freshness">Snapshot: ${trafficEsc(trafficStamp(trafficSnapshot))}</span></div>
-    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section><p id="traffic-load-status" class="traffic-load-status" role="status" aria-live="polite">Loading the selected record...</p><div id="traffic-body" class="traffic-body" aria-busy="true"><div class="traffic-loading">Reading recorded activity...</div></div>`}`;
+      <details class="traffic-custom-dates"><summary>Choose other dates</summary>
+        <form id="traffic-range-form" class="traffic-range-form"><label>From<input type="date" name="start" value="${range.start}" max="${trafficToday()}" required></label><label>Through<input type="date" name="end" value="${range.end}" max="${trafficToday()}" required></label><button type="submit" class="traffic-apply">Apply dates</button><p class="traffic-range-error" id="traffic-range-error" role="alert"></p></form>
+        <p class="traffic-small" id="traffic-freshness">Snapshot: ${trafficEsc(trafficStamp(trafficSnapshot))}</p>
+      </details><div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time</span></div></div>
+    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section>
+    <details class="traffic-panel traffic-website-details" id="traffic-website-details"><summary>Website activity</summary>
+      <p class="traffic-small">Recorded website visits and page views. Earlier totals may include your devices.</p>
+      <p id="traffic-load-status" class="traffic-load-status" role="status" aria-live="polite">Loading website statistics...</p><div id="traffic-body" class="traffic-body" aria-busy="true"><div class="traffic-loading">Reading recorded activity...</div></div>
+    </details>`}`;
   if (offline) return;
   const body = container.querySelector('#traffic-body');
   const activityHost = container.querySelector('#traffic-calendar-activity');
+  let activitySnapshot = trafficSnapshot;
+  renderTrafficActivity(activityHost, range, activitySnapshot);
   if (loadingHeight) body.style.minHeight = `${loadingHeight}px`;
   const loadStatus = container.querySelector('#traffic-load-status');
   const refresh = container.querySelector('#traffic-refresh');
@@ -26585,6 +26633,7 @@ function drawTraffic(container, options) {
     trafficSelection = { preset: '', start: button.dataset.trafficStart || button.dataset.trafficDay,
       end: button.dataset.trafficEnd || button.dataset.trafficDay };
     rerender();
+    container.querySelector('.traffic-custom-dates').open = true;
     container.querySelector('#traffic-range-form input')?.focus({ preventScroll: true });
   });
   const show = (data) => {
@@ -26599,7 +26648,11 @@ function drawTraffic(container, options) {
     loadStatus.textContent = retryAt ? `Available figures retained. Collection can retry after ${retryAt} New York time.`
       : `Showing ${trafficStatus(data.coverage?.status).toLowerCase()} records. Snapshot held while changing ranges. Refresh for newer data.`;
     container.querySelector('#traffic-freshness').textContent = `Snapshot: ${trafficStamp(data.snapshotAt || trafficSnapshot)} NY · Updated ${trafficStamp(data.fetchedAt)} NY`;
-    renderTrafficActivity(activityHost, range, data.snapshotAt || trafficSnapshot);
+    const nextSnapshot = data.snapshotAt || trafficSnapshot;
+    if (nextSnapshot !== activitySnapshot) {
+      activitySnapshot = nextSnapshot;
+      renderTrafficActivity(activityHost, range, activitySnapshot);
+    }
   };
   const cacheKey = `${range.start}/${range.end}/${trafficSnapshot}`;
   const cached = trafficCache.get(cacheKey);
@@ -26634,7 +26687,6 @@ function drawTraffic(container, options) {
         body.style.minHeight = '';
       });
       loadStatus.textContent = 'The record could not be loaded.';
-      renderTrafficActivity(activityHost, range, trafficSnapshot);
     });
 }
 
