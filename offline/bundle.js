@@ -2821,6 +2821,18 @@ function shabbosMinchaParts(shabbosDate, settings, specialParsha = '') {
     };
   }
 
+  /* From Vayigash 5787 onward, add a downstairs Mincha an hour before sunset while
+     the clocks are back. Vayigash is ten weeks after the first Bereshis Shabbos;
+     no holiday interrupts those readings. Derive it for each Hebrew year rather
+     than carrying this winter's civil date into future charts. */
+  const serial = excelSerial(shabbosDate);
+  const hebrew = hebrewDateExtended(serial, settings.useGregorianBefore1582);
+  const afterSimchasTorah = dateFromHebrew(settings.inIsrael ? 23 : 24, 7, hebrew.year);
+  const vayigash = afterSimchasTorah + (7 - excelWeekday(afterSimchasTorah)) % 7 + 70;
+  const winterEarly = zman('שקיעה', sunsetVal, 'on the שבת').minus(60).ceil(roundsUp).underline()
+    .onlyWhen(hebrew.year >= 5787 && serial >= vayigash && !onDst,
+      'from Vayigash until the clocks go forward, beginning in 5787');
+
   /* 5:30, 6:00 and 6:30 are on the board only once שקיעה is late enough for them: each is
      kept when its own clock time is at or before שקיעה less an hour.
 
@@ -2831,7 +2843,7 @@ function shabbosMinchaParts(shabbosDate, settings, specialParsha = '') {
     clockTime(h, m, 'one of the standing afternoon מנינים').underline()
       .onlyWhen(T(gh, gm) <= sunsetVal - 1 / 24, 'printed once שקיעה is at least an hour after it'));
 
-  const times = [early, ...standing.filter((t) => t.held), main, late];
+  const times = [early, ...standing.filter((t) => t.held), ...(winterEarly.held ? [winterEarly] : []), main, late];
   const flat = flattenNonEmpty(times.map((t) => t.text()));
   /* Three times (no standing מנין held, the ordinary shape most of the year) forced onto
      one top and two bottom rather than left to splitLinesInHalf's own width balancing,
@@ -2844,7 +2856,7 @@ function shabbosMinchaParts(shabbosDate, settings, specialParsha = '') {
   return {
     text: splitLinesInHalf(flat, SLASH, flat.length === 3 ? 1 : null),
     times,
-    dropped: standing.filter((t) => !t.held),
+    dropped: [winterEarly, ...standing].filter((t) => !t.held),
   };
 }
 function shabbosMinchaMenu(shabbosDate, settings, specialParsha = '') {

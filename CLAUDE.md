@@ -498,6 +498,15 @@ as one block in the white panel, with the usual small gap between their schedule
 economy colour adjustment on desktop and phone PDFs. Printer toner-saving controls can
 still change how light shading appears on paper.
 
+From Vayigash 5787 onward, Shabbos has another downstairs Mincha during standard
+time, recurring each winter from Vayigash until daylight saving begins. Use exact
+Shabbos sunset minus 60 minutes, rounded UP to the next whole minute, matching
+the existing 45-minute and 30-minute Minchas. Underline it for downstairs and
+retain all existing Minchas, room marks and the special drasha afternoons.
+The shared `shabbosMinchaParts` rule feeds the seasonal charts, weekly schedules,
+Next minyan and public schedule API. Keep earlier years and pre-Vayigash weeks
+unchanged. This extra minyan is temporary until the owner asks to remove it.
+
 From Chanukah 5787 onward, Fridays and Sundays have an extra downstairs Mincha.
 Start at 12:15 or that day's exact Mincha Gedola Lechumra rounded UP to five minutes,
 whichever is later. Preserve seconds until the upward rounding. Friday includes
