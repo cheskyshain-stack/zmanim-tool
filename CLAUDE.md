@@ -86,6 +86,12 @@ Respect Save Data and restart preparation when the homepage returns from its cac
 `tests/calendar-preload.cjs` measures real Chrome preparation and activation with
 isolated accounts/messages, including unread/view writes, expiry, sign-out,
 invitation fragments, the public-file fallback and Save Data.
+The homepage menu is visible in its initial HTML, before JavaScript or schedule data
+arrive. `luach-home-menu` in `index.html` is the single template for those initial
+buttons and `homeHtml`; `build-offline.py` stamps it alongside the shared header.
+Keep the bottom button labelled Shul Messages with its message icon and `/messages/`
+link throughout loading, including with JavaScript unavailable. Verify delayed
+modules, delayed data and the loaded page with `tests/home-menu-loading.cjs`.
 
 ## Ground rules
 
