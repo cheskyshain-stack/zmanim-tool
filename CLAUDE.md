@@ -36,7 +36,7 @@ to `mailto:rambamkh@gmail.com`. Keep the quiet 12px credit below the contact det
 Retain Escape, backdrop/close dismissal, keyboard focus and the reader's scroll
 position. The Info button and dialog stay off paper. Do not mention a spreadsheet in the
 visible credit. This is website attribution, excluded from printed sheets.
-The Info panel lists 19 contact entries based on the supplied Useful_Information.xlsx
+The Info panel lists 21 contact entries based on the supplied Useful_Information.xlsx
 in `js/site-contacts.js`, arranged in this order: Community services, Gabboim,
 Mikva & eruv, then Rav. All four sections start collapsed. Keep exact category
 labels, names and phone numbers, including contacts repeated for separate roles. Use labelled tap-to-call cards,
@@ -45,8 +45,13 @@ stays visible on short screens. The fixed search field stays above the list, inc
 when the phone keyboard opens. Search reveals matching sections and clearing it
 restores their previous open states and scroll position. Credits, privacy and nonprofit details are in
 the About & privacy disclosure below the directory.
-Rav contains only the appointment instruction and the Rebbetzin's number,
-(848) 300-3565. Do not restore the Rav's direct number or the older two-name display.
+The Rav section follows the owner's latest appointment notice: short Tuesday-night
+appointments, 9:00-10:30 PM, through R' Pinchos Englander at (848) 226-7186;
+leave a message for the Rav at (732) 806-1369; urgent matters or longer appointments
+through the Rebbetzin at (848) 300-3565. Keep the wording brief and respectful and
+label the Rav's number for leaving a message. This replaces the earlier instruction
+to show only the Rebbetzin's appointment number. Retain the tap-to-call cards and
+the initially collapsed Rav section.
 It was on lczmanim.cjaffa.com until the shul took a domain of its own. The address is written
 in `SITE_URL` in `build-offline.py` and in `CNAME`, and everything else is stamped from there.
 Read `README.md` for how a user runs it. This file is about changing it.
