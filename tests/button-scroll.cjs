@@ -164,15 +164,15 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.locator('.copy-fallback-text').evaluate(el => el.selectionEnd - el.selectionStart),
         (await page.locator('.copy-fallback-text').inputValue()).length, 'Manual copy text is selected');
       await visit('/admin/#traffic');
-      await page.locator('#traffic-body[aria-busy=false]').waitFor();
+      await page.locator('#traffic-body[aria-busy=false]').waitFor({ state: 'attached' });
       await clickInPlace('[data-traffic-preset="7"]', 'Statistics date range');
-      await page.locator('#traffic-body[aria-busy=false]').waitFor();
+      await page.locator('#traffic-body[aria-busy=false]').waitFor({ state: 'attached' });
       await clickInPlace('#traffic-refresh', 'Statistics refresh', { focused: false });
-      await page.locator('#traffic-body[aria-busy=false]').waitFor();
+      await page.locator('#traffic-body[aria-busy=false]').waitFor({ state: 'attached' });
       await page.locator('[data-traffic-preset="30"]').click();
       await page.evaluate(() => window.scrollTo(0, 240));
       const loadingY = await page.evaluate(() => scrollY);
-      await page.locator('#traffic-body[aria-busy=false]').waitFor();
+      await page.locator('#traffic-body[aria-busy=false]').waitFor({ state: 'attached' });
       await settle();
       assert.equal(await page.evaluate(() => scrollY), loadingY, 'Loading results respects a later manual scroll');
       await visit('/admin/#charts');

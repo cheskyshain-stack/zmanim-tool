@@ -421,15 +421,23 @@ function drawTraffic(container, options) {
   const rangeLabel = range.start === range.end ? trafficDateLabel(range.start, true)
     : `${trafficDateLabel(range.start)}${range.start.slice(0, 4) !== range.end.slice(0, 4) ? `, ${range.start.slice(0, 4)}` : ''} to ${trafficDateLabel(range.end)}, ${range.end.slice(0, 4)}`;
   const offline = location.protocol === 'file:';
-  container.innerHTML = `<header class="traffic-header"><div><p class="traffic-eyebrow">Bais Medrash of Lakewood Commons</p><h2>Site statistics</h2><p>Page views and entry visits, using New York dates.</p></div><button type="button" class="traffic-refresh" id="traffic-refresh" ${offline ? 'disabled' : ''}>Refresh data</button></header>
+  container.innerHTML = `<header class="traffic-header"><div><p class="traffic-eyebrow">Bais Medrash of Lakewood Commons</p><h2>Site statistics</h2><p>See how often Shul Messages is opened.</p></div><button type="button" class="traffic-refresh" id="traffic-refresh" ${offline ? 'disabled' : ''}>Refresh data</button></header>
     ${offline ? trafficNotice('Statistics need an internet connection', 'Open the online admin to read the Cloudflare analytics record. The offline copy does not contain visitor data.') : `<section class="traffic-controls" aria-label="Statistics date range">
       <div class="traffic-ranges" role="group" aria-label="Date range presets">${TRAFFIC_RANGES.map((choice) => `<button type="button" class="traffic-range${trafficSelection.preset === choice.key ? ' is-on' : ''}" data-traffic-preset="${choice.key}" aria-pressed="${trafficSelection.preset === choice.key}">${choice.label}</button>`).join('')}</div>
-      <form id="traffic-range-form" class="traffic-range-form"><label>From<input type="date" name="start" value="${range.start}" max="${trafficToday()}" required></label><label>Through<input type="date" name="end" value="${range.end}" max="${trafficToday()}" required></label><button type="submit" class="traffic-apply">Apply dates</button><p class="traffic-range-error" id="traffic-range-error" role="alert"></p></form>
-      <div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time · Same range for every panel</span></div><span id="traffic-freshness">Snapshot: ${trafficEsc(trafficStamp(trafficSnapshot))}</span></div>
-    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section><p id="traffic-load-status" class="traffic-load-status" role="status" aria-live="polite">Loading the selected record...</p><div id="traffic-body" class="traffic-body" aria-busy="true"><div class="traffic-loading">Reading recorded activity...</div></div>`}`;
+      <details class="traffic-custom-dates"><summary>Choose other dates</summary>
+        <form id="traffic-range-form" class="traffic-range-form"><label>From<input type="date" name="start" value="${range.start}" max="${trafficToday()}" required></label><label>Through<input type="date" name="end" value="${range.end}" max="${trafficToday()}" required></label><button type="submit" class="traffic-apply">Apply dates</button><p class="traffic-range-error" id="traffic-range-error" role="alert"></p></form>
+        <p class="traffic-small" id="traffic-freshness">Snapshot: ${trafficEsc(trafficStamp(trafficSnapshot))}</p>
+      </details><div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time</span></div></div>
+    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section>
+    <details class="traffic-panel traffic-website-details" id="traffic-website-details"><summary>Website activity</summary>
+      <p class="traffic-small">Recorded website visits and page views. Earlier totals may include your devices.</p>
+      <p id="traffic-load-status" class="traffic-load-status" role="status" aria-live="polite">Loading website statistics...</p><div id="traffic-body" class="traffic-body" aria-busy="true"><div class="traffic-loading">Reading recorded activity...</div></div>
+    </details>`}`;
   if (offline) return;
   const body = container.querySelector('#traffic-body');
   const activityHost = container.querySelector('#traffic-calendar-activity');
+  let activitySnapshot = trafficSnapshot;
+  renderTrafficActivity(activityHost, range, activitySnapshot);
   if (loadingHeight) body.style.minHeight = `${loadingHeight}px`;
   const loadStatus = container.querySelector('#traffic-load-status');
   const refresh = container.querySelector('#traffic-refresh');
@@ -462,6 +470,7 @@ function drawTraffic(container, options) {
     trafficSelection = { preset: '', start: button.dataset.trafficStart || button.dataset.trafficDay,
       end: button.dataset.trafficEnd || button.dataset.trafficDay };
     rerender();
+    container.querySelector('.traffic-custom-dates').open = true;
     container.querySelector('#traffic-range-form input')?.focus({ preventScroll: true });
   });
   const show = (data) => {
@@ -476,7 +485,11 @@ function drawTraffic(container, options) {
     loadStatus.textContent = retryAt ? `Available figures retained. Collection can retry after ${retryAt} New York time.`
       : `Showing ${trafficStatus(data.coverage?.status).toLowerCase()} records. Snapshot held while changing ranges. Refresh for newer data.`;
     container.querySelector('#traffic-freshness').textContent = `Snapshot: ${trafficStamp(data.snapshotAt || trafficSnapshot)} NY · Updated ${trafficStamp(data.fetchedAt)} NY`;
-    renderTrafficActivity(activityHost, range, data.snapshotAt || trafficSnapshot);
+    const nextSnapshot = data.snapshotAt || trafficSnapshot;
+    if (nextSnapshot !== activitySnapshot) {
+      activitySnapshot = nextSnapshot;
+      renderTrafficActivity(activityHost, range, activitySnapshot);
+    }
   };
   const cacheKey = `${range.start}/${range.end}/${trafficSnapshot}`;
   const cached = trafficCache.get(cacheKey);
@@ -511,6 +524,5 @@ function drawTraffic(container, options) {
         body.style.minHeight = '';
       });
       loadStatus.textContent = 'The record could not be loaded.';
-      renderTrafficActivity(activityHost, range, trafficSnapshot);
     });
 }

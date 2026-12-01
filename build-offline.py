@@ -678,6 +678,7 @@ def stamp_analytics(page: Path, *, admin=False, ready_event=None, spa=True, excl
     beacon_config = {"token": ANALYTICS_TOKEN}
     if admin or ready_event or not spa:
         beacon_config["spa"] = False
+    account_hashes = json.loads((ROOT / "data/statistics-excluded-accounts.json").read_text(encoding="utf-8"))
     loader = (
         "function(){try{"
         f'if(location.hostname!=="{host}")return;'
@@ -690,10 +691,26 @@ def stamp_analytics(page: Path, *, admin=False, ready_event=None, spa=True, excl
         ":'This device will be counted in the site\\u2019s visitor numbers again.');}"
         "catch(e){alert('This browser will not remember the setting.');}}"
         "try{if(localStorage.getItem(k))return;}catch(e){}"
+        'var accounts=[],v;'
+        'try{v=JSON.parse(localStorage.getItem("lakewood-commons-calendar-session-v1")||"null");if(v&&v.user)accounts.push(v.user);}catch(e){}'
+        'try{v=JSON.parse(sessionStorage.getItem("lakewood-commons-calendar-session-v1")||"null");if(v&&v.user)accounts.push(v.user);}catch(e){}'
+        'function exclude(){try{localStorage.setItem(k,"1");}catch(e){}}'
+        'function load(){try{if(localStorage.getItem(k))return;}catch(e){}'
         'var s=document.createElement("script");s.type="module";'
         's.src="https://static.cloudflareinsights.com/beacon.min.js";'
         f"s.setAttribute(\"data-cf-beacon\",'{json.dumps(beacon_config)}');"
-        "document.head.appendChild(s);}catch(e){}}"
+        'document.head.appendChild(s);}'
+        'if(accounts.some(function(u){return u.role==="owner"||u.statisticsExcluded===true;})){exclude();return;}'
+        'var emails=accounts.filter(function(u){return typeof u.email==="string";});'
+        'if(emails.length&&typeof crypto!=="undefined"&&crypto.subtle&&typeof TextEncoder!=="undefined"){'
+        'return Promise.all(emails.map(function(u){var address=u.email.trim().toLowerCase(),parts=address.split("@");'
+        'if(parts[1]==="gmail.com"||parts[1]==="googlemail.com")address=parts[0].split("+")[0].split(".").join("")+"@gmail.com";'
+        'return crypto.subtle.digest("SHA-256",new TextEncoder().encode(address)).then(function(bytes){'
+        'return Array.from(new Uint8Array(bytes)).map(function(n){return n.toString(16).padStart(2,"0");}).join("");});'
+        '})).then(function(hashes){'
+        f'if(hashes.some(function(value){{return {json.dumps(account_hashes)}.includes(value);}}))exclude();else load();'
+        '}).catch(load);}'
+        'load();}catch(e){}}'
     )
     event = "zmanim-admin-open" if admin else ready_event
     loader = (f'<script>window.addEventListener("{event}",{loader},{{once:true}});</script>'

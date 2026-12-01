@@ -120,7 +120,12 @@ the exact same selected New York range and snapshot for both sources. Sign in as
 owner through Admin > Shul Messages, then return to Site statistics. No names, emails or
 message text enter these totals. Existing browser exclusions still apply to page
 views; successful calendar operations are retained independently as operational data.
-The dashboard restores the existing saved messages session in a new tab, keeps
-messages activity in the main panel, and retains paused calendar-event totals
-under Earlier calendar activity. It groups page address aliases without altering
-the original counts and labels `/texts/` as Schedule messages.
+The dashboard restores the existing saved messages session in a new tab. Its main
+panel shows Message visitors, Message opens and Messages posted. The separate
+audience object excludes owner/self accounts and distinguishes distinct signed-in
+accounts from repeat opens. Older anonymous opens remain under More message
+statistics with their attribution limit stated. Website activity, custom dates and
+technical breakdowns start collapsed. Message totals load independently of public
+website analytics. The browser loader recognizes saved owner/self accounts before
+requesting a beacon and remembers the existing browser opt-out. Historical website
+totals cannot be cleaned retrospectively. Page aliases keep their original sums.

@@ -1528,13 +1528,25 @@ types, without account names, emails or message text. Record successful sign-ins
 viewer registrations, event changes, announcement posts/deletions and feed opens.
 Count retries once. Keep activity entries with their successful mutation, and retain
 the first tracking timestamp so older ranges show Not tracked or partial coverage.
-Operational counts include successful operations from excluded browsers. Sign-in
-history remains unchanged and owner-only. No new public feed or billing plan is added.
+Operational counts include successful operations from excluded browsers. The separate
+audience counts exclude the owner and confirmed self-account hashes from
+data/statistics-excluded-accounts.json, with Gmail dot/plus aliases normalized.
+One signed-in account counts once across devices; repeated openings count separately.
+Keep its tracking-start marker separate from historical anonymous activity. Older
+opens cannot be reassigned to accounts or subtracted as though they were identified.
+Sign-in history remains unchanged and owner-only. No new public feed or billing plan is added.
 The activity panel uses Shul Messages and Message access wording. Restore the
 existing saved messages session when the admin opens in a new tab; server ownership
-still controls the private activity endpoint. Keep the six current account/message
-metrics visible and retain three paused calendar-event metrics under Earlier
-calendar activity. Unknown coverage is unavailable, never measured zero. Group
+still controls the private activity endpoint. The main panel shows Message visitors,
+Message opens and Messages posted, with plain definitions and self-exclusion stated
+for visitors and opens. Other operational totals are under More message statistics,
+with paused calendar-event totals under Earlier calendar activity. Website activity
+and custom dates start collapsed. Load the private message summary independently of
+public website analytics so a failure there does not hide the message audience.
+The browser's analytics loader recognizes saved owner/self-account sessions before
+requesting the beacon and remembers the existing zmanim-nocount exclusion on that
+browser, including phones. Never expose email addresses in the hashed policy or send
+them to analytics. Unknown coverage is unavailable, never measured zero. Group
 known page aliases, including index.html addresses, without changing their summed
 views or visits. `/texts/` is Schedule messages; legacy calendar paths join Shul Messages.
 
