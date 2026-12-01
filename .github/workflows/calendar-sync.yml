@@ -9,6 +9,8 @@ on:
       - 'js/calendar/message-wording.js'
       - 'worker/traffic-calendar.js'
       - 'data/statistics-excluded-accounts.json'
+      - 'tests/calendar-simcha-import.cjs'
+      - 'tests/message-audience*'
       - '.github/workflows/calendar-sync.yml'
   workflow_dispatch:
 
