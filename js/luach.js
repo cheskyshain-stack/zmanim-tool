@@ -325,7 +325,6 @@ const siteInfoDialogHtml = (s, legal = '') => `<dialog id="luach-info-dialog" cl
     <details class="luach-info-about"><summary>About &amp; privacy</summary>
       ${legal}
       <p class="luach-calculation-credit">Zmanim calculations by <a href="mailto:rambamkh@gmail.com">Shai Hershfeld</a></p>
-      <p class="luach-calculation-credit"><a href="/privacy/google-calendar/">Google Calendar privacy</a></p>
     </details>
     </div>
   </dialog>`;
