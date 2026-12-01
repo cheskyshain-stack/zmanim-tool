@@ -759,21 +759,22 @@ def stamp_google_verification(page: Path):
     page.write_text(html, encoding="utf-8", newline="\n")
 
 
-def stamp_home_header(page: Path):
-    """Keep the initial homepage header identical to the template the app renders."""
+def stamp_home_shell(page: Path):
+    """Use the live header and menu before scripts or schedule data have loaded."""
     html = page.read_text(encoding="utf-8")
-    template = re.search(r'<template id="luach-home-header">(.*?)</template>', html, re.S)
-    if not template:
-        raise RuntimeError("Homepage header template is missing")
-    start = "<!-- home header: generated from luach-home-header by build-offline.py -->"
-    end = "<!-- /home header -->"
-    html, count = re.subn(
-        re.escape(start) + r".*?" + re.escape(end),
-        lambda _: start + "\n" + template.group(1).strip() + "\n  " + end,
-        html, flags=re.S,
-    )
-    if count != 1:
-        raise RuntimeError("Homepage header markers are missing or repeated")
+    for section in ("header", "menu"):
+        template = re.search(r'<template id="luach-home-' + section + r'">(.*?)</template>', html, re.S)
+        if not template:
+            raise RuntimeError(f"Homepage {section} template is missing")
+        start = f"<!-- home {section}: generated from luach-home-{section} by build-offline.py -->"
+        end = f"<!-- /home {section} -->"
+        html, count = re.subn(
+            re.escape(start) + r".*?" + re.escape(end),
+            lambda _: start + "\n" + template.group(1).strip() + "\n  " + end,
+            html, flags=re.S,
+        )
+        if count != 1:
+            raise RuntimeError(f"Homepage {section} markers are missing or repeated")
     page.write_text(html, encoding="utf-8", newline="\n")
 
 
@@ -1148,7 +1149,7 @@ def main():
     (OUT_DIR / "bundle.js").write_text(bundle, encoding="utf-8")
 
     # The congregation's page at the root, and the app under /admin.
-    stamp_home_header(ROOT / "index.html")
+    stamp_home_shell(ROOT / "index.html")
     stamp_css_versions(ROOT / "index.html", "")
     stamp_js_versions(ROOT / "index.html", "", "luach.js")
     # Only the congregation's page: /admin is asked out of search, so an address for it in
