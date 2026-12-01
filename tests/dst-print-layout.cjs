@@ -185,10 +185,8 @@ async function verifyChartFrames(page, count, label, selector = '#pages') {
       await page.locator(`label[for=season-${season}]`).click();
       await page.locator('input[name=hebrewYear]').fill(String(year));
       await page.locator('#gen-form button[type=submit]').click();
-      if (count !== 3) {
-        await page.locator('input[name=numPages]').fill(String(count));
-        await page.locator('input[name=numPages]').dispatchEvent('change');
-      }
+      await page.locator('input[name=numPages]').fill(String(count));
+      await page.locator('input[name=numPages]').dispatchEvent('change');
       await page.locator('#page-form button[type=submit]').click();
       await page.locator('#pages .page').first().waitFor();
       await settled();
@@ -251,7 +249,7 @@ async function verifyChartFrames(page, count, label, selector = '#pages') {
       names: [...table.tBodies[0].rows].map(row => row.querySelector('.parsha-cell').innerText),
     })));
     assert.deepEqual(sections.map(section => section.columns), [9, 12]);
-    assert.deepEqual(sections[0].names, ['כי תשא', 'ויקהל · שקלים', 'פקודי']);
+    assert.deepEqual(sections[0].names, ['תצוה', 'כי תשא', 'ויקהל · שקלים', 'פקודי']);
     assert.equal(sections[1].names[0], 'ויקרא · זכור');
     console.log('Separate headers:', JSON.stringify(await verify(6, '5787')));
 
