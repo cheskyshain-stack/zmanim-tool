@@ -360,6 +360,22 @@ read markers remain separate. This endpoint accepts no client-supplied count/typ
 Public analytics cannot read these private totals. Deploy activityStatistics:true
 before its client. Keep existing bindings, accounts, events, posts and login history.
 
+`audienceStatistics:true` adds a separate `audience` object to the owner-only
+activity response. It counts distinct signed-in accounts and feed opens, excluding
+the owner and the owner's exact self-account hashes from
+`data/statistics-excluded-accounts.json`. Gmail dots, plus tags and googlemail.com
+normalize consistently. Additional SHA256 hashes can be supplied in the trusted
+`STATISTICS_EXCLUDED_EMAIL_HASHES` binding as a JSON array. These are exclusions,
+not authorization. Session responses include the server-derived statisticsExcluded
+flag for the current account.
+
+New open records carry a SHA256 account key and exclusion flag; neither is returned
+by reports. One account on several devices counts once. Retried/concurrent open
+operations count once. Keep the existing operational totals and sign-in history.
+The separate `config:audience-start` marks when attribution began. Older anonymous
+opens cannot be assigned to accounts or cleaned retrospectively; report their
+coverage explicitly, with null audience totals before tracking began.
+
 ## Simchos from messages
 
 Prepared automatic imports use the existing calendar Worker and Durable Object.

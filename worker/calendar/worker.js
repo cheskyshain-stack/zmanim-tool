@@ -11,6 +11,7 @@ import { calendarReminderSchedule, calendarSupportsReminderSchedule, DEFAULT_CAL
 import { nextSimchaReminder, pushEndpoint, pushSubscription, reminderDeviceKey, reminderKeys, reminderRegistrationExpired, runSimchaReminders, scheduleCalendarAlarm, sendCalendarPush } from './simcha-reminders.js';
 import { queueCalendarMessageAlert, runCalendarMessageAlerts } from './message-alerts.js';
 import { MESSAGE_FEED_PATHS, messageFeedHeaders, manageMessageFeeds, readMessageFeed } from './message-feed.js';
+import { audienceActor, messageAudience, statisticsAccountExcluded } from './audience.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -23,7 +24,7 @@ const name = value => typeof value === 'string' && value.trim().length > 0 && va
 const userView = user => ({ id: user.id, name: user.name, email: user.email, role: user.role, active: user.active, pending: !user.password });
 const identifier = value => /^[a-zA-Z0-9_-]{8,100}$/.test(value || '');
 const activityTypes = ['signIns', 'registrations', 'eventsCreated', 'eventsEdited', 'eventsDeleted', 'announcementsPosted', 'announcementsEdited', 'announcementsDeleted', 'announcementOpens'];
-const activityFields = (types, at = new Date().toISOString()) => ({ ['activity:' + at + ':' + crypto.randomUUID()]: { at, types } });
+const activityFields = (types, at = new Date().toISOString(), audience) => ({ ['activity:' + at + ':' + crypto.randomUUID()]: { at, types, ...(audience ? { audience } : {}) } });
 const announcementDatePrefix = 'announcement-date-order:';
 const announcementDateKey = message => announcementDatePrefix + calendarAnnouncementDate(message) + ':' + String(message.sequence).padStart(16, '0');
 async function passwordHash(password, salt) {
@@ -56,9 +57,13 @@ export default {
 export class CommunityCalendar extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.ctx = ctx; this.env = env; this.googleQueue = Promise.resolve();
+    try { this.statisticsExtraHashes = JSON.parse(env.STATISTICS_EXCLUDED_EMAIL_HASHES || '[]'); }
+    catch { this.statisticsExtraHashes = []; }
+    if (!Array.isArray(this.statisticsExtraHashes)) this.statisticsExtraHashes = [];
     this.reminderKeys = reminderKeys(env.CALENDAR_REMINDER_VAPID);
     ctx.blockConcurrencyWhile(async () => {
       if (!await ctx.storage.get('config:activity-start')) await ctx.storage.put('config:activity-start', new Date().toISOString());
+      if (!await ctx.storage.get('config:audience-start')) await ctx.storage.put('config:audience-start', new Date().toISOString());
       if (!await ctx.storage.get('config:announcement-date-index')) {
         let after;
         do {
@@ -84,7 +89,8 @@ export class CommunityCalendar extends DurableObject {
     const byDay = Object.fromEntries(range.dates.map(date => [date, { ...counts }]));
     for (const entry of rows.values()) for (const type of entry.types) if (type in counts) { counts[type]++; byDay[civilDate(entry.at)][type]++; }
     return json({ schemaVersion: 1, timezone: range.timezone, range, snapshotAt: range.snapshotAt, startedAt,
-      coverage: range.until <= startedAt ? 'not-tracked' : range.since < startedAt ? 'partial' : 'complete', counts, byDay });
+      coverage: range.until <= startedAt ? 'not-tracked' : range.since < startedAt ? 'partial' : 'complete', counts, byDay,
+      audience: messageAudience([...rows.values()], range, await this.ctx.storage.get('config:audience-start')) });
   }
   async body(request, maxLength = 24000) {
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) fail('Use a JSON request.');
@@ -125,10 +131,10 @@ export class CommunityCalendar extends DurableObject {
       ['login-history:' + user.id + ':' + String(count).padStart(16, '0')]: { sequence: count, at: now, type },
       ...activityFields(type === 'account-created' && user.role === 'viewer' ? ['signIns', 'registrations'] : ['signIns'], now) });
     await scheduleCalendarAlarm(this.ctx.storage, time + 86400000);
-    return { token, expires, ...this.sessionInfo(user) };
+    return { token, expires, ...await this.sessionInfo(user) };
   }
-  sessionInfo(user) {
-    return { user: userView(user), eventVisibility: true, eventAudienceDetails: true, ...(this.reminderKeys ? { reminderPublicKey: this.reminderKeys.publicKey, reminderSchedules: true, messageAlerts: true } : {}) };
+  async sessionInfo(user) {
+    return { user: { ...userView(user), statisticsExcluded: await statisticsAccountExcluded(user, this.statisticsExtraHashes) }, eventVisibility: true, eventAudienceDetails: true, ...(this.reminderKeys ? { reminderPublicKey: this.reminderKeys.publicKey, reminderSchedules: true, messageAlerts: true } : {}) };
   }
   async phoneReminders(request, user, path) {
     const method = request.method, statusOnly = path === '/api/phone-reminders/status' && method === 'POST';
@@ -288,7 +294,12 @@ export class CommunityCalendar extends DurableObject {
       if (!recorded) await this.limited(request, 'announcement-open', 120);
       const page = new URL('/api/announcements' + url.search, url);
       const response = body.recordOnly === true ? json(await status()) : await this.announcements(new Request(page, { headers: request.headers }), user, page);
-      if (!recorded) await storage.put({ [key]: true, ...activityFields(['announcementOpens']) });
+      if (!recorded) {
+        const fields = activityFields(['announcementOpens'], new Date().toISOString(), await audienceActor(user, this.statisticsExtraHashes));
+        await storage.transaction(async transaction => {
+          if (!await transaction.get(key)) await transaction.put({ [key]: true, ...fields });
+        });
+      }
       return response;
     }
     if (url.pathname === '/api/announcements/deleted' && method === 'GET') {
@@ -537,7 +548,7 @@ export class CommunityCalendar extends DurableObject {
     const url = new URL(request.url), path = url.pathname, method = request.method;
     if (path === '/api/google-calendar/callback' && method === 'GET') return this.googleTask(()=>googleCallback(this.ctx.storage,this.env,url));
     if (MESSAGE_FEED_PATHS.includes(path)) return readMessageFeed(this.ctx.storage, request, url);
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -596,7 +607,7 @@ export class CommunityCalendar extends DurableObject {
     if ((path === '/api/access/activity' || path.startsWith('/api/access/activity/')) && method === 'GET') return this.loginActivity(url);
     if (path === '/api/announcements' || path.startsWith('/api/announcements/')) return this.announcements(request, user, url);
     if (path === '/api/phone-reminders' || path.startsWith('/api/phone-reminders/')) return this.phoneReminders(request, user, path);
-    if (path === '/api/session' && method === 'GET') return json(this.sessionInfo(user));
+    if (path === '/api/session' && method === 'GET') return json(await this.sessionInfo(user));
     if (path === '/api/session' && method === 'DELETE') {
       await this.ctx.storage.delete('session:' + await hash(request.headers.get('Authorization').slice(7)));
       return json({ signedOut: true });
