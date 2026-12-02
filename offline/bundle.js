@@ -11980,6 +11980,26 @@ const WEEKDAY_COLUMNS = [
   { key: 'E', header: 'שחרית' },
 ];
 
+// ==== upcoming-local.js ====
+// Shared selection and grace period for the full app and the opening view.
+const MINYAN_GRACE = 5;
+function candleAtLocal(one, serial, mins) {
+  return one && Math.round((one.mins - mins) * 60000) > -25 * 60000
+    ? { ...one, serial, daysOff: 0, in: one.mins - mins } : null;
+}
+function nextFromLocal(forDay, { serial, mins }, days = 8) {
+  for (let offset = 0; offset < days; offset++) {
+    const day = serial + offset;
+    const list = forDay(day);
+    if (!list.length) return null; // no schedule for this day: say nothing at all
+    for (const item of list) {
+      if (offset === 0 && item.mins < mins - MINYAN_GRACE) continue;
+      return { ...item, serial: day, daysOff: offset, in: item.mins - mins + offset * 1440 };
+    }
+  }
+  return null;
+}
+
 // ==== upcoming.js ====
 // What is on next: the מנין the congregation page leads with, and the next זמן beside it.
 //
@@ -12000,6 +12020,7 @@ const WEEKDAY_COLUMNS = [
 // over, so computing it again here would quietly disagree with the board on the weeks
 // where any of that made a difference. On the days a sheet on the wall speaks for, it is
 // read off that sheet instead, for the same reason again: see candleLightingForDay.
+
 
 
 
@@ -12304,7 +12325,7 @@ function candleLightingForDay(serial, state, settings) {
  *
  *  Five minutes, and it is the start that is being counted from, not the end, because a
  *  מנין's length is not something the boards know. */
-const MINYAN_GRACE = 5;
+
 
 /** The first entry from `forDay` at or after now (less the grace above), rolling on to
  *  tomorrow once today's are done, and stopping at the first day there is no schedule for.
@@ -12321,17 +12342,7 @@ const MINYAN_GRACE = 5;
  *  Eight days is the far limit, which nothing should ever reach now that an empty day stops
  *  it, and is here so a bad state cannot spin. */
 function nextFrom(forDay, now, settings, days = 8) {
-  const { serial, mins } = shulNow(now, settings);
-  for (let offset = 0; offset < days; offset++) {
-    const day = serial + offset;
-    const list = forDay(day);
-    if (!list.length) return null; // no schedule for this day: say nothing at all
-    for (const item of list) {
-      if (offset === 0 && item.mins < mins - MINYAN_GRACE) continue;
-      return { ...item, serial: day, daysOff: offset, in: item.mins - mins + offset * 1440 };
-    }
-  }
-  return null;
+  return nextFromLocal(forDay, shulNow(now, settings), days);
 }
 
 /** When a week stops being worth looking at: five minutes past the last מנין on it.
@@ -12371,8 +12382,7 @@ function nextMinyan(now, state, settings) {
 function todaysCandleLighting(now, state, settings) {
   const { serial, mins } = shulNow(now, settings);
   const one = candleLightingForDay(serial, state, settings);
-  return one && Math.round((one.mins - mins) * 60000) > -25 * 60000
-    ? { ...one, serial, daysOff: 0, in: one.mins - mins } : null;
+  return candleAtLocal(one, serial, mins);
 }
 
 /** "1:50" for a time held as minutes after midnight, on the same 12-hour clock the boards

@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{
  const target=mode==='calendar'?'**/data/parsha_chutz.json':'**/data/published.json';
  await page.route(target,route=>{tries++;return mode==='temporary'&&tries>1?route.continue():route.fulfill({status:503,body:'Unavailable'});});
  await page.goto(origin+'/?count=off');
- if(mode==='temporary')await page.locator('.luach-header-info:not([hidden])').waitFor();
+ if(mode==='temporary')await page.locator('#main[data-home-ready="1"]').waitFor();
  else {await page.getByRole('button',{name:'Try again',exact:true}).waitFor();if((await page.locator('body').innerText()).includes('Nothing has been published'))throw Error('Misleading error');}
  if(tries!==2)throw Error(mode+' retry count '+tries);
  console.log(mode+' passed');await page.close();
