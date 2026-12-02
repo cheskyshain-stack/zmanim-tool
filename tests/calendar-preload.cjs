@@ -139,7 +139,7 @@ async function startChrome(profile,width) {
         const expires=scenario.expires?Date.now()+5000:Date.parse('2299-01-01T00:00:00Z');
         if (role) await browser.evaluate(`localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify({token,expires,user:user()}))}); sessionStorage.setItem(${JSON.stringify(sessionKey)}, localStorage.getItem(${JSON.stringify(sessionKey)}));`);
         await browser.send('Page.navigate',{url:origin+'/'});
-        await browser.until(`!!document.querySelector('.luach-header-info:not([hidden])')`);
+        await browser.until(`!!document.querySelector('#main[data-home-ready="1"]')`);
         if (mode === 'warm') {
           // Chrome disables prerender while DevTools inspects the initiating page.
           // Detach while the real page prepares, then inspect the activated result.

@@ -52,7 +52,7 @@ const server = http.createServer((req, res) => {
         assert.equal(await page.locator('.cal-site-title').innerText(), 'Shul Messages', 'The initial link works without the application');
       } else {
         release();
-        await page.locator('#main .luach-header-info:not([hidden])').waitFor();
+        await page.locator('#main[data-home-ready="1"]').waitFor();
         assert.equal(await page.locator('#main .luach-menu').evaluate(menu => menu.outerHTML), initial, 'The same menu survives application startup');
         assert.equal(await page.locator('#main .luach-next').count(), 1);
         if (width === 375) await page.screenshot({ path: path.join(screenshots, 'loaded-' + mode + '-375.png'), fullPage: true });

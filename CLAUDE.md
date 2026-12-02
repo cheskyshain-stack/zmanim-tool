@@ -92,6 +92,18 @@ buttons and `homeHtml`; `build-offline.py` stamps it alongside the shared header
 Keep the bottom button labelled Shul Messages with its message icon and `/messages/`
 link throughout loading, including with JavaScript unavailable. Verify delayed
 modules, delayed data and the loaded page with `tests/home-menu-loading.cjs`.
+The deployed homepage also embeds a small opening view, built by
+`scripts/home-opening.mjs` when `scripts/build-schedule-api.mjs` runs after the site
+build. Its public schedule rows cover ten days, with another week for lookahead.
+It selects the current minyan and date on the visitor's clock without network
+requests, account access or activity writes. Expired rows never display an old time.
+Reuse `home-card.js`, the existing time formatters, `upcoming-local.js` and
+`site-info.js` for both the opening view and the full app. Keep the served buttons
+and an already open Info dialog in place during hydration. `data-home-ready` marks
+completion of the full app, since visible buttons and Info are ready earlier.
+Run both build commands locally; the second also writes the opening view into
+`dist/index.html`. `tests/home-opening.cjs` compares the opening and loaded layouts,
+including candle lighting, DST, future dates, an expired build and early Info use.
 
 ## Ground rules
 

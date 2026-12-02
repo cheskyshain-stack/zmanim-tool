@@ -71,7 +71,7 @@ jobs:
         run: node --test tests/schedule-feed.mjs tests/asara-bteves.mjs tests/shacharis-handouts.mjs tests/chanukah-early-mincha.mjs tests/chanukah-sunday-mincha.mjs tests/chanukah-mincha-groups.mjs tests/tal-umatar.mjs
 
       - name: Verify calendar addresses and private account links
-        run: node --test tests/calendar-address.mjs tests/admin-analytics.mjs
+        run: node --test tests/calendar-address.mjs tests/admin-analytics.mjs tests/home-opening.mjs
 
       - uses: actions/configure-pages@v5
 

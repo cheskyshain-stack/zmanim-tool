@@ -28,7 +28,9 @@ import { enableWebsitePreview, isWebsitePreview, websiteNow, websitePreviewURL }
 import { installWebsitePreviewBanner } from './ui/website-preview-banner.js';
 import { wireCandleLightingDialog } from './ui/candle-lighting-dialog.js';
 import { preloadCalendar } from './calendar-preload.js';
-import { SHUL_USEFUL_CONTACTS } from './site-contacts.js';
+import { siteInfoDialogHtml, siteFooterHtml, wireSiteInfo } from './site-info.js';
+import { createHomeCard } from './home-card.js';
+const { nextUpHtml, untilNextChange, markNextInline } = createHomeCard({ clock, meridiem, howFar, candleCountdown, escAttr, hebrewLang });
 
 enableWebsitePreview(location.search);
 
@@ -269,188 +271,6 @@ const SHUL_TAX_ID = '26-4527675';
  *  children out with a 0.6rem gap and the wrapper is what keeps that gap outside the footer
  *  rather than inside it, which is what used to make the footer a different shape on the two
  *  pages. It matters again the moment a second line comes back. */
-const footHtml = (s) => `<div class="luach-footer">
-      <p class="luach-foot">${footAddressHtml(s.footerAddress)}</p>
-    </div>`;
-
-function usefulContactsHtml() {
-  const sections = [
-    { id: 'community', name: 'Community services', icon: '<path d="M3 11 12 4l9 7M5 10v10h14V10m-10 10v-7h6v7"/>' },
-    { id: 'gabboim', name: 'Gabboim', icon: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a6 6 0 0 1 3 4v2"/>' },
-    { id: 'mikva', name: 'Mikva & eruv', icon: '<path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11Z"/>' },
-    { id: 'leadership', name: 'Rav', icon: '<path d="M4 19.5h16M7 19.5v-14l5-2 5 2v14M10 8h4m-4 4h4m-4 4h4"/>' },
-  ];
-  const count = SHUL_USEFUL_CONTACTS.reduce((total, group) => total + group.people.length, 0);
-  const icon = contents => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${contents}</svg>`;
-  const callIcon = icon('<path d="m7 3 3 5-2 2a15 15 0 0 0 6 6l2-2 5 3-1 4C10 22 2 14 3 4Z"/>');
-  return `<section class="luach-info-directory" aria-labelledby="luach-info-directory-title">
-    <div class="luach-info-directory-heading"><h3 id="luach-info-directory-title">Useful contacts</h3><span>${count} contacts</span></div>
-    <p class="luach-info-search-status" role="status" aria-live="polite" hidden></p>
-    ${sections.map(section => {
-      const groups = SHUL_USEFUL_CONTACTS.filter(group => group.section === section.id);
-      const total = groups.reduce((sum, group) => sum + group.people.length, 0);
-      return `<details class="luach-info-section" data-info-section="${escAttr(section.name)}">
-        <summary><span class="luach-info-section-icon">${icon(section.icon)}</span><span class="luach-info-section-label"><span>${escAttr(section.name)}</span><small data-info-count>${total} contact${total === 1 ? '' : 's'}</small></span>${icon('<path d="m7 10 5 5 5-5"/>')}</summary>
-        <div class="luach-info-section-body">${groups.map(group => `<section class="luach-info-group">
-          <h4${group.description ? ' class="luach-sr"' : ''}>${escAttr(group.category)}</h4>
-          ${group.description ? `<p class="luach-info-group-note">${escAttr(group.description)}</p>` : ''}
-          <ul>${group.people.map(person => `<li class="luach-info-person">
-            <a class="luach-info-phone" href="tel:+1${person.phone.replace(/\D/g, '')}" aria-label="${escAttr('Call ' + (person.name ? person.name + ', ' : '') + group.category + ' at ' + person.phone)}"><span class="luach-info-person-copy">${person.name ? `<span class="luach-info-person-name">${escAttr(person.name)}</span>` : ''}<span class="luach-info-number">${escAttr(person.phone)}</span></span><span class="luach-info-call">${callIcon}</span></a>
-          </li>`).join('')}</ul>
-        </section>`).join('')}</div>
-      </details>`;
-    }).join('')}
-  </section>`;
-}
-
-const siteInfoDialogHtml = (s, legal = '') => `<dialog id="luach-info-dialog" class="luach-info-dialog no-print" aria-labelledby="luach-info-title">
-    <div class="luach-info-header">
-      <div class="luach-info-heading"><h2 id="luach-info-title">Info</h2><button type="button" class="luach-info-close" data-site-info-close aria-label="Close Info">&times;</button></div>
-      <label class="luach-info-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input type="search" data-info-search aria-label="Search contacts" placeholder="Search contacts" autocomplete="off"></label>
-    </div>
-    <div class="luach-info-content" tabindex="0" role="region" aria-label="Shul information and useful contacts">
-    <div class="luach-info-contact">
-      ${footHtml(s)}
-      <p class="luach-home-email"><a href="mailto:info@baismedrashoflakewoodcommons.org" class="luach-contact-email" aria-label="Email info@baismedrashoflakewoodcommons.org">Email the shul</a></p>
-    </div>
-    ${usefulContactsHtml()}
-    <details class="luach-info-about"><summary>About &amp; privacy</summary>
-      ${legal}
-      <p class="luach-calculation-credit">Zmanim calculations by <a href="mailto:rambamkh@gmail.com">Shai Hershfeld</a></p>
-    </details>
-    </div>
-  </dialog>`;
-
-const siteFooterHtml = (s, legal = '') => `<footer class="luach-site-footer no-print">
-  <button type="button" class="luach-info-button" data-site-info aria-haspopup="dialog" aria-controls="luach-info-dialog"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7m0-10v1"/></svg>Info</button>
-  ${siteInfoDialogHtml(s, legal)}
-</footer>`;
-
-/** Delegate once from main for the homepage header and the Donate footer. */
-function wireSiteInfo() {
-  let trigger = null;
-  const fitInfoViewport = () => {
-    const dialog = main.querySelector('.luach-info-dialog[open]');
-    if (!dialog) return;
-    const view = window.visualViewport;
-    const width = view?.width || innerWidth, height = view?.height || innerHeight;
-    dialog.style.setProperty('--info-view-width', `${width}px`);
-    dialog.style.setProperty('--info-view-height', `${height}px`);
-    dialog.style.setProperty('--info-view-x', `${(view?.offsetLeft || 0) + width / 2}px`);
-    dialog.style.setProperty('--info-view-y', `${(view?.offsetTop || 0) + height / 2}px`);
-  };
-  window.visualViewport?.addEventListener('resize', fitInfoViewport);
-  window.visualViewport?.addEventListener('scroll', fitInfoViewport);
-  window.addEventListener('resize', fitInfoViewport);
-  const searchStates = new WeakMap();
-  const filterContacts = input => {
-    const dialog = input.closest('.luach-info-dialog');
-    const content = dialog.querySelector('.luach-info-content');
-    const sections = [...dialog.querySelectorAll('.luach-info-section')];
-    const query = input.value.trim().toLocaleLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
-    if (query && !searchStates.has(dialog)) searchStates.set(dialog, { openStates: new Map(sections.map(section => [section, section.open])), scrollTop: content.scrollTop });
-    dialog.classList.toggle('is-searching', Boolean(query));
-    const numeric = query && /^[\d\s()+.\-]+$/.test(query) ? query.replace(/\D/g, '') : '';
-    let total = 0;
-    sections.forEach(section => {
-      let visible = 0;
-      section.querySelectorAll('.luach-info-group').forEach(group => {
-        let matches = 0;
-        group.querySelectorAll('.luach-info-person').forEach(person => {
-          const text = `${section.dataset.infoSection} ${group.querySelector('h4').textContent} ${group.querySelector('.luach-info-group-note')?.textContent || ''} ${person.textContent}`.toLocaleLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
-          const show = numeric ? person.querySelector('a').getAttribute('href').replace(/\D/g, '').includes(numeric) : text.includes(query);
-          person.hidden = !show;
-          if (show) matches++;
-        });
-        group.hidden = matches === 0;
-        visible += matches;
-      });
-      section.hidden = visible === 0;
-      section.querySelector('[data-info-count]').textContent = `${visible} contact${visible === 1 ? '' : 's'}`;
-      if (query) section.open = visible > 0;
-      else if (searchStates.has(dialog)) section.open = searchStates.get(dialog).openStates.get(section);
-      total += visible;
-    });
-    if (query) content.scrollTop = 0;
-    else if (searchStates.has(dialog)) {
-      content.scrollTop = searchStates.get(dialog).scrollTop;
-      searchStates.delete(dialog);
-    }
-    const status = dialog.querySelector('.luach-info-search-status');
-    status.hidden = !query;
-    status.textContent = total ? `${total} matching contact${total === 1 ? '' : 's'}` : 'No contacts found. Try another name or service.';
-  };
-  main.addEventListener('input', event => {
-    if (event.target.matches('[data-info-search]')) filterContacts(event.target);
-  });
-  main.addEventListener('click', event => {
-    const opener = event.target.closest('[data-site-info]');
-    if (opener) {
-      const dialog = main.querySelector('.luach-info-dialog');
-      if (dialog.open) return;
-      trigger = opener;
-      const search = dialog.querySelector('[data-info-search]');
-      if (search.value) { search.value = ''; filterContacts(search); }
-      dialog.showModal();
-      fitInfoViewport();
-      dialog.querySelector('.luach-info-content').scrollTop = 0;
-      updateFootDots();
-      return;
-    }
-    const dialog = event.target.closest('.luach-info-dialog');
-    if (!dialog) return;
-    const summary = event.target.closest('.luach-info-section > summary, .luach-info-about > summary');
-    if (summary) {
-      event.preventDefault();
-      const section = summary.parentElement, opening = !section.open;
-      const content = dialog.querySelector('.luach-info-content');
-      const top = summary.getBoundingClientRect().top;
-      dialog.querySelectorAll('.luach-info-section, .luach-info-about').forEach(other => {
-        other.open = other === section && opening;
-      });
-      content.scrollTop += summary.getBoundingClientRect().top - top;
-      return;
-    }
-    if (event.target.closest('[data-site-info-close]')) dialog.close();
-    else if (event.target === dialog) {
-      const bounds = dialog.getBoundingClientRect();
-      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
-    }
-  });
-  main.addEventListener('close', event => {
-    if (event.target.matches('.luach-info-dialog') && trigger?.isConnected) trigger.focus({ preventScroll: true });
-  }, true);
-  window.addEventListener('beforeprint', () => main.querySelector('.luach-info-dialog[open]')?.close());
-}
-
-/** The address, cut so that where it takes two lines the break falls between the shul's name
- *  and its street address.
- *
- *  It is one line at 600px and up and two below that, which is every phone. Left to the
- *  browser the break went wherever the last word fitted, which on a 375px phone was
- *  "Bais Medrash of Lakewood Commons 44 / Coles Way Lakewood, NJ 08701": the street number
- *  stranded at the end of the name, reading as though the shul were on 44. The shul asked for
- *  the name on one line and the address on the other, which is how anybody would write it out.
- *
- *  **Cut in front of the first word that begins with a digit**, which for a street address is
- *  its house number. Read off the string rather than stored as two fields, because this is one
- *  line somebody types in Settings and it is not worth two boxes; and a value with no such
- *  word (a shul with no number in its address, a line typed some other way) is handed back
- *  whole and wraps as it always did, rather than being cut somewhere that makes no sense.
- *
- *  The two halves are inline-block, not flex items. Inline-block gives the same thing a flex
- *  row would, the second half moving to a line of its own rather than breaking mid-address,
- *  and keeps two things flex would take away: the space between them is still a real space in
- *  the markup, so copying the address off the page still gets one, and a half too wide for the
- *  screen wraps inside itself instead of running off the side. */
-function footAddressHtml(value) {
-  const text = String(value ?? '');
-  const at = text.search(/\s\d/);
-  const part = (s) => `<span class="luach-foot-part">${escAttr(s)}</span>`;
-  if (at < 0) return part(text);
-  return `${part(text.slice(0, at))} <span class="luach-foot-part" style="position:relative"><span class="luach-foot-dot" aria-hidden="true" style="position:absolute;right:100%;top:0;text-align:center;visibility:hidden">·</span>${escAttr(text.slice(at + 1))}</span>`;
-}
-
 
 // Show the separator only while the name and address share a rendered line.
 function updateFootDots() {
@@ -554,28 +374,10 @@ const DONATE = {
   ],
 };
 
+
 /** A gold hairline with a diamond in the middle. Decoration, so it says nothing to a
  *  screen reader. */
 const rule = () => '<div class="luach-rule" aria-hidden="true"><i></i></div>';
-
-/* The two marks on the "what is on next" boxes. A minyan is people, and הדלקת נרות is
-   candles: both are drawn in the same line weight as the menu's own marks and take their
-   colour from the box they sit in. */
-const ICON_MINYAN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <circle cx="12" cy="8.4" r="2.9"/><path d="M6.6 18.4a5.4 5.4 0 0 1 10.8 0"/>
-  <circle cx="4.4" cy="10.6" r="2"/><path d="M1.6 17.4a3 3 0 0 1 3.4-2.9"/>
-  <circle cx="19.6" cy="10.6" r="2"/><path d="M22.4 17.4a3 3 0 0 0-3.4-2.9"/>
-</svg>`;
-const ICON_CANDLES = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M9 6.2c0-1.6 1.4-2.4 1.4-3.9 1.3 1 1.9 2.3 1.9 3.9a1.65 1.65 0 0 1-3.3 0z" fill="currentColor" stroke="none"/>
-  <path d="M15.4 8.1c0-1.3 1.1-2 1.1-3.2 1.1.8 1.6 1.9 1.6 3.2a1.35 1.35 0 0 1-2.7 0z" fill="currentColor" stroke="none"/>
-  <path d="M8.6 9.4h3.4v10.2H8.6zM15.1 11.3h3.3v8.3h-3.3z"/>
-  <path d="M5.4 19.6h13.6"/>
-</svg>`;
-/* The little hourglass before "in 27 minutes". */
-const ICON_WAIT = `<svg class="luach-next-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-  <path d="M7 3h10M7 21h10M7 3c0 4.5 5 5.6 5 9 0-3.4 5-4.5 5-9M7 21c0-4.5 5-5.6 5-9 0 3.4 5 4.5 5 9"/>
-</svg>`;
 
 /** What is on next: the next מנין, and on an ערב שבת or an ערב יום טוב הדלקת נרות beside it.
  *
@@ -609,35 +411,6 @@ function nextUpState(published, settings) {
   ];
 }
 
-function nextUpHtml([minyan, candles]) {
-  if (!minyan && !candles) return '';
-  const paired = Boolean(minyan && candles);
-
-  // Keep the name and its room together when a narrow card puts the time on its own row.
-  // Both Hebrew pieces retain their own direction inside the shared description.
-  const box = (kind, icon, item, tone) => {
-    if (!item) return '';
-    const candle = tone === 'is-candles' ? candleCountdown(item) : null;
-    const when = candle ? candle.text : howFar(item);
-    const description = `<bdi class="luach-next-what"${hebrewLang(item.name)}>${escAttr(item.name)}</bdi>
-      ${item.place ? `<bdi class="luach-next-where"${hebrewLang(item.place)}>${escAttr(item.place)}</bdi>` : ''}`;
-    const lookup = tone === 'is-candles' ? ` role="button" tabindex="0" aria-haspopup="dialog" aria-label="Candle lighting, ${escAttr(clock(item.mins))} ${escAttr(meridiem(item.mins))}. Look up another ZIP code" data-candle-date="${escAttr(item.serial)}"` : '';
-    return `<div class="luach-next-box ${tone}${candle?.urgent ? ' is-urgent' : ''}"${lookup}>
-      <p class="luach-next-head">${escAttr(kind)}</p>
-      <div class="luach-next-body">
-        <span class="luach-next-mark" aria-hidden="true">${icon}</span>
-        <div class="luach-next-main">
-          ${paired ? `<div class="luach-next-description">${description}</div>` : description}
-          <span class="luach-next-time">${escAttr(clock(item.mins))}<small>${escAttr(meridiem(item.mins))}</small></span>
-        </div>
-      </div>
-      ${when ? `<p class="luach-next-when">${ICON_WAIT}<span class="luach-next-countdown">${escAttr(when).replace(/(\d+) (hours?|minutes?|seconds?)/g, '$1&nbsp;$2')}</span></p>` : ''}
-    </div>`;
-  };
-  return `<div class="luach-next${paired ? ' is-paired' : ''}" aria-live="polite">
-    ${box('Next minyan', ICON_MINYAN, minyan, 'is-minyan')}${box('Candle lighting', ICON_CANDLES, candles, 'is-candles')}
-  </div>`;
-}
 
 /** The navy cap at the top of every screen here, curved and edged in gold. It carries
  *  nothing on the menu and the way back on the pages behind it, so that going in and
@@ -704,33 +477,6 @@ async function refreshHomeDate(settings) {
   } catch { /* The date remains useful if the calendar tables cannot be read. */ }
 }
 
-/** When the card next needs redrawing: the moment the number on it changes.
- *
- *  howFar rounds the minutes up, so a מנין 25 minutes and 7 seconds off reads "in 26
- *  minutes" and becomes "in 25" in 7 seconds' time, not in 30. Waiting a fixed half minute
- *  meant the change landed up to half a minute late and never twice in the same place;
- *  waiting exactly the remainder puts every change on the second it is true, and every one
- *  after it a minute apart.
- *
- *  The fraction of a minute still to run is the wait, except when there is none left,
- *  which is the boundary itself and means a whole minute to the next one. Where the card
- *  shows two boxes it is the earlier of the two that decides. It can never be more than a
- *  minute, so nothing here needs a ceiling, and the floor is for a timer that fires a
- *  hair early: rather than redraw in three milliseconds and again straight after, it
- *  waits a moment and lands the far side of the boundary. */
-function untilNextChange(items) {
-  const waits = items.map((item, index) => {
-    if (!item) return 60000;
-    if (index === 1 && candleCountdown(item).urgent) {
-      const ms = Math.round(item.in * 60000);
-      return ((ms % 1000) + 1000) % 1000 || 1000;
-    }
-    const left = item.in - Math.floor(item.in);
-    return (left === 0 ? 1 : left) * 60000;
-  });
-  return waits.length ? Math.max(items[1] && candleCountdown(items[1]).urgent ? 25 : 250, Math.min(...waits)) : 60000;
-}
-
 /** Keeps the "what is on next" card honest on a page nobody has closed.
  *
  *  Two things drive it, and the second is the one that matters on a phone.
@@ -755,42 +501,6 @@ function untilNextChange(items) {
 let nextUpTimer = null;
 let nextUpWake = null;
 let nextUpFit = null;
-/** Say which "what is on next" rows ended up with the time beside the words rather than
- *  under them, so only those draw the rule between the two.
- *
- *  CSS cannot answer this. It can ask how wide the box is, which is a different question
- *  from whether this particular row fits in it, and the difference is not small: the widest
- *  row this card is ever asked to hold needs 402px of content box, while the threshold that
- *  used to turn the rule on was 304px. On a 393px phone that said yes at 333px and rows like
- *  "שחרית בעזרת נשים 10:45PM" wrapped regardless, leaving the rule hanging off the end of a
- *  line with nothing after it.
- *
- *  A bigger threshold would not have settled it. The case that was reported wrapped a
- *  combination that measures as fitting in the browser this was written in, so how wide the
- *  row really is depends on the face the device resolves for Hebrew, which is not knowable
- *  from here. This asks the row after it has been laid out, which is right everywhere.
- *
- *  Same line is decided by whether the two boxes overlap vertically, not by a shared top:
- *  the row is baseline aligned and the time is set larger than the room beside it, so their
- *  tops differ by a few pixels while they sit on one line. */
-function markNextInline(root) {
-  for (const row of root.querySelectorAll('.luach-next-main')) {
-    const time = row.querySelector('.luach-next-time');
-    const what = row.querySelector('.luach-next-what');
-    if (!time || !what) continue;
-    // Measured with the rule on, always, and that is not incidental. The rule and the
-    // padding beside it are about 14px of width, so they are part of what has to fit: asking
-    // the question with them off can answer yes, and adding them then pushes the row over and
-    // wraps it. Worse, the answer would depend on what the last call left behind, which is a
-    // loop that never settles: on, too wide, off, fits, on. Turning it on first and reading
-    // the row in that one state gives the same answer every time, from any starting point.
-    row.classList.add('is-inline');
-    const t = time.getBoundingClientRect();
-    const w = what.getBoundingClientRect();
-    row.classList.toggle('is-inline', t.top < w.bottom - 1 && w.top < t.bottom - 1);
-  }
-}
-
 function stopNextUp() {
   clearTimeout(nextUpTimer);
   nextUpTimer = null;
@@ -926,10 +636,23 @@ function wireChartAnnouncement(root) {
 }
 
 function renderHome(published) {
+  const opening = main.dataset.homeOpening === '1' && main.classList.contains('is-home') && main.querySelector('.luach-menu');
+  main._stopHomeOpening?.();
+  main._stopHomeOpening = null;
+  delete main.dataset.homeOpening;
   // Home and Donate use the approved compact design; charts keep their own layout.
   main.className = 'is-home';
-  main.innerHTML = homeHtml(published);
+  if (opening) {
+    // Keep the served buttons, keyboard focus and any Info dialog already in use.
+    if (!publicDialogOpen()) {
+      const html = nextUpHtml(nextUpState(published, resolveSettings(published.settings)));
+      const card = main.querySelector('.luach-next');
+      if (card) card.outerHTML = html;
+      else if (html) main.querySelector('.luach-home').insertAdjacentHTML('afterbegin', html);
+    }
+  } else main.innerHTML = homeHtml(published);
   main.querySelector('.luach-header-info')?.removeAttribute('hidden');
+  main.dataset.homeReady = '1';
   if (!isWebsitePreview()) preloadCalendar();
   refreshHomeDate(resolveSettings(published.settings));
   fitContactEmail();
@@ -941,7 +664,7 @@ function renderHome(published) {
   startNextUp(published);
 
   const toAnnounce = chartAnnouncement(published);
-  if (toAnnounce && announcedChartId() !== toAnnounce.id) {
+  if (toAnnounce && announcedChartId() !== toAnnounce.id && !publicDialogOpen()) {
     // Marked before it is shown, not after it is dismissed: "the first time" means the
     // first time it is put on the screen, not the first time somebody closes it.
     markChartAnnounced(toAnnounce.id);
@@ -1499,6 +1222,12 @@ function route(published, { preserveWeekShowing = false } = {}) {
   candleDialogCleanup?.();
   candleDialogCleanup = null;
   const where = whereAmI();
+  if (where) {
+    main._stopHomeOpening?.();
+    main._stopHomeOpening = null;
+    delete main.dataset.homeOpening;
+    delete main.dataset.homeReady;
+  }
   setPrintPage('letter landscape');
   // One address per page. Arriving on /#week leaves the bar reading /#week, which is a
   // second way of writing an address that already has a first one: replaceState rather
@@ -1585,7 +1314,8 @@ function wireNav(published) {
   } catch (err) {
     const home = document.createElement('div');
     home.className = 'luach-home';
-    main.replaceChildren(home);
+    if (main.dataset.homeOpening === '1') main.querySelector('.luach-home').append(home);
+    else main.replaceChildren(home);
     if (err?.blockedUrl || err?.message==='blocked') {
       showBlocked(home, { blockedUrl:err?.blockedUrl, what:'The schedule data could not be read on this phone.' });
     } else {
@@ -1601,7 +1331,7 @@ function wireNav(published) {
   try { congregationScheduleTables = await loadTables(); } catch { /* Existing full-page schedules remain available without the calendar tables. */ }
   installWebsitePreviewBanner(resolveSettings(published.settings).timezone.id, ROUTES);
   wireNav(published);
-  wireSiteInfo();
+  wireSiteInfo(main, updateFootDots);
   // Consumed once, before the first render: the other end of a stale-tab reload (see
   // watchForStaleTab) names the week /week/ had open and the scroll position to put back,
   // both otherwise lost the moment the old script is gone. Null on every ordinary load.
