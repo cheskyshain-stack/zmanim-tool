@@ -5593,6 +5593,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
   let month = today.slice(0, 7), selected = today, events = [], endpoint = '', user = null, previewRole = congregationPreview ? 'viewer' : 'owner';
   let reminderPublicKey = '', reminderSchedules = false, eventAudienceDetails = false, messageAlerts = false;
   let disposed = false, requestNumber = 0, busy = false, examples = false, storageError = '', loadError = '', note = '', registering = false;
+  let sessionToken = '';
   const preparedRememberedToken = document.prerendering ? rememberedCalendarSession()?.token : '';
   const readerCache = new Map(), readerPending = new Map();
   let cacheEpoch = 0, swipe = null, swipeFrame = 0, suppressClickUntil = 0;
@@ -5782,6 +5783,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     }
   }
   async function openCalendarSession(session) {
+    sessionToken = calendarSession()?.token || '';
     if (messagesOnly) {
       user = session.user; reminderPublicKey = session.reminderPublicKey || '';
       messageAlerts = session.messageAlerts === true;
@@ -6231,6 +6233,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     try { await list(); } catch (error) { status.textContent = error.message; }
   }
   function signIn(error = '') {
+    sessionToken = '';
     requestNumber++; clearReaderCache(); busy = false;
     container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
     container.style.removeProperty('--cal-reader-height');
@@ -6284,10 +6287,27 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     window.dispatchEvent(new Event('zmanim-calendar-open'));
   }
   const activateCalendar = () => {
-    if (endpoint && user && (!calendarSession() || preparedRememberedToken && !rememberedCalendarSession())) {
-      calendarSession(null);
-      user = null; events = []; messageEvents = []; simchaReview = []; signIn();
-      return;
+    if (disposed) return;
+    if (endpoint && !setupToken && !inviteToken && !registering) {
+      const remembered = rememberedCalendarSession();
+      if (user && preparedRememberedToken === sessionToken && !remembered) {
+        calendarSession(null);
+        user = null; events = []; messageEvents = []; simchaReview = []; signIn();
+        return;
+      }
+      // Chrome can replace prerender storage with the homepage's tab storage on
+      // activation. Restore the remembered login before prepared readers activate.
+      const session = restoreCalendarSession();
+      if (session && session.token !== sessionToken) {
+        announcements.stop();
+        user = null; events = []; messageEvents = []; simchaReview = [];
+        startCalendar();
+        return;
+      }
+      if (user && !session) {
+        user = null; events = []; messageEvents = []; simchaReview = []; signIn();
+        return;
+      }
     }
     updateToday(); fitReader();
   };
@@ -6309,6 +6329,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
       if (endpoint) {
         const session = setupToken || inviteToken ? null : restoreCalendarSession();
         if (!session) { signIn(); return; }
+        sessionToken = session.token;
         const checkSession = () => calendarRequest('/api/session', { signal: AbortSignal.timeout(8000) });
         let result;
         try {

@@ -3,8 +3,8 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 const { spawn } = require('node:child_process');
 const root = path.resolve(process.env.CALENDAR_TEST_DIST || path.join(__dirname, '../dist'));
 const token = 'd'.repeat(64), sessionKey = 'lakewood-commons-calendar-session-v1';
-let origin, endpoint, mode, role, calls = [], views = 0, calendarRequests = [], activate = false, paint = null, prepared = false, expectCalendar = false, messageOpens = 0, readWrites = 0, signout = false, readIds = new Set();
-const user = () => ({ id:'synthetic-' + role, role, name:'Calendar preload fixture', active:true });
+let origin, endpoint, mode, role, calls = [], views = 0, calendarRequests = [], activate = false, paint = null, prepared = false, expectCalendar = false, messageOpens = 0, readWrites = 0, signout = false, readIds = new Set(), apiToken = token, activationSession = null, pinActivationSession = false;
+const user = (value = role) => ({ id:'synthetic-' + value, role:value, name:'Calendar preload fixture', active:true });
 const api = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type');
@@ -13,7 +13,7 @@ const api = http.createServer(async (req, res) => {
   const url = new URL(req.url, endpoint);
   const call = { path:url.pathname, method:req.method, completed:false }; calls.push(call);
   if (req.method !== 'GET' && !activate) return res.writeHead(409).end('{"error":"Background writes are forbidden"}');
-  if (url.pathname !== '/api/info') assert.equal(req.headers.authorization, 'Bearer ' + token);
+  if (url.pathname !== '/api/info') assert.equal(req.headers.authorization, 'Bearer ' + apiToken);
   if (req.method === 'POST' && url.pathname === '/api/announcements/open') messageOpens++;
   if (req.method === 'POST' && url.pathname === '/api/announcements/read') {
     readWrites++;let body='';for await(const chunk of req)body+=chunk;
@@ -31,7 +31,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, origin);
   if (url.pathname === '/prepare') { res.setHeader('Content-Type','text/html'); return res.end('<!doctype html><title>Fixture setup</title>'); }
   if (url.pathname === '/qa/prepared') { prepared=true;return res.writeHead(204).end(); }
-  if (url.pathname === '/qa/activate') { res.setHeader('Content-Type','application/json'); return res.end(JSON.stringify({activate,signout})); }
+  if (url.pathname === '/qa/activate') { res.setHeader('Content-Type','application/json'); return res.end(JSON.stringify({activate,signout,session:activationSession,pin:pinActivationSession})); }
   if (url.pathname === '/qa/paint') { let body='';req.on('data',part=>body+=part);req.on('end',()=>{paint=JSON.parse(body);res.writeHead(204).end();});return; }
   if (url.pathname === '/qa/calendar-open') { views++; return res.writeHead(204).end(); }
   if (url.pathname === '/data/calendar.json') { res.setHeader('Content-Type','application/json'); return res.end(JSON.stringify({ endpoint })); }
@@ -118,6 +118,12 @@ async function startChrome(profile,width) {
     for (const scenario of [
       { mode:'cold', role:'viewer', width:393 },
       { mode:'warm', role:'viewer', width:393 },
+      { mode:'warm', role:'viewer', width:393, rememberedOnly:true },
+      { mode:'warm', role:'owner', width:375, rememberedOnly:true },
+      { mode:'warm', role:'viewer', width:393, lateSignIn:true },
+      { mode:'warm', role:'viewer', width:375, lateSignIn:true, pinAfterSignIn:true },
+      { mode:'warm', role:'owner', width:393, rememberedOnly:true, switchTo:'viewer' },
+      { mode:'warm', role:'owner', width:375, switchTo:'viewer', keepPinned:true },
       { mode:'warm', role:'editor', width:375 },
       { mode:'warm', role:'owner', width:393 },
       { mode:'fallback', role:'viewer', width:375 },
@@ -127,7 +133,8 @@ async function startChrome(profile,width) {
       { mode:'warm', role:'viewer', width:393, signout:true },
       { mode:'save-data', role:'viewer', width:375 },
     ]) {
-      ({ mode, role } = scenario); calls=[]; views=0; calendarRequests=[]; activate=false;paint=null;prepared=false;messageOpens=readWrites=0;readIds=new Set();signout=false;expectCalendar=!!role&&!scenario.expires&&!scenario.fragment&&!scenario.signout;
+      if (process.env.CALENDAR_PRELOAD_CASE === 'remembered' && !scenario.rememberedOnly) continue;
+      ({ mode, role } = scenario); calls=[]; views=0; calendarRequests=[]; activate=false;paint=null;prepared=false;messageOpens=readWrites=0;readIds=new Set();signout=false;apiToken=token;activationSession=null;pinActivationSession=false;expectCalendar=!!role&&!scenario.expires&&!scenario.fragment&&!scenario.signout;
       const profile = fs.mkdtempSync(path.join(os.tmpdir(),'calendar-prerender-'));
       const browser = await startChrome(profile, scenario.width);
       try {
@@ -137,14 +144,14 @@ async function startChrome(profile,width) {
         if (mode === 'fallback') await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'HTMLScriptElement.supports = () => false;'});
         if(mode==='save-data')await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(navigator.connection,'saveData',{get:()=>true});"});
         const expires=scenario.expires?Date.now()+5000:Date.parse('2299-01-01T00:00:00Z');
-        if (role) await browser.evaluate(`localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify({token,expires,user:user()}))}); sessionStorage.setItem(${JSON.stringify(sessionKey)}, localStorage.getItem(${JSON.stringify(sessionKey)}));`);
+        if (role && !scenario.lateSignIn) await browser.evaluate(`localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify({token,expires,user:user()}))}); ${scenario.rememberedOnly ? '' : `sessionStorage.setItem(${JSON.stringify(sessionKey)}, localStorage.getItem(${JSON.stringify(sessionKey)}));`}`);
         await browser.send('Page.navigate',{url:origin+'/'});
         await browser.until(`!!document.querySelector('#main[data-home-ready="1"]')`);
         if (mode === 'warm') {
           // Chrome disables prerender while DevTools inspects the initiating page.
           // Detach while the real page prepares, then inspect the activated result.
           await browser.evaluate(`setTimeout(()=>{
-            const timer=setInterval(async()=>{const action=await(await fetch('/qa/activate')).json();if(action.activate){clearInterval(timer);if(action.signout){localStorage.removeItem(${JSON.stringify(sessionKey)});sessionStorage.removeItem(${JSON.stringify(sessionKey)});}sessionStorage.setItem('qa-click-at',String(Date.now()));const link=document.querySelector('[data-community-calendar]');link.href+=${JSON.stringify(scenario.fragment||'')};link.click();}},50);
+            const timer=setInterval(async()=>{const action=await(await fetch('/qa/activate')).json();if(action.activate){clearInterval(timer);if(action.signout){localStorage.removeItem(${JSON.stringify(sessionKey)});sessionStorage.removeItem(${JSON.stringify(sessionKey)});}if(action.session){localStorage.setItem(${JSON.stringify(sessionKey)},JSON.stringify(action.session));if(action.pin)sessionStorage.setItem(${JSON.stringify(sessionKey)},JSON.stringify(action.session));}sessionStorage.setItem('qa-click-at',String(Date.now()));const link=document.querySelector('[data-community-calendar]');link.href+=${JSON.stringify(scenario.fragment||'')};link.click();}},50);
           },100);`);
           await browser.detach();
           try { await waitFor(() => prepared); }
@@ -154,6 +161,7 @@ async function startChrome(profile,width) {
           assert.equal(messageOpens,0);assert.equal(readWrites,0);
           assert(calls.every(call=>call.method==='GET'),'Preparing messages never writes activity or read status');
           assert(!calls.some(call=>call.path.startsWith('/api/events')),'The paused calendar stays disabled');
+          if (scenario.lateSignIn) assert(!calls.some(call=>call.path==='/api/announcements'),'A prepared sign-in page cannot fetch private messages');
         } else if (mode === 'fallback') {
           await waitFor(() => calendarRequests.length > 0);
           assert.equal(calls.length,0,'The fallback only warms public files');
@@ -161,6 +169,12 @@ async function startChrome(profile,width) {
         if(mode==='save-data'){await new Promise(resolve=>setTimeout(resolve,600));assert.equal(calendarRequests.length,0);assert.equal(calls.length,0);}
         if(scenario.expires)await new Promise(resolve=>setTimeout(resolve,Math.max(0,expires-Date.now()+150)));
         if(scenario.signout)signout=true;
+        if(scenario.lateSignIn || scenario.switchTo) {
+          const nextRole = scenario.switchTo || role;
+          activationSession = { token:'e'.repeat(64), expires:Date.parse('2299-01-01T00:00:00Z'), user:user(nextRole) };
+          pinActivationSession = !!scenario.pinAfterSignIn;
+          if (!scenario.keepPinned) { apiToken = activationSession.token; role = nextRole; }
+        }
         if(mode==='warm') activate=true;
         else {
           activate=true;
@@ -169,7 +183,12 @@ async function startChrome(profile,width) {
           await browser.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...box});
           await browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...box});
         }
-        await waitFor(()=>paint);
+        try { await waitFor(()=>paint); }
+        catch (error) {
+          await browser.attachActiveCalendar(origin+'/messages/');
+          console.error(JSON.stringify({scenario,login:await browser.evaluate(`document.querySelector('.cal-login h2')?.textContent || ''`),saved:await browser.evaluate(`({tab:!!sessionStorage.getItem(${JSON.stringify(sessionKey)}),remembered:!!localStorage.getItem(${JSON.stringify(sessionKey)})})`)}));
+          throw error;
+        }
         await browser.attachActiveCalendar(origin+'/messages/');
         if (expectCalendar) {
           await browser.until(`!!document.querySelector('[data-announcement-id="preload-fixture-message"]')`);
@@ -194,7 +213,8 @@ async function startChrome(profile,width) {
         console.log(JSON.stringify({scenario,elapsed,activation:metrics.activation}));
       } finally { await browser.close(); }
     }
-    assert(results[1].elapsed < results[0].elapsed * .65, JSON.stringify(results));
+    const cold = results.find(item => item.mode === 'cold'), warm = results.find(item => item.mode === 'warm' && !item.rememberedOnly);
+    if (cold && warm) assert(warm.elapsed < cold.elapsed * .65, JSON.stringify(results));
     console.log(JSON.stringify({results,backgroundReadsOnly:true,analyticsWaitForActivation:true}));
   } finally { await Promise.all([new Promise(resolve => server.close(resolve)),new Promise(resolve => api.close(resolve))]); }
 })().catch(error => {console.error(error);process.exitCode=1;});

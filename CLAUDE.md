@@ -83,9 +83,16 @@ prepared messages only in the browser's memory. Do not mark messages read, recor
 message/page views, or update phone-alert workers before activation. Recheck local
 session expiry/sign-out on activation and open invitation/reset fragments afresh.
 Respect Save Data and restart preparation when the homepage returns from its cache.
+On activation, Chrome can replace the prerender's session storage with the
+homepage's tab storage. Restore a remembered login before the prepared feed checks
+its session or records views and reads. Track the token that owns the prepared view;
+if the active token changed, discard that view and validate the active login afresh.
+Preserve a valid tab's pinned account when another tab changes the remembered login.
+Explicit sign-out, expiry and invitation/reset links must still reject prepared access.
 `tests/calendar-preload.cjs` measures real Chrome preparation and activation with
 isolated accounts/messages, including unread/view writes, expiry, sign-out,
-invitation fragments, the public-file fallback and Save Data.
+invitation fragments, remembered-only logins, sign-ins after preparation, account
+changes, the public-file fallback and Save Data.
 The homepage menu is visible in its initial HTML, before JavaScript or schedule data
 arrive. `luach-home-menu` in `index.html` is the single template for those initial
 buttons and `homeHtml`; `build-offline.py` stamps it alongside the shared header.
