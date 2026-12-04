@@ -6137,3 +6137,9 @@ body.is-luach #main .print-btn:focus-visible { outline:2px solid #15283f; outlin
 /* During early release, keep the newest chart above the previous one. */
 .chart-spread-title { margin:0 0 .8rem; text-align:center; font:700 1.5rem Georgia,serif; color:var(--luach-ink,var(--ink)); }
 .chart-spread + .chart-spread { margin-top:2rem; padding-top:1.5rem; border-top:1px solid rgba(22,42,67,.16); }
+
+/* One printing total, with the page breakdown available on demand. */
+.traffic-print-total { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 14px; margin:12px 0; }
+.traffic-print-total strong { color:#142b46; font:700 clamp(28px,6vw,38px)/1.15 Arial,sans-serif; }
+.traffic-print-total span { color:#596b7b; font-size:15px; }
+#traffic-print-statistics .traffic-table { min-width:0; }

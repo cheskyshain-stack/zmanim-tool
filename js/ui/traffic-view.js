@@ -2,6 +2,7 @@
 // Never infer zero from an absent record or make a breakdown fit by scaling its values.
 import { keepPosition } from './keep-position.js';
 import { renderTrafficActivity } from './traffic-activity.js';
+import { renderTrafficPrinting } from './traffic-printing.js';
 const TRAFFIC_API = 'https://zmanim-traffic.cheskyshain.workers.dev';
 const TRAFFIC_ZONE = 'America/New_York';
 const TRAFFIC_ADMIN_TRACKING_START = '2026-10-02T03:45:00Z';
@@ -421,7 +422,7 @@ function drawTraffic(container, options) {
   const rangeLabel = range.start === range.end ? trafficDateLabel(range.start, true)
     : `${trafficDateLabel(range.start)}${range.start.slice(0, 4) !== range.end.slice(0, 4) ? `, ${range.start.slice(0, 4)}` : ''} to ${trafficDateLabel(range.end)}, ${range.end.slice(0, 4)}`;
   const offline = location.protocol === 'file:';
-  container.innerHTML = `<header class="traffic-header"><div><p class="traffic-eyebrow">Bais Medrash of Lakewood Commons</p><h2>Site statistics</h2><p>See how often Shul Messages is opened.</p></div><button type="button" class="traffic-refresh" id="traffic-refresh" ${offline ? 'disabled' : ''}>Refresh data</button></header>
+  container.innerHTML = `<header class="traffic-header"><div><p class="traffic-eyebrow">Bais Medrash of Lakewood Commons</p><h2>Site statistics</h2><p>Message readers and print activity.</p></div><button type="button" class="traffic-refresh" id="traffic-refresh" ${offline ? 'disabled' : ''}>Refresh data</button></header>
     ${offline ? trafficNotice('Statistics need an internet connection', 'Open the online admin to read the Cloudflare analytics record. The offline copy does not contain visitor data.') : `<section class="traffic-controls" aria-label="Statistics date range">
       <div class="traffic-ranges" role="group" aria-label="Date range presets">${TRAFFIC_RANGES.map((choice) => `<button type="button" class="traffic-range${trafficSelection.preset === choice.key ? ' is-on' : ''}" data-traffic-preset="${choice.key}" aria-pressed="${trafficSelection.preset === choice.key}">${choice.label}</button>`).join('')}</div>
       <details class="traffic-custom-dates"><summary>Choose other dates</summary>
@@ -429,6 +430,7 @@ function drawTraffic(container, options) {
         <p class="traffic-small" id="traffic-freshness">Snapshot: ${trafficEsc(trafficStamp(trafficSnapshot))}</p>
       </details><div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time</span></div></div>
     </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section>
+    <section class="traffic-panel" id="traffic-print-statistics" aria-label="Printing activity"></section>
     <details class="traffic-panel traffic-website-details" id="traffic-website-details"><summary>Website activity</summary>
       <p class="traffic-small">Recorded website visits and page views. Earlier totals may include your devices.</p>
       <p id="traffic-load-status" class="traffic-load-status" role="status" aria-live="polite">Loading website statistics...</p><div id="traffic-body" class="traffic-body" aria-busy="true"><div class="traffic-loading">Reading recorded activity...</div></div>
@@ -436,8 +438,10 @@ function drawTraffic(container, options) {
   if (offline) return;
   const body = container.querySelector('#traffic-body');
   const activityHost = container.querySelector('#traffic-calendar-activity');
+  const printHost = container.querySelector('#traffic-print-statistics');
   let activitySnapshot = trafficSnapshot;
   renderTrafficActivity(activityHost, range, activitySnapshot);
+  renderTrafficPrinting(printHost, range, activitySnapshot);
   if (loadingHeight) body.style.minHeight = `${loadingHeight}px`;
   const loadStatus = container.querySelector('#traffic-load-status');
   const refresh = container.querySelector('#traffic-refresh');
@@ -489,6 +493,7 @@ function drawTraffic(container, options) {
     if (nextSnapshot !== activitySnapshot) {
       activitySnapshot = nextSnapshot;
       renderTrafficActivity(activityHost, range, activitySnapshot);
+      renderTrafficPrinting(printHost, range, activitySnapshot);
     }
   };
   const cacheKey = `${range.start}/${range.end}/${trafficSnapshot}`;

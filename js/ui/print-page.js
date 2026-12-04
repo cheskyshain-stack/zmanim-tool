@@ -1,5 +1,6 @@
 import { clearCombinedChartPrint } from './combined-chart-print.js';
 import { hebrewYear } from '../hebrew-calendar.js';
+import { installPublicPrintTracking, beginPublicPrintRequest } from '../print-tracking.js';
 
 let currentPrintName = '';
 let heldPrintTitle = null;
@@ -24,6 +25,7 @@ function applyPrintTitle(name) {
 }
 
 function ensurePrintTitleEvents() {
+  installPublicPrintTracking();
   if (printTitleEvents) return;
   printTitleEvents = true;
   window.addEventListener('beforeprint', () => { if (!heldPrintTitle) applyPrintTitle(currentPrintName); });
@@ -35,6 +37,7 @@ function ensurePrintTitleEvents() {
 export function printDocument(name = currentPrintName) {
   ensurePrintTitleEvents();
   applyPrintTitle(name);
+  beginPublicPrintRequest();
   try { window.print(); }
   catch (error) { restorePrintTitle(); throw error; }
 }

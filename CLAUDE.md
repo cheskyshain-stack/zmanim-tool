@@ -1574,6 +1574,19 @@ browser, including phones. Never expose email addresses in the hashed policy or 
 them to analytics. Unknown coverage is unavailable, never measured zero. Group
 known page aliases, including index.html addresses, without changing their summed
 views or visits. `/texts/` is Schedule messages; legacy calendar paths join Shul Messages.
+The separate Printing panel shows recorded print requests, with its By page breakdown
+collapsed. A request means the site's Print action or a browser print opening, including
+cancelled dialogs; it never confirms paper output or a saved PDF. Keep one request per
+print cycle, including repeated beforeprint events, and never await telemetry before
+window.print. Native print titles, document layout and fonts must remain unchanged.
+Track only fixed public page categories, never document names, wording or identities.
+Admin, offline, previews, invitation/reset documents and excluded devices stay out.
+The existing calendar service records anonymous requests and excludes authenticated
+owner/self accounts. Its print report is owner-only, uses the same New York range and
+snapshot, and distinguishes earlier untracked history from measured zero. Load it
+independently of Cloudflare page views. Verify `tests/print-statistics*.mjs` and
+`tests/print-statistics*-*.cjs`; use only local synthetic requests. Deploy the service
+before publishing the tracker and panel.
 
 An empty `/schedules/` replaces its current history entry with the congregation home
 page and updates the title/canonical URL. Legacy `/#schedules` behaves the same way.
