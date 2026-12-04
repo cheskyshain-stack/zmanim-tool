@@ -12,6 +12,7 @@ import { nextSimchaReminder, pushEndpoint, pushSubscription, reminderDeviceKey, 
 import { queueCalendarMessageAlert, runCalendarMessageAlerts } from './message-alerts.js';
 import { MESSAGE_FEED_PATHS, messageFeedHeaders, manageMessageFeeds, readMessageFeed } from './message-feed.js';
 import { audienceActor, messageAudience, statisticsAccountExcluded } from './audience.js';
+import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './print-statistics.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -64,6 +65,7 @@ export class CommunityCalendar extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       if (!await ctx.storage.get('config:activity-start')) await ctx.storage.put('config:activity-start', new Date().toISOString());
       if (!await ctx.storage.get('config:audience-start')) await ctx.storage.put('config:audience-start', new Date().toISOString());
+      if (!await ctx.storage.get('config:print-statistics-start')) await ctx.storage.put('config:print-statistics-start', new Date().toISOString());
       if (!await ctx.storage.get('config:announcement-date-index')) {
         let after;
         do {
@@ -548,7 +550,20 @@ export class CommunityCalendar extends DurableObject {
     const url = new URL(request.url), path = url.pathname, method = request.method;
     if (path === '/api/google-calendar/callback' && method === 'GET') return this.googleTask(()=>googleCallback(this.ctx.storage,this.env,url));
     if (MESSAGE_FEED_PATHS.includes(path)) return readMessageFeed(this.ctx.storage, request, url);
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/print-request' && method === 'POST') {
+      const body = await this.body(request, 512);
+      if (!validPrintRequest(body)) fail('Choose a supported print page and request ID.');
+      let actor = null;
+      if (request.headers.has('Authorization')) {
+        try { actor = await this.signedIn(request); } catch (error) { if (error.status !== 401) throw error; }
+      }
+      if (actor && await statisticsAccountExcluded(actor, this.statisticsExtraHashes)) return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+      if (await this.ctx.storage.get('print-receipt:' + body.id)) return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+      await this.limited(request, 'print-request', 120);
+      await recordPrintRequest(this.ctx.storage, body);
+      return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -593,7 +608,7 @@ export class CommunityCalendar extends DurableObject {
       await this.ctx.storage.put('user:' + user.id, next); await this.ctx.storage.delete(key);
       return json(await this.session(next, 'invitation-claimed'));
     }
-    const user = await this.signedIn(request, path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
+    const user = await this.signedIn(request, path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
     if (this.env.CALENDAR_EVENTS_ENABLED === 'false' && (path === '/api/events' || path.startsWith('/api/events/') || path === '/api/simcha-import' || path.startsWith('/api/simcha-import/'))) fail('The calendar is paused. Shul Messages is still available.', 503);
     if (path === '/api/google-calendar' || path.startsWith('/api/google-calendar/')) {
       if (method !== 'GET') await this.limited(request,'google-calendar:'+user.id,30);
@@ -604,6 +619,10 @@ export class CommunityCalendar extends DurableObject {
     if (path === '/api/sms-import') return this.manageSms(request, url);
     if (path === '/api/email-import' || path.startsWith('/api/email-import/')) return this.manageEmail(request, url);
     if (path === '/api/activity' && method === 'GET') return this.activityReport(url);
+    if (path === '/api/print-statistics' && method === 'GET') {
+      let range; try { range = requestedRange(url.searchParams); } catch (error) { fail(error.message); }
+      return json(await printStatisticsReport(this.ctx.storage, range));
+    }
     if ((path === '/api/access/activity' || path.startsWith('/api/access/activity/')) && method === 'GET') return this.loginActivity(url);
     if (path === '/api/announcements' || path.startsWith('/api/announcements/')) return this.announcements(request, user, url);
     if (path === '/api/phone-reminders' || path.startsWith('/api/phone-reminders/')) return this.phoneReminders(request, user, path);

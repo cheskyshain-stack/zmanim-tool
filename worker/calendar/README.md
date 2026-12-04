@@ -457,3 +457,21 @@ previously stored custom Lechaim records. Existing source messages stay unchange
 R&M expands to Rabbi & Mrs in generated wording. The congregation month title no
 longer opens a chooser. Month navigation retains the selected day, clamps shorter
 months and remembers the preferred day when returning to a longer month.
+
+## Congregation print statistics
+
+`POST /api/print-request` accepts only a random request UUID and a fixed public page
+path from `js/print-statistics.js`. It is available without a messages login and keeps
+the existing origin check, body limits and per-IP rate bounds. An optional saved
+messages session lets the server exclude the owner and confirmed self accounts.
+Retries reuse the UUID and commit one receipt and one timestamped record atomically.
+Records contain only a server timestamp and page category, without account IDs,
+names, emails, document names or printed text. Existing activity totals are unchanged.
+
+`GET /api/print-statistics` is owner-only and shares Site statistics' New York date
+window and held snapshot. It returns aggregates by page and day, with a separate
+first-tracking timestamp. Earlier dates are Not recorded; partial coverage and
+measured zero remain distinct. Print requests cannot confirm that paper was printed
+or a PDF was saved. No account, Durable Object binding, or phone-worker change is
+required. Verify with `tests/print-statistics.mjs` and
+`tests/print-statistics-service.cjs`, using only isolated local records.

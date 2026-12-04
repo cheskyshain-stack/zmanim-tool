@@ -129,3 +129,12 @@ technical breakdowns start collapsed. Message totals load independently of publi
 website analytics. The browser loader recognizes saved owner/self accounts before
 requesting a beacon and remembers the existing browser opt-out. Historical website
 totals cannot be cleaned retrospectively. Page aliases keep their original sums.
+
+Print requests are a separate source on the existing calendar service. Its public
+write route records only a timestamp and fixed page category, and its aggregate
+report is owner-only. It never stores document wording or identities. Requests
+count use of Print or the browser's print window, including cancelled dialogs;
+completed printing and PDF saves cannot be confirmed. A dedicated tracking-start
+marker keeps earlier history unavailable. The existing owner/self-account and
+browser exclusions apply. Deploy the compatible service before the print tracker
+and statistics panel. See `worker/calendar/README.md` for its endpoints and tests.
