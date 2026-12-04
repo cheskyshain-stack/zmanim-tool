@@ -12949,6 +12949,74 @@ function wirePdfButton(root, opts = {}) {
   });
 }
 
+// ==== print-statistics.js ====
+// Only fixed page categories belong in print statistics, never document titles or text.
+const PRINT_STATISTICS_PAGES = {
+  '/': 'Home', '/week/': 'Weekly zmanim', '/chart/': 'Zmanim chart',
+  '/schedules/': 'Special schedules', '/texts/': 'Schedule messages',
+  '/messages/': 'Shul Messages', '/donate/': 'Donate',
+};
+function publicPrintPage(pathname) {
+  const path = String(pathname || '').replace(/\/index\.html$/i, '/');
+  const canonical = path.endsWith('/') ? path : path + '/';
+  return Object.hasOwn(PRINT_STATISTICS_PAGES, canonical) ? canonical : null;
+}
+
+// ==== print-tracking.js ====
+let printTrackingInstalled = false, activePublicPrint = null;
+function printDeviceExcluded() {
+  try { if (localStorage.getItem('zmanim-nocount')) return true; }
+  catch { return true; }
+  return [calendarSession(), rememberedCalendarSession()].some(session => session?.user?.role === 'owner' || session?.user?.statisticsExcluded === true);
+}
+function trackedPrintPage() {
+  if (location.protocol !== 'https:' || location.hostname !== 'baismedrashoflakewoodcommons.org' || document.prerendering || document.visibilityState === 'hidden') return null;
+  const original = performance.getEntriesByType('navigation')[0]?.name || location.href;
+  for (const address of [location.href, original]) {
+    const url = new URL(address);
+    if (url.searchParams.has('website-preview')) return null;
+    const hash = new URLSearchParams(url.hash.slice(1));
+    if (hash.has('setup') || hash.has('invite')) return null;
+  }
+  const page = publicPrintPage(location.pathname);
+  if (page === '/messages/' && !document.querySelector('.cal-announcement-feed')) return null;
+  return page;
+}
+async function sendPrintRequest(record, retry = true) {
+  try {
+    if (printDeviceExcluded()) return;
+    const endpoint = await calendarConfig();
+    if (!endpoint || printDeviceExcluded()) return;
+    const session = calendarSession() || rememberedCalendarSession();
+    const response = await fetch(endpoint + '/api/print-request', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization: 'Bearer ' + session.token } : {}) },
+      body: JSON.stringify(record), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', keepalive: true,
+    });
+    if (response.status >= 500 && retry) setTimeout(() => sendPrintRequest(record, false), 2000);
+  } catch { if (retry) setTimeout(() => sendPrintRequest(record, false), 2000); }
+}
+function countPublicPrint() {
+  try {
+    if (activePublicPrint) return;
+    const page = trackedPrintPage();
+    if (!page || printDeviceExcluded()) return;
+    activePublicPrint = { id: crypto.randomUUID(), page };
+    // Never wait for statistics before opening the native print window.
+    void sendPrintRequest(activePublicPrint);
+  } catch { /* Statistics must never prevent printing. */ }
+}
+function installPublicPrintTracking() {
+  if (printTrackingInstalled) return;
+  printTrackingInstalled = true;
+  window.addEventListener('beforeprint', countPublicPrint);
+  window.addEventListener('afterprint', () => { activePublicPrint = null; });
+}
+function beginPublicPrintRequest() {
+  installPublicPrintTracking();
+  activePublicPrint = null;
+  countPublicPrint();
+}
+
 // ==== ui/print-page.js ====
 let currentPrintName = '';
 let heldPrintTitle = null;
@@ -12973,6 +13041,7 @@ function applyPrintTitle(name) {
 }
 
 function ensurePrintTitleEvents() {
+  installPublicPrintTracking();
   if (printTitleEvents) return;
   printTitleEvents = true;
   window.addEventListener('beforeprint', () => { if (!heldPrintTitle) applyPrintTitle(currentPrintName); });
@@ -12984,6 +13053,7 @@ function ensurePrintTitleEvents() {
 function printDocument(name = currentPrintName) {
   ensurePrintTitleEvents();
   applyPrintTitle(name);
+  beginPublicPrintRequest();
   try { window.print(); }
   catch (error) { restorePrintTitle(); throw error; }
 }
@@ -26191,9 +26261,54 @@ async function renderTrafficActivity(host, range, snapshot) {
   }
 }
 
+// ==== ui/traffic-printing.js ====
+const printReportRevisions = new WeakMap();
+let printPagesOpen = false;
+const printCount = value => Number.isSafeInteger(value) && value >= 0;
+const printNumber = value => printCount(value) ? value.toLocaleString('en-US') : 'Not recorded';
+const printStamp = at => new Date(at).toLocaleString('en-US', { timeZone:'America/New_York', month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit' });
+async function renderTrafficPrinting(host, range, snapshot) {
+  const revision = (printReportRevisions.get(host) || 0) + 1;
+  printReportRevisions.set(host, revision);
+  const write = html => {
+    if (!host.isConnected || printReportRevisions.get(host) !== revision) return;
+    keepPosition(host.closest('.traffic-view') || host, () => {
+      host.innerHTML = '<h3>Printing</h3>' + html;
+      const details = host.querySelector('[data-print-pages]');
+      if (details) {
+        details.open = printPagesOpen;
+        details.addEventListener('toggle', () => { if (details.isConnected) printPagesOpen = details.open; });
+      }
+    });
+  };
+  const signIn = '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Messages</a> to see print requests.</p>';
+  if (restoreCalendarSession()?.user?.role !== 'owner') { write(signIn); return; }
+  write('<p class="traffic-small">Loading print requests…</p>');
+  try {
+    const value = await calendarRequest('/api/print-statistics?' + new URLSearchParams({ start:range.start, end:range.end, asOf:snapshot }));
+    if (value.schemaVersion !== 1 || value.timezone !== 'America/New_York' || value.range?.start !== range.start || value.range?.end !== range.end || value.snapshotAt !== snapshot
+      || !Number.isFinite(Date.parse(value.startedAt)) || !['complete','partial','not-tracked'].includes(value.coverage)
+      || (value.coverage === 'not-tracked' ? value.requests !== null : !printCount(value.requests))
+      || !Array.isArray(value.pages) || !value.pages.every(row => Object.hasOwn(PRINT_STATISTICS_PAGES,row.page) && (value.coverage === 'not-tracked' ? row.requests === null : printCount(row.requests)))
+      || value.coverage !== 'not-tracked' && value.pages.reduce((total,row) => total+row.requests,0) !== value.requests) throw new Error('The print service did not return matching dates and counts.');
+    const known = value.coverage !== 'not-tracked';
+    const rows = value.pages.filter(row => row.requests > 0);
+    const table = rows.length ? `<details class="traffic-message-details" data-print-pages><summary>By page</summary><div class="traffic-table-scroll"><table class="traffic-table"><thead><tr><th>Page</th><th class="traffic-figure">Print requests</th></tr></thead><tbody>${rows.map(row => `<tr><th scope="row">${escText(PRINT_STATISTICS_PAGES[row.page])}</th><td class="traffic-figure">${printNumber(row.requests)}</td></tr>`).join('')}</tbody></table></div></details>` : '';
+    const coverage = value.coverage === 'not-tracked' ? ' These dates are before print tracking began.' : value.coverage === 'partial' ? ' Earlier time in these dates was not tracked.' : '';
+    write(`<div class="traffic-print-total"><strong data-print-total>${printNumber(value.requests)}</strong><span>Print requests</span></div>
+      ${known && value.requests === 0 ? '<p class="traffic-small">No print requests recorded for these dates.</p>' : ''}
+      <p class="traffic-small">Counts use of Print or the browser’s print window. Completed printing and PDF saves cannot be confirmed.</p>
+      <p class="traffic-small">Your excluded browsers and accounts are not counted. Tracking began ${escText(printStamp(value.startedAt))} New York time.${coverage}</p>${table}`);
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) { write(signIn); return; }
+    write(`<p class="traffic-small" role="status">Print statistics are unavailable. ${escText(error.message)} Use Refresh data to try again.</p>`);
+  }
+}
+
 // ==== ui/traffic-view.js ====
 // All displayed statistics share the Worker's explicit New York window and snapshot.
 // Never infer zero from an absent record or make a breakdown fit by scaling its values.
+
 
 
 const TRAFFIC_API = 'https://zmanim-traffic.cheskyshain.workers.dev';
@@ -26615,7 +26730,7 @@ function drawTraffic(container, options) {
   const rangeLabel = range.start === range.end ? trafficDateLabel(range.start, true)
     : `${trafficDateLabel(range.start)}${range.start.slice(0, 4) !== range.end.slice(0, 4) ? `, ${range.start.slice(0, 4)}` : ''} to ${trafficDateLabel(range.end)}, ${range.end.slice(0, 4)}`;
   const offline = location.protocol === 'file:';
-  container.innerHTML = `<header class="traffic-header"><div><p class="traffic-eyebrow">Bais Medrash of Lakewood Commons</p><h2>Site statistics</h2><p>See how often Shul Messages is opened.</p></div><button type="button" class="traffic-refresh" id="traffic-refresh" ${offline ? 'disabled' : ''}>Refresh data</button></header>
+  container.innerHTML = `<header class="traffic-header"><div><p class="traffic-eyebrow">Bais Medrash of Lakewood Commons</p><h2>Site statistics</h2><p>Message readers and print activity.</p></div><button type="button" class="traffic-refresh" id="traffic-refresh" ${offline ? 'disabled' : ''}>Refresh data</button></header>
     ${offline ? trafficNotice('Statistics need an internet connection', 'Open the online admin to read the Cloudflare analytics record. The offline copy does not contain visitor data.') : `<section class="traffic-controls" aria-label="Statistics date range">
       <div class="traffic-ranges" role="group" aria-label="Date range presets">${TRAFFIC_RANGES.map((choice) => `<button type="button" class="traffic-range${trafficSelection.preset === choice.key ? ' is-on' : ''}" data-traffic-preset="${choice.key}" aria-pressed="${trafficSelection.preset === choice.key}">${choice.label}</button>`).join('')}</div>
       <details class="traffic-custom-dates"><summary>Choose other dates</summary>
@@ -26623,6 +26738,7 @@ function drawTraffic(container, options) {
         <p class="traffic-small" id="traffic-freshness">Snapshot: ${trafficEsc(trafficStamp(trafficSnapshot))}</p>
       </details><div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time</span></div></div>
     </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section>
+    <section class="traffic-panel" id="traffic-print-statistics" aria-label="Printing activity"></section>
     <details class="traffic-panel traffic-website-details" id="traffic-website-details"><summary>Website activity</summary>
       <p class="traffic-small">Recorded website visits and page views. Earlier totals may include your devices.</p>
       <p id="traffic-load-status" class="traffic-load-status" role="status" aria-live="polite">Loading website statistics...</p><div id="traffic-body" class="traffic-body" aria-busy="true"><div class="traffic-loading">Reading recorded activity...</div></div>
@@ -26630,8 +26746,10 @@ function drawTraffic(container, options) {
   if (offline) return;
   const body = container.querySelector('#traffic-body');
   const activityHost = container.querySelector('#traffic-calendar-activity');
+  const printHost = container.querySelector('#traffic-print-statistics');
   let activitySnapshot = trafficSnapshot;
   renderTrafficActivity(activityHost, range, activitySnapshot);
+  renderTrafficPrinting(printHost, range, activitySnapshot);
   if (loadingHeight) body.style.minHeight = `${loadingHeight}px`;
   const loadStatus = container.querySelector('#traffic-load-status');
   const refresh = container.querySelector('#traffic-refresh');
@@ -26683,6 +26801,7 @@ function drawTraffic(container, options) {
     if (nextSnapshot !== activitySnapshot) {
       activitySnapshot = nextSnapshot;
       renderTrafficActivity(activityHost, range, activitySnapshot);
+      renderTrafficPrinting(printHost, range, activitySnapshot);
     }
   };
   const cacheKey = `${range.start}/${range.end}/${trafficSnapshot}`;

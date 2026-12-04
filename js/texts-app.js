@@ -16,6 +16,9 @@ import { loadState } from './storage.js';
 import { resolveSettings } from './settings.js';
 import { loadTables, showDataError } from './data-loader.js';
 import { renderTexts } from './ui/texts-view.js';
+import { installPublicPrintTracking } from './print-tracking.js';
+
+installPublicPrintTracking();
 
 const main = document.getElementById('main');
 

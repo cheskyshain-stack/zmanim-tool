@@ -2,6 +2,9 @@ import { resolveSettings } from './settings.js';
 import { renderCalendar } from './ui/calendar-view.js';
 import { refreshCalendarPhoneReminderWorker } from './ui/calendar-phone-reminders.js';
 import { wireSecretDoor } from './ui/nav-helpers.js';
+import { installPublicPrintTracking } from './print-tracking.js';
+
+installPublicPrintTracking();
 
 const calendarHost = document.getElementById('calendar-editor');
 const calendarLink = new URLSearchParams(location.hash.slice(1));
