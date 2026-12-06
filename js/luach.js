@@ -18,7 +18,7 @@ import { showBlocked } from './ui/blocked.js';
 import { renderWeek } from './ui/week-view.js';
 import { renderChartBrowser, chartSpreads, spreadIndexForNow, CHART_EARLY_DAYS } from './ui/chart-view.js';
 import { currentOnePageSheets, layoutPosters } from './ui/posters-view.js';
-import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName } from './ui/print-page.js';
+import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName, printDocumentIsOpen } from './ui/print-page.js';
 import { shulNow, dateFromSerial } from './zmanim/solar.js';
 import { loadTables } from './data-loader.js';
 let congregationScheduleTables = null;
@@ -508,6 +508,7 @@ function stopNextUp() {
     document.removeEventListener('visibilitychange', nextUpWake);
     window.removeEventListener('pageshow', nextUpWake);
     window.removeEventListener('focus', nextUpWake);
+    window.removeEventListener('afterprint', nextUpWake);
     nextUpWake = null;
   }
   if (nextUpFit) {
@@ -788,7 +789,13 @@ function renderSchedulesPage(published) {
     wirePrintButton(main, 'sheet-print');
   }
   const checkActive = () => {
-    if (!schedulesNow(published).length) return route(published);
+    if (!printDocumentIsOpen()) {
+      const active = schedulesNow(published);
+      if (!active.length) return route(published);
+      if (active.map(sheet => sheet.key).join('|') !== sheets.map(sheet => sheet.key).join('|')) {
+        return keepPosition(main, () => renderSchedulesPage(published));
+      }
+    }
     nextUpTimer = setTimeout(checkActive, 60000 - Date.now() % 60000 + 50);
   };
   nextUpTimer = setTimeout(checkActive, 60000 - Date.now() % 60000 + 50);
@@ -796,6 +803,7 @@ function renderSchedulesPage(published) {
   document.addEventListener('visibilitychange', nextUpWake);
   window.addEventListener('pageshow', nextUpWake);
   window.addEventListener('focus', nextUpWake);
+  window.addEventListener('afterprint', nextUpWake);
 }
 
 function renderChartPage(published) {

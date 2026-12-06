@@ -13022,6 +13022,10 @@ let currentPrintName = '';
 let heldPrintTitle = null;
 let printTitleEvents = false;
 
+function printDocumentIsOpen() {
+  return heldPrintTitle !== null;
+}
+
 function printDocumentName(label, year) {
   const name = String(label ?? '').replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
   const suffix = Number.isInteger(year) ? hebrewYear(year) : '';
@@ -18169,7 +18173,9 @@ function buildTalUmatarPoster(year, settings = {}) {
   const motzaiShabbos = night === 6;
   return {
     hebrewYear: year, title: TAL_UMATAR_TEXT.title, day, evening,
-    span: { from: evening, to: day },
+    // This notice advertises the starting evening. The following daytime is not
+    // another day of the notice, even though recitation continues from then on.
+    span: { from: evening, to: evening },
     nightLabel: motzaiShabbos ? TAL_UMATAR_TEXT.motzaiShabbos
       : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][night] + ' night',
     nightLanguage: motzaiShabbos ? 'he' : 'en',

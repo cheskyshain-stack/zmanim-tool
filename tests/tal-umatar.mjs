@@ -47,3 +47,11 @@ test('Israel keeps its Hebrew-calendar starting date', () => {
     assert.notEqual(excelWeekday(notice.day), 7);
   }
 });
+
+test('the display range ends with the advertised evening, before the following daytime', () => {
+  for (const year of [5786, 5787, 5788, 5789, 5792, 5864]) {
+    const notice = buildTalUmatarPoster(year);
+    assert.deepEqual(notice.span, { from: notice.evening, to: notice.evening });
+    assert.equal(notice.day, notice.evening + 1, 'The first recitation date itself is unchanged');
+  }
+});
