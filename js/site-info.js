@@ -41,15 +41,19 @@ export const siteInfoDialogHtml = (s, legal = '') => `<dialog id="luach-info-dia
       <label class="luach-info-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input type="search" data-info-search aria-label="Search contacts" placeholder="Search contacts" autocomplete="off"></label>
     </div>
     <div class="luach-info-content" tabindex="0" role="region" aria-label="Shul information and useful contacts">
+    <div data-site-info-home>
     <div class="luach-info-contact">
       ${footHtml(s)}
       <p class="luach-home-email"><a href="mailto:info@baismedrashoflakewoodcommons.org" class="luach-contact-email" aria-label="Email info@baismedrashoflakewoodcommons.org">Email the shul</a></p>
     </div>
+    <div class="site-feedback-entry"><button type="button" data-site-feedback>Comments &amp; suggestions <span aria-hidden="true">›</span></button><p data-site-feedback-error role="status" hidden></p></div>
     ${usefulContactsHtml()}
     <details class="luach-info-about"><summary>About &amp; privacy</summary>
       ${legal}
       <p class="luach-calculation-credit">Zmanim calculations by <a href="mailto:rambamkh@gmail.com">Shai Hershfeld</a></p>
     </details>
+    </div>
+    <section data-site-feedback-panel hidden></section>
     </div>
   </dialog>`;
 
@@ -64,6 +68,7 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
   if (main._siteInfoWired) return;
   main._siteInfoWired = true;
   let trigger = null;
+  let feedbackRevision = 0, disposeFeedback = null;
   const fitInfoViewport = () => {
     const dialog = main.querySelector('.luach-info-dialog[open]');
     if (!dialog) return;
@@ -134,6 +139,32 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
     }
     const dialog = event.target.closest('.luach-info-dialog');
     if (!dialog) return;
+    const feedbackButton = event.target.closest('[data-site-feedback]');
+    if (feedbackButton) {
+      const version = ++feedbackRevision, home = dialog.querySelector('[data-site-info-home]'), panel = dialog.querySelector('[data-site-feedback-panel]');
+      const search = dialog.querySelector('.luach-info-search'), content = dialog.querySelector('.luach-info-content'), top = content.scrollTop;
+      const error = dialog.querySelector('[data-site-feedback-error]');
+      feedbackButton.disabled = true; error.hidden = true;
+      // Resolve beside the page's module so the same action works in the early
+      // homepage opening script and nested routes.
+      const moduleBase = document.querySelector('script[type="module"][src]')?.src
+        || new URL(location.protocol === 'file:' ? 'js/luach.js' : '/js/luach.js', document.baseURI).href;
+      import(new URL('site-feedback.js', moduleBase).href).then(({ mountSiteFeedback }) => {
+        if (!dialog.open || feedbackRevision !== version) return;
+        home.hidden = true; search.hidden = true; panel.hidden = false; content.scrollTop = 0;
+        const back = () => {
+          disposeFeedback?.(); disposeFeedback = null;
+          panel.hidden = true; home.hidden = false; search.hidden = false; content.scrollTop = top;
+          feedbackButton.focus({ preventScroll: true });
+        };
+        disposeFeedback = mountSiteFeedback(panel, { onBack: back });
+        panel.querySelector('h3').tabIndex = -1; panel.querySelector('h3').focus({ preventScroll: true });
+      }).catch(() => {
+        if (!dialog.open || feedbackRevision !== version) return;
+        error.hidden = false; error.textContent = 'Comments could not be opened. Please try again.';
+      }).finally(() => { feedbackButton.disabled = false; });
+      return;
+    }
     const summary = event.target.closest('.luach-info-section > summary, .luach-info-about > summary');
     if (summary) {
       event.preventDefault();
@@ -153,7 +184,13 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
     }
   });
   main.addEventListener('close', event => {
-    if (event.target.matches('.luach-info-dialog') && trigger?.isConnected) trigger.focus({ preventScroll: true });
+    if (!event.target.matches('.luach-info-dialog')) return;
+    feedbackRevision++; disposeFeedback?.(); disposeFeedback = null;
+    const dialog = event.target;
+    dialog.querySelector('[data-site-feedback-panel]').hidden = true;
+    dialog.querySelector('[data-site-info-home]').hidden = false;
+    dialog.querySelector('.luach-info-search').hidden = false;
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   }, true);
   window.addEventListener('beforeprint', () => main.querySelector('.luach-info-dialog[open]')?.close());
 }

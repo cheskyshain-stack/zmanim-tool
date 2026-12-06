@@ -47,6 +47,20 @@ when the phone keyboard opens. Search shows all matching contacts with dropdown
 headings hidden; clearing it restores the previous single open section and scroll
 position. Credits, privacy and nonprofit details are in
 the About & privacy disclosure below the directory.
+Info also has a Comments & suggestions button. Its form opens inside Info, with
+one required message and optional name/contact details. Visitors need no account.
+Use the existing private service's `/api/feedback`; preserve a failed send for
+retrying with the same UUID, and acknowledge success only after the service does.
+Keep unsent text and the inbox in memory, never browser storage or a public feed.
+The existing owner login reveals an Inbox choice in this panel and a Comments &
+suggestions button under Shul Messages' account options. Editors and viewers do
+not get inbox access. Comments stay escaped plain text, newest first, with read
+and unread controls, pagination and refresh. Sign-out or expiry clears private
+content. The service must authorize every inbox read and update independently.
+Keep contact search, single-open sections, Info focus and early homepage controls
+working. Lazy-load the form only on its explicit button, including before the full
+homepage has loaded. `tests/site-feedback-browser.cjs` checks this flow with
+isolated Workerd records; never submit production test comments.
 The Rav section follows the owner's latest appointment notice: short Tuesday-night
 appointments, 9:00-10:30 PM, through R' Pinchos Englander at (848) 226-7186;
 leave a message for the Rav at (732) 806-1369; urgent matters or longer appointments

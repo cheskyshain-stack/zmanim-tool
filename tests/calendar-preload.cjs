@@ -147,6 +147,9 @@ async function startChrome(profile,width) {
         if (role && !scenario.lateSignIn) await browser.evaluate(`localStorage.setItem(${JSON.stringify(sessionKey)}, ${JSON.stringify(JSON.stringify({token,expires,user:user()}))}); ${scenario.rememberedOnly ? '' : `sessionStorage.setItem(${JSON.stringify(sessionKey)}, localStorage.getItem(${JSON.stringify(sessionKey)}));`}`);
         await browser.send('Page.navigate',{url:origin+'/'});
         await browser.until(`!!document.querySelector('#main[data-home-ready="1"]')`);
+        // A newly available chart can announce itself on the test's current date.
+        // Dismiss it before measuring an actual click on the messages link.
+        await browser.evaluate(`document.querySelector('.luach-announce[open]')?.close()`);
         if (mode === 'warm') {
           // Chrome disables prerender while DevTools inspects the initiating page.
           // Detach while the real page prepares, then inspect the activated result.
