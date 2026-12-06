@@ -55,6 +55,22 @@
 .dp-dedication { margin:3px 0 0; border-top:1px solid #eeeae1; }
 .dp-dedication summary { min-height:44px; padding-top:13px; color:#8b743c; font:600 13px/1.5 Arial,sans-serif; cursor:pointer; }
 .dp-dedication label { margin:12px 0 0; }
+.dp-address { position:relative; margin-bottom:17px; }
+.dp-address > label { margin-bottom:0; }
+.dp-address-control { position:relative; display:flow-root; }
+.dp-address-popup { position:absolute; z-index:30; top:100%; left:0; right:0; max-height:280px; margin-top:4px; overflow:auto; overscroll-behavior:contain; border:1px solid #d8d0b9; border-radius:10px; background:#fff; box-shadow:0 9px 24px #142b4322; }
+.dp-address-popup.is-above { top:auto; bottom:100%; margin-top:0; margin-bottom:4px; }
+.dp-address-popup [role=option] { min-height:58px; box-sizing:border-box; padding:11px 13px; border-bottom:1px solid #ece8df; color:#142b43; font:400 13px/1.5 Arial,sans-serif; cursor:pointer; overflow-wrap:anywhere; }
+.dp-address-popup [role=option]:last-child { border-bottom:0; }
+.dp-address-popup [role=option]:is(:hover,[aria-selected=true]) { background:#f2ecdc; }
+.dp-address-popup strong,.dp-address-popup span,.dp-address-popup small { display:block; }
+.dp-address-popup strong { font-size:14px; }
+.dp-address-popup span { margin-top:2px; color:#64707a; }
+.dp-address-popup small { margin-top:4px; color:#8b743c; font-size:11px; }
+.dp-address-help,.dp-address-status,.dp-address-credit { margin:7px 0 0; color:#73808a; font:400 12px/1.5 Arial,sans-serif; }
+.dp-address-status:empty { display:none; }
+.dp-address-credit { font-size:10px; }
+.dp-address-credit a { color:inherit; text-underline-offset:2px; }
 .dp-sample-payment { margin:0 0 17px; padding:10px 12px; border-radius:8px; background:#f7f3e9; color:#7a6c48; font:400 12px/1.6 Arial,sans-serif; }
 .dp-summary { position:sticky; top:24px; min-width:0; box-sizing:border-box; padding:24px; border:1px solid #dfd5ba; border-top:3px solid var(--dp-gold); border-radius:15px; background:#fffdf8; }
 .dp-summary h4 { margin:0 0 7px; font:700 23px/1.25 Georgia,serif; overflow-wrap:anywhere; }

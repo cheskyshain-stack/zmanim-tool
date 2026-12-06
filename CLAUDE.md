@@ -172,7 +172,14 @@ labelled Donation checkout preview on Admin home and in the menu. It must not
 replace or add links to the congregation's current donation page until the owner
 has working, tested credentials and approves the replacement. The prototype keeps
 all donor details in memory, uses fixed masked read-only payment samples, makes no
-payment/network requests and has no live switch or place to enter API keys. It
+payment requests and has no live switch or place to enter API keys. Phone numbers
+format locally with the pinned libphonenumber-js formatter. Only deliberately
+typed addresses use Photon/OpenStreetMap suggestions, with country filtering,
+debouncing, request bounds, cancellation and attribution. No names, phone numbers,
+emails or payment details go to address search. Distinguish street-only matches
+from provider house matches, keep manual entry available and clear stale lookups
+on reset, country changes and navigation. Address search is disabled for file
+mode; offline forms still accept manual addresses. The prototype
 offers the existing five funds, the Bais Medrash purposes, one-time/monthly giving,
 card/debit and ACH, review, consent examples and an explicit sample confirmation.
 See `docs/donation-checkout-plan.md` for the unverified account mappings and future

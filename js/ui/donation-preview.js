@@ -1,7 +1,9 @@
 import { DONATION_PREVIEW_FUNDS, donationPreviewCents, donationPreviewDesignation, donationPreviewMoney } from '../donations/preview-model.js';
 import { escAttr, escText } from '../util.js';
+import { wireDonationPhone } from './donation-phone.js';
+import { wireDonationAddress } from './donation-address.js';
 
-/** A local design prototype. It has no SDK, network calls, credentials or live mode. */
+/** Payment stays a local design prototype. Only an explicitly typed address uses search. */
 export function renderDonationPreview(container) {
   const icon = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
   const cardIcon = icon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>');
@@ -31,8 +33,14 @@ export function renderDonationPreview(container) {
               <section class="dp-section" aria-labelledby="dp-details-title"><div class="dp-section-title"><span>2</span><h4 id="dp-details-title">Your details</h4></div>
                 <div class="dp-row">${field('firstName', 'First name', 'required maxlength="80" autocomplete="given-name"')}${field('lastName', 'Last name', 'required maxlength="80" autocomplete="family-name"')}</div>
                 ${field('email', 'Email address', 'type="email" required maxlength="254" autocomplete="email"')}<p class="dp-field-help">Your donation receipt will be sent here.</p>
-                ${field('phone', 'Phone <span>(optional)</span>', 'type="tel" maxlength="40" autocomplete="tel"')}
-                ${field('street', 'Billing address', 'required maxlength="160" autocomplete="address-line1"')}
+                ${field('phone', 'Phone <span>(optional)</span>', 'type="tel" maxlength="40" autocomplete="tel" placeholder="(732) 555-0100"')}
+                <div class="dp-address" data-dp-address>
+                  <label for="dp-street">Billing address</label><div class="dp-address-control"><input id="dp-street" name="street" required maxlength="160" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dp-address-list" aria-describedby="dp-address-help dp-address-status">
+                  <div class="dp-address-popup" data-dp-address-popup hidden><div role="listbox" id="dp-address-list" aria-label="Matching addresses"></div></div></div>
+                  <p class="dp-address-help" id="dp-address-help">Start typing to choose an address, or enter it yourself.</p>
+                  <p class="dp-address-status" id="dp-address-status" data-dp-address-status role="status" aria-live="polite"></p>
+                  <p class="dp-address-credit" data-dp-address-credit hidden>Suggestions by <a href="https://photon.komoot.io/" target="_blank" rel="noopener noreferrer">Photon</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></p>
+                </div>
                 ${field('street2', 'Apartment or suite <span>(optional)</span>', 'maxlength="80" autocomplete="address-line2"')}
                 <div class="dp-row">${field('city', 'City', 'required maxlength="80" autocomplete="address-level2"')}${field('region', 'State / province', 'required maxlength="80" autocomplete="address-level1"')}</div>
                 <div class="dp-row">${field('postal', 'ZIP / postal code', 'required maxlength="20" autocomplete="postal-code"')}<label for="dp-country">Country<select id="dp-country" name="country" autocomplete="country"><option value="US">United States</option><option value="CA">Canada</option><option value="IL">Israel</option><option value="GB">United Kingdom</option></select></label></div>
@@ -88,11 +96,14 @@ export function renderDonationPreview(container) {
     root.querySelector('[data-dp-purpose]').hidden = !fund?.purposes;
   };
   const stage = target => {
+    if (target !== edit) addressSearch.clear();
     [edit, review, complete].forEach(panel => { panel.hidden = panel !== target; });
     const heading = target.querySelector('h3'); heading.tabIndex = -1; heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'start', behavior: 'instant' });
   };
-  const reset = () => { form.reset(); f.amount.setCustomValidity(''); snapshot = null; review.replaceChildren(); complete.replaceChildren(); setPurpose(); sync(); stage(edit); };
+  const phoneEntry = wireDonationPhone(f.phone,f.country);
+  const addressSearch = wireDonationAddress(form,() => {phoneEntry.format();sync();});
+  const reset = () => { addressSearch.clear(); form.reset(); f.amount.setCustomValidity(''); snapshot = null; review.replaceChildren(); complete.replaceChildren(); setPurpose(); phoneEntry.format(); sync(); stage(edit); };
   root.addEventListener('input', event => { event.target.setCustomValidity?.(''); sync(); });
   root.addEventListener('change', event => {
     if (event.target.matches('[data-dp-consent]')) { root.querySelector('[data-dp-confirm]').disabled = !event.target.checked; return; }
@@ -103,8 +114,9 @@ export function renderDonationPreview(container) {
     if (amount) { f.amount.value = amount.dataset.dpAmount; f.amount.setCustomValidity(''); sync(); return; }
     if (event.target.closest('[data-dp-reset]')) { reset(); return; }
     if (event.target.closest('[data-dp-sample]')) {
+      addressSearch.clear();
       Object.entries({ firstName: 'Sample', lastName: 'Donor', email: 'donor@example.test', phone: '(732) 555-0100', street: '123 Example Lane', street2: '', city: 'Lakewood', region: 'NJ', postal: '08701', country: 'US' }).forEach(([name, value]) => { f[name].value = value; });
-      sync(); stage(edit); return;
+      phoneEntry.format(); sync(); stage(edit); return;
     }
     if (event.target.closest('[data-dp-edit-details]')) { stage(edit); return; }
     if (event.target.closest('[data-dp-again]')) { snapshot = null; stage(edit); return; }
@@ -131,4 +143,5 @@ export function renderDonationPreview(container) {
     stage(review);
   });
   setPurpose(); sync();
+  return () => { addressSearch.dispose(); phoneEntry.dispose(); };
 }
