@@ -5744,11 +5744,26 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn();
   }
   const phoneRemindersAvailable = () => standalone && !!reminderPublicKey;
+  async function feedbackInbox() {
+    let dispose = null, closed = false;
+    const cleanup = () => { closed = true; dispose?.(); dispose = null; };
+    const view = dialog('<div data-cal-feedback><p role="status">Opening suggestions…</p></div>', { onClose: cleanup });
+    view.el.addEventListener('close', cleanup, { once: true });
+    view.title('Comments & suggestions');
+    if (!endpoint) { view.el.querySelector('[data-cal-feedback]').textContent = 'Open the shul website online to use suggestions.'; return; }
+    try {
+      const { mountSiteFeedback } = await import('../site-feedback.js');
+      if (!closed && view.el.isConnected) dispose = mountSiteFeedback(view.el.querySelector('[data-cal-feedback]'), { inbox: true });
+    } catch {
+      if (!closed && view.el.isConnected) view.el.querySelector('[data-cal-feedback]').textContent = 'Suggestions could not be opened. Close and try again.';
+    }
+  }
   function calendarOptions() {
     if (messagesOnly) {
-      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}<div class="cal-options-actions">${role() === 'owner' ? '<button type="button" data-cal-access>Message access</button>' : ''}${!reader() ? '<a href="/texts/">Schedule messages</a>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
+      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}<div class="cal-options-actions">${role() === 'owner' ? '<button type="button" data-cal-access>Message access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}${!reader() ? '<a href="/texts/">Schedule messages</a>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
       view.title('Message options'); bindViewChoice(view.el, view.close);
       view.el.querySelector('[data-cal-access]')?.addEventListener('click', () => { view.close(); access(); });
+      view.el.querySelector('[data-cal-feedback-inbox]')?.addEventListener('click', () => { view.close(); feedbackInbox(); });
       view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
       return;
     }
