@@ -485,12 +485,14 @@ per IP are allowed in 15 minutes. Retries reuse their UUID and are acknowledged
 without storing another comment or consuming the submission limit. The response
 contains only an acknowledgment, never existing comment content.
 
-`GET /api/feedback` and `PUT /api/feedback/:id` require the existing owner session.
+`GET /api/feedback`, `PUT /api/feedback/:id` and `DELETE /api/feedback/:id` require the existing owner session.
 Editors and viewers have no access. The inbox returns 30 comments at a time,
 newest first, with an opaque `nextCursor` for `?before=...`. PUT accepts only
 `{read:true}` or `{read:false}`. Comments, optional contact details, server timestamps
-and read state stay in the existing private Durable Object until removed by a
-future owner-management feature. No accounts, public Messages, activity records,
+and read state stay in the existing private Durable Object until the owner deletes
+the note. DELETE atomically removes its content and ordering entry. Only the UUID
+and deletion timestamp remain, preventing delayed submission retries from restoring
+deleted notes. Repeating a completed DELETE is safe. No accounts, public Messages, activity records,
 email notifications or phone alerts are created. Deploy this service before
 publishing the feedback form. `tests/site-feedback-service.cjs` uses only isolated
 local storage and verifies permissions, pagination, retries, input limits and

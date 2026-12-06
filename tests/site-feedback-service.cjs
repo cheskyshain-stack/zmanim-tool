@@ -7,6 +7,7 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
   try {
     await fixture.pause();
     assert.equal((await call('/api/info')).body.siteFeedback, true);
+    assert.equal((await call('/api/info')).body.siteFeedbackDeletion, true);
     const invite = (await call('/api/access', 'POST', { name: 'Synthetic editor', email: 'feedback-editor@example.test' }, owner.token)).body;
     const editor = (await call('/api/invitations/claim', 'POST', { token: invite.token, password })).body;
     const activity = (await call('/api/activity', 'GET', null, owner.token)).body.counts;
@@ -24,8 +25,10 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     for (const token of [viewer.token, editor.token]) {
       assert.equal((await call('/api/feedback', 'GET', null, token)).status, 403);
       assert.equal((await call('/api/feedback/' + first.id, 'PUT', { read: true }, token)).status, 403);
+      assert.equal((await call('/api/feedback/' + first.id, 'DELETE', null, token)).status, 403);
     }
     assert.equal((await call('/api/feedback/' + first.id, 'PUT', { read: true })).status, 401);
+    assert.equal((await call('/api/feedback/' + first.id, 'DELETE')).status, 401);
     let inbox = (await call('/api/feedback', 'GET', null, owner.token)).body;
     assert.equal(inbox.messages.length, 1);
     assert.equal(inbox.messages[0].message, first.message);
@@ -56,6 +59,21 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     assert.deepEqual(new Set(received.map(row => row.id)), ids, 'Pagination returns every private comment exactly once');
     assert(received.every((row, i) => !i || row.createdAt <= received[i - 1].createdAt), 'Newest first');
     assert.equal(received.find(row => row.id !== first.id).name, '', 'Anonymous comments need no account or contact details');
+    const deniedDelete = await backend.dispatchFetch((await backend.ready).origin + '/api/feedback/' + first.id, { method: 'DELETE', headers: { Origin: 'https://unrelated.example', Authorization: 'Bearer ' + owner.token } });
+    assert.equal(deniedDelete.status, 403);
+    assert.equal((await call('/api/feedback/' + randomUUID(), 'DELETE', null, owner.token)).status, 404);
+    assert.equal((await call('/api/feedback/bad', 'DELETE', null, owner.token)).status, 400);
+    assert.deepEqual((await call('/api/feedback/' + first.id, 'DELETE', null, owner.token)).body, { deleted: true });
+    assert.deepEqual((await call('/api/feedback/' + first.id, 'DELETE', null, owner.token)).body, { deleted: true }, 'Deletion can be safely retried');
+    assert.equal((await call('/api/feedback/' + first.id, 'PUT', { read: true }, owner.token)).status, 404);
+    assert.equal((await post(first)).status, 200, 'A late sender retry is acknowledged without restoring deleted content');
+    let afterDelete = [], afterCursor = '';
+    do {
+      const result = (await call('/api/feedback' + (afterCursor ? '?before=' + encodeURIComponent(afterCursor) : ''), 'GET', null, owner.token)).body;
+      afterDelete.push(...result.messages); afterCursor = result.nextCursor;
+    } while (afterCursor);
+    assert.equal(afterDelete.length, 60);
+    assert.deepEqual(new Set(afterDelete.map(row => row.id)), new Set([...ids].filter(id => id !== first.id)), 'Only the chosen comment is removed from the complete inbox');
     for (let i = 0; i < 4; i++) assert.equal((await post({ id: randomUUID(), message: 'Rate limit fixture' })).status, 201);
     assert.equal((await post({ id: randomUUID(), message: 'Too many' })).status, 429);
     assert.equal((await post(first)).status, 200, 'A retry is acknowledged even when the limit is reached');
@@ -63,6 +81,7 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     assert.equal((await call('/api/feedback', 'GET', null, owner.token)).body.messages.length, 30, 'Comments persist across service restarts');
     assert.equal((await call('/api/session', 'GET', null, owner.token)).body.user.id, owner.user.id);
     assert.deepEqual((await call('/api/activity', 'GET', null, owner.token)).body.counts, activity, 'Feedback does not post messages, create accounts or record sign-ins');
-    console.log('Feedback service passed: anonymous submission, owner-only inbox/read state, validation, origin and rate bounds, retry deduplication, 61-record pagination and retained accounts.');
+    assert.equal((await call('/api/feedback/' + first.id, 'PUT', { read: true }, owner.token)).status, 404, 'Deleted text stays removed after a restart and sender retries');
+    console.log('Feedback service passed: owner-only inbox/read/deletion, no resurrection on retries, complete content removal, pagination, submission safeguards and retained accounts.');
   } finally { await backend.dispose(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
