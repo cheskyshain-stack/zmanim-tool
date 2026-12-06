@@ -13,6 +13,7 @@ import { queueCalendarMessageAlert, runCalendarMessageAlerts } from './message-a
 import { MESSAGE_FEED_PATHS, messageFeedHeaders, manageMessageFeeds, readMessageFeed } from './message-feed.js';
 import { audienceActor, messageAudience, statisticsAccountExcluded } from './audience.js';
 import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './print-statistics.js';
+import { feedbackSubmission, saveFeedback, feedbackInbox, markFeedback } from './site-feedback.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -550,6 +551,13 @@ export class CommunityCalendar extends DurableObject {
     const url = new URL(request.url), path = url.pathname, method = request.method;
     if (path === '/api/google-calendar/callback' && method === 'GET') return this.googleTask(()=>googleCallback(this.ctx.storage,this.env,url));
     if (MESSAGE_FEED_PATHS.includes(path)) return readMessageFeed(this.ctx.storage, request, url);
+    if (path === '/api/feedback' && method === 'POST') {
+      const body = feedbackSubmission(await this.body(request, 24000));
+      if (await this.ctx.storage.get('feedback:' + body.id)) return json({ received: true });
+      await this.limited(request, 'site-feedback', 5);
+      await saveFeedback(this.ctx.storage, body);
+      return json({ received: true }, 201);
+    }
     if (path === '/api/print-request' && method === 'POST') {
       const body = await this.body(request, 512);
       if (!validPrintRequest(body)) fail('Choose a supported print page and request ID.');
@@ -563,7 +571,7 @@ export class CommunityCalendar extends DurableObject {
       await recordPrintRequest(this.ctx.storage, body);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -608,7 +616,7 @@ export class CommunityCalendar extends DurableObject {
       await this.ctx.storage.put('user:' + user.id, next); await this.ctx.storage.delete(key);
       return json(await this.session(next, 'invitation-claimed'));
     }
-    const user = await this.signedIn(request, path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
+    const user = await this.signedIn(request, path === '/api/feedback' || path.startsWith('/api/feedback/') || path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
     if (this.env.CALENDAR_EVENTS_ENABLED === 'false' && (path === '/api/events' || path.startsWith('/api/events/') || path === '/api/simcha-import' || path.startsWith('/api/simcha-import/'))) fail('The calendar is paused. Shul Messages is still available.', 503);
     if (path === '/api/google-calendar' || path.startsWith('/api/google-calendar/')) {
       if (method !== 'GET') await this.limited(request,'google-calendar:'+user.id,30);
@@ -619,6 +627,9 @@ export class CommunityCalendar extends DurableObject {
     if (path === '/api/sms-import') return this.manageSms(request, url);
     if (path === '/api/email-import' || path.startsWith('/api/email-import/')) return this.manageEmail(request, url);
     if (path === '/api/activity' && method === 'GET') return this.activityReport(url);
+    if (path === '/api/feedback' && method === 'GET') return json(await feedbackInbox(this.ctx.storage, url.searchParams.get('before')));
+    const feedbackRead = /^\/api\/feedback\/([a-f0-9-]+)$/.exec(path);
+    if (feedbackRead && method === 'PUT') return json({ message: await markFeedback(this.ctx.storage, feedbackRead[1], await this.body(request, 128)) });
     if (path === '/api/print-statistics' && method === 'GET') {
       let range; try { range = requestedRange(url.searchParams); } catch (error) { fail(error.message); }
       return json(await printStatisticsReport(this.ctx.storage, range));
