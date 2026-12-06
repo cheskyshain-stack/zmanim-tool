@@ -176,9 +176,11 @@ The ותן טל ומטר notice is under Other schedules and uses this same desi
 New design uses the chart header and building picture; Old design keeps the framed
 letterhead and underlined reference copy. New design fits the Hebrew highlight to
 the text with a little padding and uses a 10pt shul name/address footer, with the
-shul name bold. Its enlarged main lines and lighter highlight follow the approved
-preview. The starting night is מוצאי שבת in Hebrew in both designs, matching the
-user's reference. Keep מוצאי שבת together on one line in both designs, with
+shul name bold. The main wording is enlarged in both designs to fill the page better,
+with more space between the lines. New design uses 48pt Starting, an 80pt starting
+night and 100pt ותן טל ומטר before fitting to the selected margins. Keep its lighter
+highlight fitted to the text. The starting night is מוצאי שבת in Hebrew in both
+designs, matching the user's reference. Keep מוצאי שבת together on one line in both designs, with
 the approved spacing around the phrase. The weekly page retains Motzai Shabbos
 in English. Keep the shared Netz footer at its original size.
 Keep the notice wording to Starting, the starting night,

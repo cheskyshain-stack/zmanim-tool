@@ -4277,18 +4277,18 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
 
 /* The reminder keeps the reference wording in both existing print designs. */
 .poster.is-rain-notice { --rain-scale: 1; }
-.rain-notice { width: 100%; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: calc(0.27in * var(--rain-scale)); padding-top: 0.35in; text-align: center; }
+.rain-notice { width: 100%; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: calc(0.36in * var(--rain-scale)); padding-top: 0.35in; text-align: center; }
 .rain-notice p { flex: none; margin: 0; font-family: inherit; font-weight: 700; line-height: 1.2; white-space: nowrap; text-decoration: underline; text-underline-offset: 0.08em; text-decoration-thickness: 0.055em; }
-.rain-start { font-size: calc(64pt * var(--rain-scale)); }
-.rain-night { font-size: calc(59pt * var(--rain-scale)); }
-.rain-hebrew-night { font-size: calc(43pt * var(--rain-scale)); }
-.rain-words { font-size: calc(67pt * var(--rain-scale)); }
+.rain-start { font-size: calc(76pt * var(--rain-scale)); }
+.rain-night { font-size: calc(72pt * var(--rain-scale)); }
+.rain-hebrew-night { font-size: calc(52pt * var(--rain-scale)); }
+.rain-words { font-size: calc(84pt * var(--rain-scale)); }
 .poster.is-rain-notice.is-onepage .page-header { flex: none; --sheet-header-scale: 0.88; padding-bottom: 17px; margin-bottom: 0; border-bottom: 1.5pt solid var(--op-rule); }
-.poster.is-rain-notice.is-onepage .rain-notice { justify-content: center; padding: 0 0 0.45in; gap: calc(0.42in * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-notice { justify-content: center; padding: 0 0 0.45in; gap: calc(0.5in * var(--rain-scale)); }
 .poster.is-rain-notice.is-onepage .rain-notice p { text-decoration: none; }
-.poster.is-rain-notice.is-onepage .rain-start { font-size: calc(37pt * var(--rain-scale)); }
-.poster.is-rain-notice.is-onepage .rain-night { font-size: calc(64pt * var(--rain-scale)); }
-.poster.is-rain-notice.is-onepage .rain-words { width: fit-content; padding: 0.1in 0.12in; margin-top: 0.07in; background: color-mix(in srgb, var(--op-band) 55%, white); font-size: calc(80pt * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-start { font-size: calc(48pt * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-night { font-size: calc(80pt * var(--rain-scale)); }
+.poster.is-rain-notice.is-onepage .rain-words { width: fit-content; padding: 0.1in 0.12in; margin-top: 0.07in; background: color-mix(in srgb, var(--op-band) 55%, white); font-size: calc(100pt * var(--rain-scale)); }
 
 /* The divider belongs to the letterhead, above the Netz title and location. */
 .poster.is-modern-vasikin { --netz-scale: 1; padding: var(--op-pad, 0.2in); }
