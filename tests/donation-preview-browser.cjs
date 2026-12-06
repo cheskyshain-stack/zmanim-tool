@@ -1,0 +1,147 @@
+// Design-only interactions. No payment provider, live transaction or real donor data.
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http');
+const { chromium } = require('playwright');
+(async () => {
+  const root = path.resolve(__dirname, '../dist'), output = process.env.DONATION_PREVIEW_OUTPUT || '/workspace/artifacts/donation-preview';
+  fs.mkdirSync(output, { recursive:true });
+  const server = http.createServer((req,res) => {
+    const pathname = new URL(req.url,'http://localhost').pathname;
+    let file = path.resolve(root,'.'+decodeURIComponent(pathname));
+    if (file !== root && !file.startsWith(root+path.sep)) return res.writeHead(403).end();
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file,'index.html');
+    if (!fs.existsSync(file)) return res.writeHead(404).end();
+    res.setHeader('Content-Type', ({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'})[path.extname(file)] || 'application/octet-stream');
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  const origin = 'http://127.0.0.1:'+server.address().port;
+  const browser = await chromium.launch({ executablePath:'/usr/bin/chromium', args:['--no-sandbox'] });
+  const errors=[], checks=[];
+  let page, stage='start';
+  try {
+    for (const width of [320,375,1440]) {
+      stage='checkout-'+width;
+      const context = await browser.newContext({ viewport:{width,height:950}, reducedMotion:'reduce', serviceWorkers:'block' });
+      await context.addInitScript(() => {
+        localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()}));
+        localStorage.setItem('zmanim-nocount','1');
+      });
+      await context.route('**/*',route => route.request().url().startsWith(origin+'/') ? route.continue() : route.abort());
+      page=await context.newPage(); page.on('pageerror',error => errors.push(error.message));
+      await page.goto(origin+'/admin/#home');
+      await page.locator('[data-admin-tab=donations]').click();
+      await page.locator('[data-donation-preview]').waitFor();
+      assert.equal(new URL(page.url()).hash,'#donations');
+      await page.evaluate(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(resolve)); });
+      await page.locator('.dp-brand img').evaluate(img => img.complete ? null : new Promise(resolve => {img.onload=resolve;img.onerror=resolve;}));
+      assert(await page.locator('.dp-brand img').evaluate(img => img.naturalWidth>0));
+      const requests=[]; page.on('request',request => requests.push({url:request.url(),method:request.method()}));
+      const storage=await page.evaluate(() => ({local:{...localStorage},session:{...sessionStorage}}));
+      const overflow=async () => assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth+1 && [...document.querySelectorAll('.dp-site,.dp-section,.dp-summary,.dp-review-details')].every(el => el.scrollWidth<=el.clientWidth+1)), 'No clipped controls or horizontal overflow');
+      const screenshot=async name => {await overflow(); await page.locator('.donation-preview').screenshot({path:path.join(output,width+'-'+name+'.png')});};
+      assert.equal(await page.locator('#dp-fund option').count(),5);
+      assert.equal(await page.locator('#dp-purpose option').count(),12);
+      assert.equal(await page.locator('.donation-preview iframe').count(),0);
+      assert.equal(await page.locator('.dp-demo-fields input:not([readonly])').count(),0);
+      await screenshot('card');
+      await page.getByRole('button',{name:'Review donation',exact:true}).click();
+      assert(await page.locator('[data-dp-edit]').isVisible());
+      assert(await page.locator('#dp-firstName').evaluate(input=>!input.validity.valid));
+      await page.locator('[data-dp-sample]').click();
+      await page.locator('#dp-amount').fill('18.123');
+      await page.getByRole('button',{name:'Review donation',exact:true}).click();
+      assert(await page.locator('#dp-amount').evaluate(input=>!!input.validationMessage));
+      await page.locator('[data-dp-amount="36"]').click();
+      assert.equal(await page.locator('[data-dp-summary-amount]').textContent(),'$36');
+      const before=await page.locator('[data-dp-amount="36"]').boundingBox();
+      await page.locator('[data-dp-amount="36"]').click();
+      const after=await page.locator('[data-dp-amount="36"]').boundingBox();
+      assert(Math.abs(before.y-after.y)<1,'In-place changes retain the amount control position');
+      await page.locator('#dp-purpose').selectOption('learning');
+      assert((await page.locator('[data-dp-summary-purpose]').textContent()).includes('learning programs'));
+      for (const id of ['ravs-fund','building','neileich','keren-zechariah','bais-medrash']) {
+        await page.locator('#dp-fund').selectOption(id);
+        assert.equal(await page.locator('#dp-firstName').inputValue(),'Sample');
+        assert.equal(await page.locator('#dp-email').inputValue(),'donor@example.test');
+        assert.equal(await page.locator('#dp-amount').inputValue(),'36');
+        assert.equal(await page.locator('[data-dp-purpose]').isVisible(),id==='bais-medrash');
+      }
+      await page.locator('#dp-fund').selectOption('ravs-fund');
+      await page.locator('.dp-frequency label:has(input[value="monthly"])').click();
+      await page.locator('.dp-method label:has(input[value="ach"])').click();
+      await page.locator('#dp-accountType').selectOption('savings');
+      await page.locator('#dp-amount').fill('22.50');
+      await page.locator('.dp-dedication summary').click();
+      const note='In honor of our community.\nלכבוד התורה <img src=x onerror=alert(1)>';
+      await page.locator('#dp-note').fill(note);
+      assert(await page.locator('[data-dp-ach]').isVisible());
+      assert.equal(await page.locator('[data-dp-card]').isVisible(),false);
+      await screenshot('ach');
+      await page.getByRole('button',{name:'Review donation',exact:true}).click();
+      await page.locator('[data-dp-review]').waitFor({state:'visible'});
+      const text=await page.locator('[data-dp-review]').innerText();
+      for (const value of ['Ravs Fund','$22.50','per month','Sample Donor','donor@example.test','123 Example Lane','Savings account ending 6789',note]) assert(text.includes(value),value);
+      assert.equal(await page.locator('[data-dp-review] img').count(),0,'Dedications are escaped plain text');
+      assert(await page.locator('[data-dp-confirm]').isDisabled());
+      await screenshot('review');
+      await page.locator('[data-dp-edit-details]').click();
+      assert.equal(await page.locator('#dp-note').inputValue(),note);
+      assert.equal(await page.locator('#dp-accountType').inputValue(),'savings');
+      assert.equal(await page.locator('#dp-email').inputValue(),'donor@example.test');
+      await page.getByRole('button',{name:'Review donation',exact:true}).click();
+      await page.locator('[data-dp-consent]').check();
+      await page.locator('[data-dp-confirm]').click();
+      await page.getByText('No payment was processed.',{exact:true}).waitFor();
+      assert((await page.locator('[data-dp-complete]').innerText()).includes('Ravs Fund'));
+      await screenshot('complete');
+      await page.locator('[data-dp-again]').click();
+      assert.equal(await page.locator('#dp-email').inputValue(),'donor@example.test');
+      await page.locator('#dp-fund').selectOption('bais-medrash');
+      await page.locator('#dp-purpose').selectOption('aliyos');
+      await page.locator('.dp-frequency label:has(input[value="once"])').click();
+      await page.locator('.dp-method label:has(input[value="card"])').click();
+      await page.getByRole('button',{name:'Review donation',exact:true}).click();
+      assert.equal(await page.locator('[data-dp-consent]').count(),0);
+      assert((await page.locator('[data-dp-review]').innerText()).includes('Aliyos'));
+      await page.locator('[data-dp-confirm]').click();
+      await page.locator('[data-dp-complete]').waitFor({state:'visible'});
+      await page.locator('[data-dp-reset]').click();
+      assert.equal(await page.locator('#dp-email').inputValue(),'');
+      assert.equal(await page.locator('#dp-note').inputValue(),'');
+      assert.equal(await page.locator('#dp-amount').inputValue(),'180');
+      assert.equal(await page.locator('#dp-fund').inputValue(),'bais-medrash');
+      assert.deepEqual(await page.evaluate(() => ({local:{...localStorage},session:{...sessionStorage}})),storage,'No donor information or draft is stored');
+      assert.deepEqual(requests,[],'The full preview, including confirmation, makes no requests');
+      await page.reload(); await page.locator('[data-donation-preview]').waitFor();
+      assert.equal(await page.locator('#dp-email').inputValue(),'');
+      await page.goto(origin+'/donate/'); await page.locator('.luach-give-page').waitFor();
+      assert.equal(await page.locator('[data-donation-preview]').count(),0);
+      for (const slug of ['bmoflakewoodcommons1','ravsfundtzorcheishchuna','lckerenhabinyan','neileich','kerenzichronzechariah']) assert(await page.locator('a[href="https://secure.cardknox.com/'+slug+'"]').count(),slug);
+      checks.push({width,checkout:'card-and-ach',requests:0,publicDonationLinks:'preserved'});
+      await context.close();
+    }
+    stage='locked-entry';
+    const locked=await browser.newContext(); page=await locked.newPage();
+    await page.goto(origin+'/admin/#donations');
+    await page.locator('.lock-screen,.pin-lock,[data-pin]').first().waitFor().catch(()=>{});
+    assert.equal(await page.locator('[data-donation-preview]').count(),0);
+    await locked.close();
+    stage='offline';
+    const offline=await browser.newContext({viewport:{width:375,height:900}});
+    await offline.addInitScript(() => {localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()}));localStorage.setItem('zmanim-nocount','1');});
+    page=await offline.newPage();page.on('pageerror',error=>errors.push(error.message));
+    // Exercise the offline bundle over local HTTP; managed Chrome blocks file navigation.
+    await page.goto(origin+'/offline/index.html#donations'); await page.locator('[data-donation-preview]').waitFor();
+    await page.locator('[data-dp-sample]').click();
+    await page.getByRole('button',{name:'Review donation',exact:true}).click();
+    await page.locator('[data-dp-confirm]').click(); await page.getByText('No payment was processed.',{exact:true}).waitFor();
+    assert(await page.locator('.dp-brand img').evaluate(img=>img.naturalWidth>0));
+    await offline.close();
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({checks,locked:true,offline:true,errors,output}));
+  } catch(error) {
+    console.error('Donation preview stage:',stage);
+    if(page&&!page.isClosed()) {await page.screenshot({path:path.join(output,'failure.png')});console.error((await page.locator('body').innerText()).slice(-2500));}
+    throw error;
+  } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);process.exitCode=1;});

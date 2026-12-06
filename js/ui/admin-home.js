@@ -4,6 +4,7 @@ export const ADMIN_TAB_LABELS = {
   generate: 'Print layouts', saved: 'Saved copies', posters: 'Special schedules',
   status: 'Website schedule status', traffic: 'Site statistics',
   preview: 'Website preview', calendar: 'Shul Messages',
+  donations: 'Donation checkout preview',
   settings: 'Schedule settings',
   guide: 'Help & instructions', program: 'Offline program',
 };
@@ -17,6 +18,7 @@ export const ADMIN_NAV_SECTIONS = [
   { title: 'Website & screen', description: 'Manage what people see and read.', items: [
     { tab: 'calendar', icon: 'calendar', description: 'Read and manage private messages from the shul.' },
     { tab: 'preview', icon: 'site', description: 'Choose a date and time to see how the congregation website will look.' },
+    { tab: 'donations', icon: 'donations', description: 'Try the proposed card and ACH donation form. Preview only, no payments.' },
     { href: '/admin/display/', label: 'Shul View controls', icon: 'screen', description: 'Edit announcements, Parnes Hayom, screen settings, and date previews.' },
     { href: '/texts/', label: 'Schedule messages', icon: 'texts', description: 'Prepare and copy schedule messages to share.' },
     { href: '/seats/', label: 'Seats', icon: 'generate', description: 'Arrange tables, assign names, and print the shul seating plan.' },
