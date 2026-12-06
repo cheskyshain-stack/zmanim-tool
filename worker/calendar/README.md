@@ -475,3 +475,23 @@ measured zero remain distinct. Print requests cannot confirm that paper was prin
 or a PDF was saved. No account, Durable Object binding, or phone-worker change is
 required. Verify with `tests/print-statistics.mjs` and
 `tests/print-statistics-service.cjs`, using only isolated local records.
+
+## Comments and suggestions
+
+`POST /api/feedback` accepts an opaque UUID, a required message (up to 3,000
+characters), and optional name (80) and contact details (160). No login is needed.
+The existing origin restriction and 24KB request limit apply. Five new submissions
+per IP are allowed in 15 minutes. Retries reuse their UUID and are acknowledged
+without storing another comment or consuming the submission limit. The response
+contains only an acknowledgment, never existing comment content.
+
+`GET /api/feedback` and `PUT /api/feedback/:id` require the existing owner session.
+Editors and viewers have no access. The inbox returns 30 comments at a time,
+newest first, with an opaque `nextCursor` for `?before=...`. PUT accepts only
+`{read:true}` or `{read:false}`. Comments, optional contact details, server timestamps
+and read state stay in the existing private Durable Object until removed by a
+future owner-management feature. No accounts, public Messages, activity records,
+email notifications or phone alerts are created. Deploy this service before
+publishing the feedback form. `tests/site-feedback-service.cjs` uses only isolated
+local storage and verifies permissions, pagination, retries, input limits and
+retained account behavior.
