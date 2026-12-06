@@ -165,6 +165,22 @@ pointer or keyboard input. Remove interruption listeners when scrolling ends or 
 new reveal starts. Do not schedule a later scroll that could pull the user back
 after a manual scroll.
 
+## Donation checkout preview
+
+The proposed donation checkout is an admin-only design at `/admin/#donations`,
+labelled Donation checkout preview on Admin home and in the menu. It must not
+replace or add links to the congregation's current donation page until the owner
+has working, tested credentials and approves the replacement. The prototype keeps
+all donor details in memory, uses fixed masked read-only payment samples, makes no
+payment/network requests and has no live switch or place to enter API keys. It
+offers the existing five funds, the Bais Medrash purposes, one-time/monthly giving,
+card/debit and ACH, review, consent examples and an explicit sample confirmation.
+See `docs/donation-checkout-plan.md` for the unverified account mappings and future
+provider-hosted fields, private server credentials, idempotency, ACH status and
+recurring/receipt requirements. Verify `tests/donation-preview.mjs`,
+`tests/donation-preview-browser.cjs` and the admin navigation tests. Never test with
+production payment details or submit a live payment from this preview.
+
 ## Special schedules and chart printing
 
 Native Print / Save as PDF uses the selected document's name and Hebrew year,

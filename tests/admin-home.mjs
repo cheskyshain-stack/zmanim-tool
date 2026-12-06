@@ -28,7 +28,7 @@ function adminShellFixture({ open = true, hash = '' } = {}) {
     isOpen: () => open, renderLock: (_, callback) => { unlock = callback; calls.push('lock'); },
     buildAutomaticCharts: () => ({}), posterRoute: () => posterParts, setPosterRoute: parts => { posterParts = parts; },
   };
-  for (const name of ['AdminHome', 'WebsitePreview', 'Settings', 'Generate', 'SavedSheets', 'Sheet', 'Guide', 'Program', 'Posters', 'Calculations', 'Week', 'ChartBrowser', 'Traffic', 'Status']) {
+  for (const name of ['AdminHome', 'WebsitePreview', 'DonationPreview', 'Settings', 'Generate', 'SavedSheets', 'Sheet', 'Guide', 'Program', 'Posters', 'Calculations', 'Week', 'ChartBrowser', 'Traffic', 'Status']) {
     scope[`render${name}`] = () => calls.push(`render${name}`);
   }
   scope.renderWebsitePreview = () => { calls.push('renderWebsitePreview'); return () => calls.push('disposeWebsitePreview'); };
@@ -111,4 +111,15 @@ test('website preview has its own admin route and is disposed when leaving', asy
   f.scope.openTab('home');
   assert(f.calls.includes('disposeWebsitePreview'));
   assert.equal(f.scope.current(), 'home');
+});
+
+test('donation design is reachable from admin and stays behind the existing unlock', async () => {
+  const locked = adminShellFixture({ open:false, hash:'#donations' });
+  await locked.ready(); assert.deepEqual(locked.calls, ['lock']);
+  const open = adminShellFixture({ hash:'#donations' }); await open.ready();
+  assert(open.calls.includes('renderDonationPreview'));
+  assert.match(open.nav.innerHTML, /href="#donations"/);
+  assert.equal(ADMIN_TAB_LABELS.donations, 'Donation checkout preview');
+  assert(ADMIN_NAV_SECTIONS.some(section => section.items.some(item => item.tab === 'donations')));
+  open.scope.openTab('home'); assert.equal(open.calls.at(-1), 'renderAdminHome');
 });
