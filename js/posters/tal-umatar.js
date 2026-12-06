@@ -10,7 +10,9 @@ export function buildTalUmatarPoster(year, settings = {}) {
   const motzaiShabbos = night === 6;
   return {
     hebrewYear: year, title: TAL_UMATAR_TEXT.title, day, evening,
-    span: { from: evening, to: day },
+    // This notice advertises the starting evening. The following daytime is not
+    // another day of the notice, even though recitation continues from then on.
+    span: { from: evening, to: evening },
     nightLabel: motzaiShabbos ? TAL_UMATAR_TEXT.motzaiShabbos
       : ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'][night] + ' night',
     nightLanguage: motzaiShabbos ? 'he' : 'en',

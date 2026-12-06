@@ -6,6 +6,10 @@ let currentPrintName = '';
 let heldPrintTitle = null;
 let printTitleEvents = false;
 
+export function printDocumentIsOpen() {
+  return heldPrintTitle !== null;
+}
+
 export function printDocumentName(label, year) {
   const name = String(label ?? '').replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
   const suffix = Number.isInteger(year) ? hebrewYear(year) : '';
