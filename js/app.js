@@ -31,6 +31,7 @@ let adminStarted = false;
 let currentSheetId = null;
 let disposeWebsitePreview = null;
 let disposeCalendar = null;
+let disposeDonationPreview = null;
 // Which week the This week screen is showing. Null follows whichever Shabbos is next;
 // the prev/next buttons pin it to one.
 let weekSerial = null;
@@ -256,6 +257,8 @@ function paint() {
   document.body.classList.toggle('is-calendar-admin', currentTab === 'calendar' && !currentSheetId);
   disposeCalendar?.();
   disposeCalendar = null;
+  disposeDonationPreview?.();
+  disposeDonationPreview = null;
   disposeWebsitePreview?.();
   disposeWebsitePreview = null;
   setPrintPage('letter landscape');
@@ -345,7 +348,7 @@ function paint() {
   } else if (currentTab === 'traffic') {
     renderTraffic(main);
   } else if (currentTab === 'donations') {
-    renderDonationPreview(main);
+    disposeDonationPreview = renderDonationPreview(main);
   } else if (currentTab === 'posters') {
     renderPosters(main, state, writeRoute, tables);
   } else if (currentTab === 'status') {

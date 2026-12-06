@@ -33,6 +33,7 @@ function adminShellFixture({ open = true, hash = '' } = {}) {
   }
   scope.renderWebsitePreview = () => { calls.push('renderWebsitePreview'); return () => calls.push('disposeWebsitePreview'); };
   scope.renderCalendar = () => { calls.push('renderCalendar'); return () => calls.push('disposeCalendar'); };
+  scope.renderDonationPreview = () => { calls.push('renderDonationPreview'); return () => calls.push('disposeDonationPreview'); };
   const context = vm.createContext(scope);
   vm.runInContext(adminShellSource.replace(/^import .*;\r?\n/gm, '')
     + '\nglobalThis.adminShell = { openTab, readRoute, current: () => currentTab };', context);
@@ -122,4 +123,5 @@ test('donation design is reachable from admin and stays behind the existing unlo
   assert.equal(ADMIN_TAB_LABELS.donations, 'Donation checkout preview');
   assert(ADMIN_NAV_SECTIONS.some(section => section.items.some(item => item.tab === 'donations')));
   open.scope.openTab('home'); assert.equal(open.calls.at(-1), 'renderAdminHome');
+  assert(open.calls.includes('disposeDonationPreview'));
 });

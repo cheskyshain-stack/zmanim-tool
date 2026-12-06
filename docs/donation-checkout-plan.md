@@ -18,9 +18,42 @@ that no payment was processed and does not claim an actual receipt was sent.
 
 All payment-number fields are read-only, masked examples. The component has no
 payment SDK, API credentials, payment endpoint, live-mode switch or hidden payment
-pages. It makes no network requests and saves no donor data, payment data or draft
-to browser storage. Start over clears the in-memory form. Use sample details fills
+pages. The sole external lookup is deliberately typed address text sent to Photon,
+described below. It saves no donor data, payment data or draft to browser storage.
+Start over clears the in-memory form and cancels address lookups. Use sample details fills
 reserved example contact data. Do not enter real card, CVV or bank details here.
+
+## Phone formatting and real address suggestions
+
+Phone numbers format locally while typing and pasting. US and Canadian numbers
+normalize to `(732) 555-0100`, including a leading 1 or +1. International prefixes
+and pasted extensions are supported without truncating unusual numbers. The self-contained
+formatter pins MIT-licensed libphonenumber-js 1.13.18, with the license retained in
+the distributed script. Regenerate with `node scripts/vendor-donation-phone.cjs`;
+ordinary builds need no package download.
+
+The preview uses [Photon's public search API](https://github.com/komoot/photon) for
+real OpenStreetMap street/address results, without an API key. Its documented
+reasonable-use allowance is suitable for this limited admin preview. Requests
+start at four characters, debounce for 450ms, start no more than once per 1.2s,
+return at most six results and use a small, temporary in-memory cache. The chosen
+country filters results; US searches use a fixed Lakewood preference, not device
+geolocation. Requests omit credentials and referrers and contain only address
+text, country and fixed search parameters. Names, phones, emails and payment
+information are never included. Suggestions display provider/data attribution.
+
+Choose a result by pointer or keyboard to fill the available street, city,
+state/province and postal code. Some OSM results identify only a street, not a
+particular house. Those rows explicitly say Street match, retain only the house
+number the person typed, and never claim address validation. Missing details stay
+editable. Manual entry remains available for no results, network failures and
+file-mode offline use. Abort stale requests on editing, country changes, leaving
+the field, reset, switching stages and navigation. Ignore late responses.
+
+Photon's demo service does not guarantee coverage or availability. Before moving
+this checkout to public production, review lookup traffic, privacy and service
+terms and choose a managed or self-hosted service if needed. Address autocomplete
+does not replace postal validation or the payment provider's billing checks.
 
 ## Destination mapping to verify with each account owner
 
@@ -99,6 +132,8 @@ review against the real account settings before launch.
 Run `node --test tests/donation-preview.mjs tests/admin-home.mjs`, both site build
 commands, then `node tests/donation-preview-browser.cjs`. The browser checks use
 synthetic donor details and prove that reviewing and confirming a preview create
-no network request, provider frame, payment operation, recurring schedule, email or
-browser-storage entry. Recheck the original public donation options and offline
+no payment request, provider frame, payment operation, recurring schedule, email or
+browser-storage entry. Address tests allow only the specified lookup and verify
+its query contents, selection, keyboard/touch controls, error fallback and stale
+response handling. Recheck the original public donation options and offline
 admin preview, and inspect phone and desktop screenshots before publishing.
