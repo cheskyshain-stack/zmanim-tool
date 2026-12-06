@@ -55,7 +55,12 @@ Keep unsent text and the inbox in memory, never browser storage or a public feed
 The existing owner login reveals an Inbox choice in this panel and a Comments &
 suggestions button under Shul Messages' account options. Editors and viewers do
 not get inbox access. Comments stay escaped plain text, newest first, with read
-and unread controls, pagination and refresh. Sign-out or expiry clears private
+and unread controls, pagination and refresh. The owner can delete a received note
+after confirming. Remove it only after server acknowledgment, keep it visible on
+failure, and handle a note already deleted on another device. Deleting the last
+note on an older page returns to a newer page. The service removes the content and
+index atomically and retains only an opaque retry marker, so a sender retry cannot
+restore a deleted note. Sign-out or expiry clears private
 content. The service must authorize every inbox read and update independently.
 Keep contact search, single-open sections, Info focus and early homepage controls
 working. Lazy-load the form only on its explicit button, including before the full

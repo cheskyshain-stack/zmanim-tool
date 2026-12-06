@@ -33,3 +33,5 @@
  .site-feedback-card time { display:block; margin-top:4px; color:#64707c; font:400 12px/1.5 Arial,sans-serif; }
  .site-feedback-contact { margin:9px 0 0; color:#576674; font-size:13px; }
  .site-feedback-message { margin:16px 0; white-space:pre-wrap; }
+ .site-feedback-card-actions { display:flex; flex-wrap:wrap; gap:8px; }
+ .site-feedback-view [data-feedback-delete] { color:#963d3d; }

@@ -56,7 +56,8 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
     <time datetime="${escAttr(message.createdAt)}">${escText(stamp(message.createdAt))} NY</time>
     ${message.contact ? `<p class="site-feedback-contact" dir="auto">${escText(message.contact)}</p>` : ''}
     <p class="site-feedback-message" dir="auto">${escText(message.message)}</p>
-    <button type="button" data-feedback-read="${escAttr(message.id)}" data-read="${message.readAt ? 'true' : 'false'}">${message.readAt ? 'Mark unread' : 'Mark read'}</button>
+    <div class="site-feedback-card-actions"><button type="button" data-feedback-read="${escAttr(message.id)}" data-read="${message.readAt ? 'true' : 'false'}">${message.readAt ? 'Mark unread' : 'Mark read'}</button>
+      <button type="button" data-feedback-delete="${escAttr(message.id)}">Delete</button></div>
     <p class="site-feedback-status" data-feedback-card-status role="status"></p>
   </article>`;
   const loadInbox = async (target = cursor, direction = '') => {
@@ -111,13 +112,37 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
     if (event.target.closest('[data-feedback-refresh]')) { await loadInbox(); return; }
     if (event.target.closest('[data-feedback-older]') && nextCursor) { await loadInbox(nextCursor, 'older'); return; }
     if (event.target.closest('[data-feedback-newer]') && previous.length) { await loadInbox(previous.at(-1), 'newer'); return; }
-    const button = event.target.closest('[data-feedback-read]');
+    const deleting = event.target.closest('[data-feedback-delete]');
+    const button = deleting || event.target.closest('[data-feedback-read]');
     if (!button) return;
+    if (!ownerSession() || ownerSession().token !== inboxToken) { clearPrivate(); return; }
+    if (deleting && !confirm('Delete this suggestion? This cannot be undone.')) return;
     if (!ownerSession() || ownerSession().token !== inboxToken) { clearPrivate(); return; }
     const version = revision, abort = controller(), card = button.closest('.site-feedback-card'), status = card.querySelector('[data-feedback-card-status]');
     const focused = document.activeElement === button;
-    button.disabled = true; status.textContent = '';
+    const actions = [...card.querySelectorAll('button')];
+    actions.forEach(action => { action.disabled = true; }); status.textContent = '';
     try {
+      if (deleting) {
+        let result;
+        try { result = await calendarRequest('/api/feedback/' + button.dataset.feedbackDelete, { method: 'DELETE', signal: abort.signal }); }
+        catch (error) { if (error.status === 404) result = { deleted: true }; else throw error; }
+        if (!current(version)) return;
+        if (ownerSession()?.token !== inboxToken) { clearPrivate(); return; }
+        if (result.deleted !== true) throw new Error('The suggestion could not be deleted. Please try again.');
+        const next = (card.nextElementSibling || card.previousElementSibling)?.querySelector('[data-feedback-delete]') || inboxHost.querySelector('[data-feedback-refresh]');
+        preserve(() => {
+          card.remove();
+          inboxHost.querySelector('[data-feedback-inbox-status]').textContent = 'Suggestion deleted.';
+        });
+        next?.focus({ preventScroll: true });
+        if (!inboxHost.querySelector('.site-feedback-card')) {
+          if (previous.length) await loadInbox(previous.at(-1), 'newer');
+          else if (nextCursor) await loadInbox();
+          else inboxHost.querySelector('.site-feedback-list').innerHTML = '<p class="site-feedback-note">No suggestions yet.</p>';
+        }
+        return;
+      }
       const result = await calendarRequest('/api/feedback/' + button.dataset.feedbackRead, { method: 'PUT', body: { read: button.dataset.read !== 'true' }, signal: abort.signal });
       if (!current(version)) return;
       if (ownerSession()?.token !== inboxToken) { clearPrivate(); return; }
@@ -130,11 +155,11 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
     } catch (error) {
       if (!current(version)) return;
       if (error.status === 401 || error.status === 403) clearPrivate();
-      else status.textContent = error.message || 'This comment could not be updated. Please try again.';
+      else status.textContent = error.message || (deleting ? 'This suggestion could not be deleted. Please try again.' : 'This comment could not be updated. Please try again.');
     } finally {
       requests.delete(abort);
+      actions.forEach(action => { if (action.isConnected) action.disabled = false; });
       if (button.isConnected) {
-        button.disabled = false;
         if (current(version) && focused && document.activeElement === document.body) button.focus({ preventScroll: true });
       }
     }

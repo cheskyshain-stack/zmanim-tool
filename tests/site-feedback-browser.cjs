@@ -70,6 +70,7 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
         assert.equal(await page.locator('#main').getAttribute('data-home-ready'), null, 'Suggestions work before the full app loads');
       } else { await page.goto(origin + '/'); await info(); }
       assert.equal(await page.locator('[data-feedback-view="inbox"]').isVisible(), false);
+      assert.equal(await page.locator('[data-feedback-delete]').count(), 0);
       await page.locator('[name=message]').fill(message);
       await page.locator('[name=name]').fill('Synthetic member ' + width);
       await page.locator('[name=contact]').fill('example@example.test');
@@ -161,6 +162,64 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
       checks.push(stage); await context.close();
     }
     assert.equal((await call('/api/feedback', 'GET', null, owner.token)).body.messages.length, 30);
+    for (const width of [375, 1440]) {
+      stage = 'delete-feedback-' + width;
+      const context = await contextFor(width, owner); page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
+      await page.goto(origin + '/'); await info(); await page.locator('[data-feedback-view="inbox"]').click();
+      await page.locator('.site-feedback-card').first().waitFor();
+      const card = page.locator('.site-feedback-card').first(), id = await card.getAttribute('data-id');
+      const selected = page.locator('.site-feedback-card[data-id="' + id + '"]');
+      const button = selected.locator('[data-feedback-delete]');
+      if (width === 375) {
+        const deletions = []; page.on('request', request => { if (request.method() === 'DELETE') deletions.push(request.url()); });
+        page.once('dialog', dialog => dialog.dismiss()); await button.click();
+        assert.equal(deletions.length, 0, 'Cancel does not send a delete request');
+        assert.equal(await selected.count(), 1);
+        let tries = 0;
+        await page.route(fixture.endpoint + '/api/feedback/' + id, async route => {
+          if (route.request().method() !== 'DELETE') return route.continue();
+          tries++;
+          if (tries === 2) await route.fetch();
+          if (tries <= 2) return route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': origin }, contentType: 'application/json', body: JSON.stringify({ error: 'Synthetic delete error. Please try again.' }) });
+          return route.continue();
+        });
+        for (let index = 0; index < 2; index++) {
+          page.once('dialog', dialog => dialog.accept()); await button.click();
+          await selected.getByText('Synthetic delete error. Please try again.', { exact: true }).waitFor();
+          assert.equal(await selected.count(), 1, 'The note stays visible until deletion is acknowledged');
+          await page.waitForFunction(id => !document.querySelector('[data-feedback-delete="' + id + '"]')?.disabled, id);
+        }
+      } else {
+        assert.deepEqual((await call('/api/feedback/' + id, 'DELETE', null, owner.token)).body, { deleted: true }, 'Another device can delete the same note first');
+      }
+      await button.scrollIntoViewIfNeeded(); await overflow();
+      await page.locator('.luach-info-dialog').screenshot({ path: path.join(output, 'delete-' + width + '.png') });
+      page.once('dialog', dialog => dialog.accept()); await button.click();
+      await selected.waitFor({ state: 'detached' });
+      assert.equal(await page.locator('.site-feedback-card').count(), 29, 'Only the selected visible note is removed');
+      await page.locator('[data-feedback-refresh]').click();
+      await page.waitForFunction(() => !document.querySelector('[data-feedback-refresh]')?.disabled);
+      assert.equal(await selected.count(), 0, 'Deletion survives refreshing the inbox');
+      if (width === 1440) {
+        await page.locator('[data-feedback-older]').click(); await page.locator('[data-feedback-newer]').waitFor();
+        assert.equal(await page.locator('.site-feedback-card').count(), 2);
+        const oldest = await page.locator('.site-feedback-card').last().getAttribute('data-id');
+        await call('/api/feedback/' + oldest, 'DELETE', null, owner.token);
+        await page.locator('[data-feedback-refresh]').click();
+        await page.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 1 && !document.querySelector('[data-feedback-refresh]')?.disabled);
+        page.once('dialog', dialog => dialog.accept()); await page.locator('[data-feedback-delete]').click();
+        await page.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 30 && !document.querySelector('[data-feedback-newer]'));
+        const remaining = (await call('/api/feedback', 'GET', null, owner.token)).body.messages;
+        for (const message of remaining.slice(1)) assert.equal((await call('/api/feedback/' + message.id, 'DELETE', null, owner.token)).status, 200);
+        await page.locator('[data-feedback-refresh]').click();
+        await page.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 1 && !document.querySelector('[data-feedback-refresh]')?.disabled);
+        page.once('dialog', dialog => dialog.accept()); await page.locator('[data-feedback-delete]').click();
+        await page.getByText('No suggestions yet.', { exact: true }).waitFor();
+        assert.equal(await page.locator('.site-feedback-card').count(), 0, 'Deleting the final note leaves a clear empty inbox');
+      }
+      checks.push(stage); await context.close();
+    }
+    assert.equal((await call('/api/feedback', 'GET', null, owner.token)).body.messages.length, 0);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ checks, posts: posts.length, errors, output }));
   } catch (error) {
