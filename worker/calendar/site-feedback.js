@@ -14,7 +14,7 @@ const orderKey = value => 'feedback-order:' + value.createdAt + ':' + value.id;
 export async function saveFeedback(storage, body, at = new Date().toISOString()) {
   const value = feedbackSubmission(body);
   return storage.transaction(async transaction => {
-    if (await transaction.get('feedback:' + value.id)) return false;
+    if (await transaction.get('feedback:' + value.id) || await transaction.get('feedback-deleted:' + value.id)) return false;
     const entry = { ...value, createdAt: at, readAt: null };
     await transaction.put({ ['feedback:' + value.id]: entry, [orderKey(entry)]: value.id });
     return true;
@@ -36,5 +36,22 @@ export async function markFeedback(storage, id, body) {
     const updated = { ...entry, readAt: body.read ? entry.readAt || new Date().toISOString() : null };
     await transaction.put(key, updated);
     return updated;
+  });
+}
+
+export async function deleteFeedback(storage, id) {
+  if (!feedbackId(id)) fail('Choose a valid comment to delete.');
+  return storage.transaction(async transaction => {
+    const key = 'feedback:' + id, deletedKey = 'feedback-deleted:' + id;
+    const entry = await transaction.get(key);
+    if (!entry) {
+      if (await transaction.get(deletedKey)) return { deleted: true };
+      fail('This comment could not be found.', 404);
+    }
+    await transaction.delete([key, orderKey(entry)]);
+    // Keep only the opaque ID and deletion time so a delayed sender retry cannot
+    // restore the removed text, name or contact details.
+    await transaction.put(deletedKey, new Date().toISOString());
+    return { deleted: true };
   });
 }

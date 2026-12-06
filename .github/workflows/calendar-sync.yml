@@ -48,7 +48,9 @@ jobs:
           node --test tests/print-statistics.mjs
           node tests/print-statistics-service.cjs
       - name: Verify anonymous suggestions and owner-only inbox with synthetic records
-        run: node tests/site-feedback-service.cjs
+        run: |
+          node --test tests/site-feedback.mjs
+          node tests/site-feedback-service.cjs
       - name: Verify automatic simcha events with isolated local records
         run: node tests/calendar-simcha-import.cjs
       - name: Verify Google connection account and origin restrictions
@@ -79,13 +81,13 @@ jobs:
           let response;
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
-            if(response.ok&&(await response.clone().json()).siteFeedback===true||attempt===59)break;
+            if(response.ok&&(await response.clone().json()).siteFeedbackDeletion===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
           assert.equal(response.status,200);
           const info=await response.json();
-          for(const field of ['ready','private','accounts','announcements','announcementDeletion','announcementEditing','announcementDateEditing','loginHistory','selfRegistration','activityStatistics','audienceStatistics','printStatistics','siteFeedback','emailImport','messageFeeds'])assert.equal(info[field],true,field);
+          for(const field of ['ready','private','accounts','announcements','announcementDeletion','announcementEditing','announcementDateEditing','loginHistory','selfRegistration','activityStatistics','audienceStatistics','printStatistics','siteFeedback','siteFeedbackDeletion','emailImport','messageFeeds'])assert.equal(info[field],true,field);
           assert.equal(info.announcementHistoryDays,10);
           assert.equal(info.simchaWordingVersion,1);
           assert.equal(info.calendarEnabled,false);
