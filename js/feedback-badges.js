@@ -1,4 +1,4 @@
-import { calendarConfig, calendarSession, calendarSessionWasCleared, restoreCalendarSession } from './calendar/api.js';
+import { calendarConfig, calendarSession, calendarSessionWasCleared, rememberedCalendarSession } from './calendar/api.js';
 
 const buttons = '[data-site-info], [data-site-feedback], [data-feedback-view="inbox"]';
 const interval = 60000;
@@ -9,7 +9,8 @@ export function installFeedbackBadges(main) {
   const labels = new WeakMap();
   const ownerToken = () => {
     if (disposed || document.prerendering) return null;
-    const session = restoreCalendarSession();
+    // A passive badge must not pin a remembered account into this tab.
+    const session = calendarSession() || rememberedCalendarSession();
     return session?.user?.role === 'owner' ? session.token : null;
   };
   const checkAccount = () => {

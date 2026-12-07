@@ -57,6 +57,7 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
       page.on('request', request => { if (request.url().includes('/api/feedback/summary')) summaryRequests.push(request); });
       page.on('response', async response => { if (response.url().includes('/api/feedback/summary') && response.ok()) bodies.push(await response.json()); });
       await openHome(); await countIs(expected); await overflow();
+      assert.equal(await page.evaluate(key => sessionStorage.getItem(key), key), null, 'Counting alone does not pin a remembered login');
       if (width === 320) {
         assert.equal((await call('/api/feedback', 'POST', { id: randomUUID(), message: 'Synthetic later suggestion' })).status, 201);
         expected++;
@@ -141,7 +142,7 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     stage = 'expiry-and-empty-inbox';
     {
       const context = await contextFor(375, owner); page = await context.newPage(); await openHome(); await countIs(expected);
-      await page.evaluate(key => { const session = JSON.parse(sessionStorage.getItem(key)); session.expires = Date.now() - 1; sessionStorage.setItem(key, JSON.stringify(session)); localStorage.setItem(key, JSON.stringify(session)); window.dispatchEvent(new Event('focus')); }, key);
+      await page.evaluate(key => { const session = JSON.parse(localStorage.getItem(key)); session.expires = Date.now() - 1; localStorage.setItem(key, JSON.stringify(session)); window.dispatchEvent(new Event('focus')); }, key);
       await page.waitForFunction(() => !document.querySelector('.site-feedback-count'));
       await context.close();
       let cursor;

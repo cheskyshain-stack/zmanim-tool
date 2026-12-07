@@ -57,6 +57,8 @@ suggestions button under Shul Messages' account options. Editors and viewers do
 not get inbox access. On the congregation site, the owner's Info button, Comments
 & suggestions entry and Inbox choice show the unread suggestion count. Fetch only
 the owner-only `/api/feedback/summary` aggregate, keeping the count in memory.
+Read a valid tab login or remembered login without pinning the remembered account
+into the homepage's tab merely to count suggestions.
 Hide the badge for zero unread, failed requests, guests, other roles, sign-out or
 expiry. Update after feedback changes, when returning to the page and once per
 minute while visible. Counting and opening Info never mark notes read. Keep early
