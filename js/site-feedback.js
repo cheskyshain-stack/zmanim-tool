@@ -75,6 +75,7 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
       if (direction === 'older') previous.push(cursor);
       if (direction === 'newer') previous.pop();
       cursor = target; nextCursor = result.nextCursor;
+      window.dispatchEvent(new Event('site-feedback-changed'));
       preserve(() => {
         inboxHost.innerHTML = `<div class="site-feedback-inbox-actions"><button type="button" data-feedback-refresh>Refresh</button>${previous.length ? '<button type="button" data-feedback-newer>← Newer</button>' : ''}${nextCursor ? '<button type="button" data-feedback-older>Older →</button>' : ''}</div>
           <p class="site-feedback-status" data-feedback-inbox-status role="status"></p>
@@ -130,6 +131,7 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
         if (!current(version)) return;
         if (ownerSession()?.token !== inboxToken) { clearPrivate(); return; }
         if (result.deleted !== true) throw new Error('The suggestion could not be deleted. Please try again.');
+        window.dispatchEvent(new Event('site-feedback-changed'));
         const next = (card.nextElementSibling || card.previousElementSibling)?.querySelector('[data-feedback-delete]') || inboxHost.querySelector('[data-feedback-refresh]');
         preserve(() => {
           card.remove();
@@ -147,6 +149,7 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
       if (!current(version)) return;
       if (ownerSession()?.token !== inboxToken) { clearPrivate(); return; }
       if (!validEntry(result.message) || result.message.id !== button.dataset.feedbackRead) throw new Error('The comment could not be updated.');
+      window.dispatchEvent(new Event('site-feedback-changed'));
       preserve(() => {
         const read = !!result.message.readAt;
         card.querySelector('[data-feedback-badge]').textContent = read ? 'Read' : 'New';
@@ -182,6 +185,7 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
       if (!current(version)) return;
       form.reset(); attempt = null;
       sendStatus.textContent = 'Thank you. Your suggestion has been sent.';
+      window.dispatchEvent(new Event('site-feedback-changed'));
     } catch (error) {
       if (current(version)) sendStatus.textContent = error.message || 'Your note could not be sent. Please try again.';
     } finally {

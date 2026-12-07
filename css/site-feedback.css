@@ -1,4 +1,9 @@
 /* Shared by public Info and the signed-in messages inbox. */
+ .luach-info-button { position:relative; }
+ .site-feedback-count,.site-feedback-entry > button .site-feedback-count { display:inline-flex; flex:none; align-items:center; justify-content:center; box-sizing:border-box; min-width:22px; height:22px; padding:0 6px; border-radius:12px; background:#b39754; color:#142b46; font:700 12px/1 Arial,sans-serif; }
+ .luach-header-info .site-feedback-count { position:absolute; top:-7px; right:-6px; box-shadow:0 0 0 2px #142b46; }
+ .site-feedback-entry > button .site-feedback-count { margin-left:auto; }
+ .site-feedback-tabs button { display:inline-flex; align-items:center; gap:7px; }
  .site-feedback-entry { padding:18px 0 0; }
  .site-feedback-entry > button { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:52px; padding:12px 15px; border:1px solid #b39754; border-radius:12px; background:#f0e9d6; color:#142b46; font:600 15px/1.4 Arial,sans-serif; text-align:left; cursor:pointer; }
  .site-feedback-entry > button span { font:400 26px/1 Arial,sans-serif; color:#8d7135; }

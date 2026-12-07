@@ -54,7 +54,17 @@ retrying with the same UUID, and acknowledge success only after the service does
 Keep unsent text and the inbox in memory, never browser storage or a public feed.
 The existing owner login reveals an Inbox choice in this panel and a Comments &
 suggestions button under Shul Messages' account options. Editors and viewers do
-not get inbox access. Comments stay escaped plain text, newest first, with read
+not get inbox access. On the congregation site, the owner's Info button, Comments
+& suggestions entry and Inbox choice show the unread suggestion count. Fetch only
+the owner-only `/api/feedback/summary` aggregate, keeping the count in memory.
+Read a valid tab login or remembered login without pinning the remembered account
+into the homepage's tab merely to count suggestions.
+Hide the badge for zero unread, failed requests, guests, other roles, sign-out or
+expiry. Update after feedback changes, when returning to the page and once per
+minute while visible. Counting and opening Info never mark notes read. Keep early
+Info controls account-free and the form lazy-loaded. Verify with
+`tests/feedback-badges-browser.cjs` using only isolated records.
+Comments stay escaped plain text, newest first, with read
 and unread controls, pagination and refresh. The owner can delete a received note
 after confirming. Remove it only after server acknowledgment, keep it visible on
 failure, and handle a note already deleted on another device. Deleting the last
