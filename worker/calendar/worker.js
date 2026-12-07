@@ -13,7 +13,7 @@ import { queueCalendarMessageAlert, runCalendarMessageAlerts } from './message-a
 import { MESSAGE_FEED_PATHS, messageFeedHeaders, manageMessageFeeds, readMessageFeed } from './message-feed.js';
 import { audienceActor, messageAudience, statisticsAccountExcluded } from './audience.js';
 import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './print-statistics.js';
-import { feedbackSubmission, saveFeedback, feedbackInbox, markFeedback, deleteFeedback } from './site-feedback.js';
+import { feedbackSubmission, saveFeedback, feedbackInbox, feedbackSummary, markFeedback, deleteFeedback } from './site-feedback.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -571,7 +571,7 @@ export class CommunityCalendar extends DurableObject {
       await recordPrintRequest(this.ctx.storage, body);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -628,6 +628,7 @@ export class CommunityCalendar extends DurableObject {
     if (path === '/api/email-import' || path.startsWith('/api/email-import/')) return this.manageEmail(request, url);
     if (path === '/api/activity' && method === 'GET') return this.activityReport(url);
     if (path === '/api/feedback' && method === 'GET') return json(await feedbackInbox(this.ctx.storage, url.searchParams.get('before')));
+    if (path === '/api/feedback/summary' && method === 'GET') return json(await feedbackSummary(this.ctx.storage));
     const feedbackRead = /^\/api\/feedback\/([a-f0-9-]+)$/.exec(path);
     if (feedbackRead && method === 'PUT') return json({ message: await markFeedback(this.ctx.storage, feedbackRead[1], await this.body(request, 128)) });
     if (feedbackRead && method === 'DELETE') return json(await deleteFeedback(this.ctx.storage, feedbackRead[1]));

@@ -28,6 +28,15 @@ export async function feedbackInbox(storage, before) {
   return { messages: selected.map(([, id]) => records.get('feedback:' + id)).filter(Boolean),
     nextCursor: rows.size > 30 ? selected.at(-1)[0] : null };
 }
+export async function feedbackSummary(storage) {
+  let total = 0, unread = 0, startAfter;
+  do {
+    const rows = await storage.list({ prefix:'feedback:', limit:1000, ...(startAfter ? {startAfter} : {}) });
+    for (const entry of rows.values()) { total++; if (!entry.readAt) unread++; }
+    startAfter = rows.size === 1000 ? [...rows.keys()].at(-1) : null;
+  } while (startAfter);
+  return { total, unread };
+}
 export async function markFeedback(storage, id, body) {
   if (!feedbackId(id) || !body || Object.keys(body).some(key => key !== 'read') || typeof body.read !== 'boolean') fail('Choose whether this comment is read.');
   return storage.transaction(async transaction => {

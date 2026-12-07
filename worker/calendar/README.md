@@ -485,7 +485,10 @@ per IP are allowed in 15 minutes. Retries reuse their UUID and are acknowledged
 without storing another comment or consuming the submission limit. The response
 contains only an acknowledgment, never existing comment content.
 
-`GET /api/feedback`, `PUT /api/feedback/:id` and `DELETE /api/feedback/:id` require the existing owner session.
+`GET /api/feedback`, `GET /api/feedback/summary`, `PUT /api/feedback/:id` and
+`DELETE /api/feedback/:id` require the existing owner session. The summary returns
+only `{total, unread}` across all saved notes, without note text or contact details.
+It never marks a note read or records inbox activity, and is not cached.
 Editors and viewers have no access. The inbox returns 30 comments at a time,
 newest first, with an opaque `nextCursor` for `?before=...`. PUT accepts only
 `{read:true}` or `{read:false}`. Comments, optional contact details, server timestamps
