@@ -15,7 +15,7 @@ export function createHomeCard({ clock, meridiem, howFar, candleCountdown, escAt
     <path d="M8.6 9.4h3.4v10.2H8.6zM15.1 11.3h3.3v8.3h-3.3z"/>
     <path d="M5.4 19.6h13.6"/>
   </svg>`;
-  /* The little hourglass before "in 27 minutes". */
+  /* The little hourglass before "In 27m". */
   const ICON_WAIT = `<svg class="luach-next-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M7 3h10M7 21h10M7 3c0 4.5 5 5.6 5 9 0-3.4 5-4.5 5-9M7 21c0-4.5 5-5.6 5-9 0 3.4 5 4.5 5 9"/>
   </svg>`;
@@ -53,8 +53,8 @@ export function createHomeCard({ clock, meridiem, howFar, candleCountdown, escAt
 
   /** When the card next needs redrawing: the moment the number on it changes.
    *
-   *  howFar rounds the minutes up, so a מנין 25 minutes and 7 seconds off reads "in 26
-   *  minutes" and becomes "in 25" in 7 seconds' time, not in 30. Waiting a fixed half minute
+   *  howFar rounds the minutes up, so a מנין 25 minutes and 7 seconds off reads "In 26m"
+   *  and becomes "In 25m" in 7 seconds' time, not in 30. Waiting a fixed half minute
    *  meant the change landed up to half a minute late and never twice in the same place;
    *  waiting exactly the remainder puts every change on the second it is true, and every one
    *  after it a minute apart.

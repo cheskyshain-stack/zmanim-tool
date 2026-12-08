@@ -1658,14 +1658,16 @@ remain available for reprinting. Verify `tests/public-poster-expiry.cjs`.
 
 ## הדלקת נרות on the congregation's home page
 
-Same-day countdowns show hours and remaining minutes, such as **in 2 hours 5 minutes**.
+Next-minyan countdowns use **In 2h 5m**, **In 23m** and **In 2h** at an exact hour.
+Candle-lighting countdowns retain full wording, such as **in 2 hours 5 minutes**,
+before their existing final ten-minute seconds display.
 Round the total minutes up before splitting into units, omit zero minutes at an exact
 hour, and keep the existing minute refresh and return-to-tab refresh behavior.
 Keep each number together with its unit when the narrow Friday cards wrap.
 When both home time cards are present, align their headings, clock times and countdown
 areas in matching rows, with the Hebrew event and room above the large clock time,
 followed by the countdown.
-Keep the complete countdown wording and omit decorative card/hourglass icons in the
+Keep the complete candle countdown wording and omit decorative card/hourglass icons in the
 pair so phone text has room. A single card retains its icon and wider inline layout.
 
 The candle-lighting half opens a ZIP-code lookup on tap or keyboard activation.

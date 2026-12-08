@@ -5,19 +5,19 @@ import { excelSerial } from '../js/zmanim/solar.js';
 
 const today = minutes => howFar({ in: minutes, daysOff: 0 });
 
-test('same-day countdowns keep remaining minutes and use the correct plural', () => {
+test('same-day minyan countdowns keep remaining minutes with compact units', () => {
   for (const [minutes, text] of [
-    [125, 'in 2 hours 5 minutes'], [90, 'in 1 hour 30 minutes'],
-    [61, 'in 1 hour 1 minute'], [121, 'in 2 hours 1 minute'],
-    [1439, 'in 23 hours 59 minutes'],
+    [125, 'In 2h 5m'], [90, 'In 1h 30m'],
+    [61, 'In 1h 1m'], [121, 'In 2h 1m'],
+    [1439, 'In 23h 59m'],
   ]) assert.equal(today(minutes), text);
 });
 
 test('round up once before splitting hours, omitting zero minutes', () => {
   for (const [minutes, text] of [
-    [125.1, 'in 2 hours 6 minutes'], [119.1, 'in 2 hours'],
-    [120, 'in 2 hours'], [60, 'in 1 hour'], [59.1, 'in 1 hour'],
-    [59, 'in 59 minutes'], [1, 'in 1 minute'], [0.1, 'in 1 minute'],
+    [125.1, 'In 2h 6m'], [119.1, 'In 2h'],
+    [120, 'In 2h'], [60, 'In 1h'], [59.1, 'In 1h'],
+    [59, 'In 59m'], [1, 'In 1m'], [0.1, 'In 1m'],
   ]) assert.equal(today(minutes), text);
 });
 
@@ -31,7 +31,7 @@ test('arrival, start grace, and passed candle times retain their wording', () =>
 
 test('later dates keep their day labels and near-midnight times keep minutes', () => {
   assert.equal(howFar({ in: 125, daysOff: 1 }), 'tomorrow');
-  assert.equal(howFar({ in: 10, daysOff: 1 }), 'in 10 minutes');
+  assert.equal(howFar({ in: 10, daysOff: 1 }), 'In 10m');
   assert.equal(howFar({ in: 3000, daysOff: 2,
     serial: excelSerial(new Date('2026-10-12T00:00:00Z')) }), 'Monday');
 });
