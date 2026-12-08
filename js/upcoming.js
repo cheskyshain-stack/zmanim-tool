@@ -397,7 +397,8 @@ export function meridiem(mins) {
   return (((mins % 1440) + 1440) % 1440) < 720 ? 'AM' : 'PM';
 }
 
-/** How far off: "in 25 minutes", "in 2 hours 5 minutes", "tomorrow", "Monday".
+/** Next-minyan countdown: "In 25m", "In 2h 5m", "tomorrow", "Monday".
+ *  Candle lighting requests the full hour/minute wording instead.
  *
  *  `item.in` is not a whole number of minutes. shulNow reads the clock to the millisecond,
  *  which is what the search wants so that a מנין starting this very minute is not skipped,
@@ -408,7 +409,7 @@ export function meridiem(mins) {
  *  actually arrived, and rounding down would count the last thirty seconds as "in 0
  *  minutes". Split that rounded total into hours and remaining minutes so the two
  *  units agree at an hour boundary, and omit zero minutes at an exact hour. */
-export function howFar(item) {
+export function howFar(item, compact = true) {
   if (!item) return '';
   // Started, but only just: a מנין held on the card for its grace, or הדלקת נרות in the
   // few minutes after. "now" is true of both, and is what the line should say while the
@@ -419,10 +420,11 @@ export function howFar(item) {
   if (item.in < 0) return '';
   const minutes = Math.ceil(item.in);
   if (minutes === 0) return 'now';
-  if (minutes < 60) return `in ${minutes} minute${minutes === 1 ? '' : 's'}`;
+  if (minutes < 60) return compact ? `In ${minutes}m` : `in ${minutes} minute${minutes === 1 ? '' : 's'}`;
   if (item.daysOff === 0) {
     const hours = Math.floor(minutes / 60);
     const remaining = minutes % 60;
+    if (compact) return `In ${hours}h` + (remaining ? ` ${remaining}m` : '');
     return `in ${hours} hour${hours === 1 ? '' : 's'}`
       + (remaining ? ` ${remaining} minute${remaining === 1 ? '' : 's'}` : '');
   }
@@ -436,7 +438,7 @@ export function candleCountdown(item) {
   if (!item) return { text: '', urgent: false };
   const ms = Math.round(item.in * 60000);
   if (ms <= -25 * 60000) return { text: '', urgent: false };
-  if (ms > 10 * 60000) return { text: howFar(item), urgent: false };
+  if (ms > 10 * 60000) return { text: howFar(item, false), urgent: false };
   const total = ms > 0 ? Math.ceil(ms / 1000) : Math.floor(-ms / 1000);
   if (!total) return { text: 'now', urgent: true };
   const minutes = Math.floor(total / 60), seconds = total % 60;
