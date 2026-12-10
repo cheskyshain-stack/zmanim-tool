@@ -17,6 +17,20 @@ p=d[0];assert tuple(p.rect[2:])==((612,792) if roster else (1008,612) if sys.arg
 if not roster and sys.argv[6]=='1':
  assert max(w[2] for w in p.get_text('words') if w[4]=='D1')>p.rect.width*.83, 'The chart must fill Legal paper rather than retain a Letter-sized room'
 text=''.join(p.get_text().split());assert 'YosefCohen' in text and 'משהכהן' in text
+assert all(not p.search_for(label) for label in ['ARON','KODESH','Amud','Bimah']), 'Landmark captions must stay blank in either PDF format'
+if not designed and not roster:
+ drawings=p.get_drawings()
+ if rgb:assert all(max(drawing['color'])<.001 or min(drawing['color'])>.999 for drawing in drawings if drawing.get('color')), 'Flat-room RGB outlines must use solid black rather than blue-gray'
+ name=p.search_for('Yosef Cohen')[0]
+ borders=[drawing for drawing in drawings if drawing.get('fill') and drawing.get('color') and drawing['rect'].contains(name) and drawing['rect'].height<50]
+ assert len(borders)==1, 'Print one complete outline around each table'
+ if not rgb:
+  strokes=[]
+  for stream in p.get_contents()+[x[0] for x in p.get_xobjects()]:
+   for paint in re.findall(rb'([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+K\b',d.xref_stream(stream) or b''):
+    strokes.append(list(map(float,paint)))
+    assert strokes[-1][:3]==[0,0,0], 'Structural CMYK strokes must use only black toner'
+  assert any(stroke[3]==1 for stroke in strokes), 'Keep solid black structural lines in the CMYK file'
 assert all(font[1]=='ttf' for font in p.get_fonts()), 'Embed Hebrew and Latin fonts in both formats'
 assert ('DeviceRGB' if rgb else 'DeviceCMYK') in d.xref_get_key(p.xref,'Group')[1]
 intent=d.xref_get_key(d.pdf_catalog(),'OutputIntents')[1];assert ('FOGRA39' in intent)==(not rgb)

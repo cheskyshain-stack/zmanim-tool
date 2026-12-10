@@ -47,15 +47,15 @@ center=fitz.Point((float(rav.attrib['xMin'])+float(rav.attrib['xMax']))/2,(float
 shtender=[rect for rect in rectangles if rect.contains(center) and 4<rect.width<35 and 4<rect.height<35]
 assert len(shtender)==1, ('The printed shtender is missing',shtender)
 assert abs(shtender[0].width-shtender[0].height)<.15, ('The printed shtender must stay square',shtender)
-amud_text=pdf_page.search_for('Amud')
-assert amud_text, 'The amud label is missing'
-amud_bounds=fitz.Rect(amud_text[0])
-for part in amud_text[1:]: amud_bounds |= part
-amud_center=(amud_bounds.tl+amud_bounds.br)/2
-amud=[rect for rect in rectangles if rect.contains(amud_center) and 4<rect.width<35 and 4<rect.height<35]
-assert len(amud)==1, ('The printed amud is missing',amud)
-assert abs(amud[0].width-shtender[0].width)<.15 and abs(amud[0].height-shtender[0].height)<.15, ('The amud must match the Rav shtender on paper',amud,shtender)
-for label in ['Bimah','Square Pillar']:
+assert all(not pdf_page.search_for(label) for label in ['ARON','KODESH','Amud','Bimah']), 'Landmark captions must stay blank'
+drawings=pdf_page.get_drawings()
+boundary=max((drawing['rect'] for drawing in drawings if drawing.get('color')),key=lambda r:r.width*r.height)
+middle=(boundary.x0+boundary.x1)/2
+fixtures=sorted((rect for rect in rectangles if 4<rect.width<70 and 4<rect.height<70 and abs(rect.width-rect.height)<.15 and abs((rect.x0+rect.x1)/2-middle)<.2 and rect.y0>boundary.y0+boundary.height*.1),key=lambda r:r.y0)
+assert len(fixtures)==2, ('The blank amud and bimah surfaces must remain',fixtures)
+amud,bimah=fixtures
+assert abs(amud.width-shtender[0].width)<.15 and abs(amud.height-shtender[0].height)<.15, ('The amud must match the Rav shtender on paper',amud,shtender)
+for label in ['Square Pillar']:
     label_parts=pdf_page.search_for(label)
     assert label_parts, ('Square fixture label missing',label)
     label_bounds=fitz.Rect(label_parts[0])
@@ -122,7 +122,7 @@ print(json.dumps({'marginsInches':[round(value,3) for value in margins],'frontWo
           assert.ok(metrics.marginsInches.every(margin=>margin<(testCase.margin||.35)*(testCase.zoom||1)+.13),'Auto fit should fill both width and height: '+label+' '+JSON.stringify(metrics));
           assert.ok(Math.abs(metrics.frontWordRatio-letteringRatio)<.015,'Printed lettering must retain its proportions: '+label+' '+metrics.frontWordRatio);
           assert.ok(Math.abs(metrics.verticalWordRatio-verticalRatio)<.015,'Rotated lettering must retain its proportions: '+label+' '+metrics.verticalWordRatio);
-          assert.match(await page.locator('#seats-print .room-landmark .seat-name').first().evaluate(node=>getComputedStyle(node).fontFamily),/Georgia/);
+          assert.equal(await page.locator('#seats-print .room-landmark text,#seats-print .aron-kodesh text').count(),0,'Keep landmark shapes without printed captions');
         }
         console.log(JSON.stringify({case:label,...metrics}));
         await page.emulateMedia({media:'screen'});if(zoomStyle)await zoomStyle.evaluate(node=>node.remove());if(override)await override.evaluate(node=>node.remove());

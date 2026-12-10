@@ -2109,7 +2109,7 @@ the other fixtures. Keep
 natural image proportions, with no people or invented inscriptions. The crown's
 top is a plain round gold bead, using the small clipped correction from
 assets/seats/aron-crown-round-v1.png; do not restore the cross-like finial.
-Omit visible Aron Kodesh, bimah and amud captions in this illustrated mode; retain
+Omit visible Aron Kodesh, bimah and amud captions in every chart and print style; retain
 their saved object names and accessible labels. Fixture pictures stay clear of
 seat names. The approved straight-on amud retains its current size and follows
 the covered lectern visible in front of the Aron. Saved footprints stay unchanged.
@@ -2222,8 +2222,11 @@ vector colors in CMYK or gray, with no silent RGB fallback. Text stays selectabl
 uses embedded Hebrew/Latin fonts. Keep logical Unicode input and visual PDF glyph
 ordering so Hebrew words print in the correct direction. All chart print lettering
 uses solid black, including Color, so small names do not require screened navy
-toner. Keep the subtly strengthened serif seat names and fitting; other lettering
-retains its current fonts and weights. The editing preview retains its existing
+toner. Flat-room structural outlines also use solid black in native, RGB and CMYK
+printing. Keep each outline as one vector path and use only K for CMYK strokes,
+preventing colored fringes on paper. Preserve cream and gray fixture fills and the
+editing preview's colors. Keep the subtly strengthened serif seat names and fitting;
+other lettering retains its current fonts and weights. The editing preview retains its existing
 colors. Plain seating charts and alphabetical lists remain
 fully vector, including their table outlines, fills, pillar hatching and rules.
 Photos and surface textures are sampled at 1200 dpi in small tiles to bound
