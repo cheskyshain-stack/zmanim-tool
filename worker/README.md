@@ -25,7 +25,15 @@ secret in the site, a fixture, a response, or this repository.
 
 Requests use inclusive `start=YYYY-MM-DD` and `end=YYYY-MM-DD`, interpreted in
 `America/New_York`. `asOf` holds a shared snapshot while the user switches ranges;
-Refresh starts a new snapshot. The source query is half open: `datetime_geq`
+Refresh starts a new snapshot.
+The UI retains every displayed successful range response, including partial or
+degraded coverage, until Refresh or a new New York day. Returning to that range
+does not re-query it under a supposedly held snapshot. A mismatched response
+timestamp is rejected, except for the service's bounded phone-clock adjustment.
+The report time stays visible outside the custom-date disclosure. Today is marked
+So far; page views are explicitly distinguished from people and may be estimated.
+
+The source query is half open: `datetime_geq`
 through `datetime_lt`. Today's end is capped at the snapshot. DST days contain
 23 or 25 actual hours. The reader's device timezone does not change the dates.
 

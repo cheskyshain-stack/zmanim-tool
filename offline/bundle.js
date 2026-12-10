@@ -26802,6 +26802,11 @@ function trafficStamp(iso) {
     timeZone: TRAFFIC_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   });
 }
+function trafficSnapshotMatches(data, requested) {
+  const expected = Date.parse(requested), received = Date.parse(data.snapshotAt);
+  return Number.isFinite(expected) && Number.isFinite(received) && (received === expected
+    || data.snapshotAdjusted === true && received < expected && expected - received <= 120000);
+}
 function trafficCooldown(data) {
   const until = Date.parse(data.collection?.cooldownUntil);
   return Number.isFinite(until) && until > Date.now() ? trafficStamp(data.collection.cooldownUntil) : '';
@@ -26962,6 +26967,7 @@ function trafficChartPeriods(daily) {
   }) };
 }
 function trafficDaily(data, daily) {
+  const today = trafficToday(data.snapshotAt || trafficSnapshot || new Date());
   const { granularity, periods } = trafficChartPeriods(daily);
   const maximum = Math.max(1, ...periods.map((row) => trafficKnown(row.views) ? row.views : 0));
   const bars = periods.map((row) => {
@@ -26974,10 +26980,10 @@ function trafficDaily(data, daily) {
       : trafficDateLabel(row.start);
     return `<button type="button" class="traffic-day-bar traffic-day-${trafficEsc(row.status)}" data-traffic-start="${trafficEsc(row.start)}" data-traffic-end="${trafficEsc(row.end)}" aria-label="${trafficEsc(hint)}" title="${trafficEsc(hint)}">
       <span class="traffic-day-value">${text}</span><span class="traffic-day-track"><span class="traffic-day-fill" style="height:${known ? Math.round(row.views / maximum * 1000) / 10 : 100}%"></span></span>
-      <span class="traffic-day-label">${trafficEsc(label)}${granularity === 'week' && row.end !== row.start ? `<small>to ${trafficEsc(trafficDateLabel(row.end))}</small>` : ''}</span>
+      <span class="traffic-day-label">${trafficEsc(label)}${granularity === 'week' && row.end !== row.start ? `<small>to ${trafficEsc(trafficDateLabel(row.end))}</small>` : granularity === 'day' && row.start === today ? '<small>So far</small>' : ''}</span>
     </button>`;
   }).join('');
-  const rows = daily.map((row) => `<tr><th scope="row"><button type="button" class="traffic-text-button" data-traffic-day="${trafficEsc(row.date)}">${trafficEsc(trafficDateLabel(row.date, true))}</button></th>
+  const rows = daily.map((row) => `<tr><th scope="row"><button type="button" class="traffic-text-button" data-traffic-day="${trafficEsc(row.date)}">${trafficEsc(trafficDateLabel(row.date, true))}${row.date === today ? '<small class="traffic-day-so-far">So far</small>' : ''}</button></th>
     <td class="traffic-figure">${trafficNum(row.views)}</td><td class="traffic-figure">${trafficNum(row.visits)}</td><td>${trafficPill(row.status)}</td></tr>`).join('');
   const description = granularity === 'day' ? 'New York dates. Select a day to see all its details.'
     : granularity === 'week' ? 'Seven-day blocks from the selected start date. Select a block to see those dates.'
@@ -27141,7 +27147,7 @@ function trafficContent(data, range) {
     'Some source requests did not complete. Available records are still shown. Open collection status below for the reported errors.', 'error'));
   if (coverage.status === 'complete' && data.totals?.views === 0) notices.push(trafficNotice('No page views recorded',
     'This selected period was collected successfully and reported zero views. Analytics blockers and device opt-outs can prevent visits from being counted.', 'quiet'));
-  return `${trafficSummary(data, daily)}${trafficAdminActivity(data)}${notices.join('')}${trafficDaily(data, daily)}
+  return `${trafficNotice('Page views are not people', 'Opening pages again adds more views. Cloudflare may estimate these counts and revise recent days as delayed data arrives. Complete coverage means all requested hours were collected, not that every number is an exact headcount.')}${trafficSummary(data, daily)}${trafficAdminActivity(data)}${notices.join('')}${trafficDaily(data, daily)}
     <div class="traffic-breakdowns">
       ${trafficBreakdown(data, 'page', 'Pages viewed', 'Which pages were opened. Entry visits show where a visit began. Former Calendar addresses are grouped under Shul Messages.', { wide: true, visits: true, paths: true, name: trafficPageName, label: 'Page' })}
       ${trafficBreakdown(data, 'device', 'Devices', 'Page views by device type.', { name: (key) => TRAFFIC_DEVICES[key.toLowerCase()] || key || 'Not supplied', label: 'Device' })}
@@ -27162,7 +27168,10 @@ function drawTraffic(container, options) {
   const loadingHeight = container.querySelector('#traffic-body')?.getBoundingClientRect().height || 0;
   trafficRequest?.abort();
   const revision = ++trafficRevision;
-  if (!options.keepSnapshot || !trafficSnapshot) trafficSnapshot = new Date().toISOString();
+  if (options.refreshSnapshot || !trafficSnapshot || trafficToday(trafficSnapshot) !== trafficToday()) {
+    trafficSnapshot = new Date().toISOString();
+    trafficCache.clear();
+  }
   const range = trafficWindow();
   container.className = 'is-wide traffic-view';
   const rangeLabel = range.start === range.end ? trafficDateLabel(range.start, true)
@@ -27173,8 +27182,8 @@ function drawTraffic(container, options) {
       <div class="traffic-ranges" role="group" aria-label="Date range presets">${TRAFFIC_RANGES.map((choice) => `<button type="button" class="traffic-range${trafficSelection.preset === choice.key ? ' is-on' : ''}" data-traffic-preset="${choice.key}" aria-pressed="${trafficSelection.preset === choice.key}">${choice.label}</button>`).join('')}</div>
       <details class="traffic-custom-dates"><summary>Choose other dates</summary>
         <form id="traffic-range-form" class="traffic-range-form"><label>From<input type="date" name="start" value="${range.start}" max="${trafficToday()}" required></label><label>Through<input type="date" name="end" value="${range.end}" max="${trafficToday()}" required></label><button type="submit" class="traffic-apply">Apply dates</button><p class="traffic-range-error" id="traffic-range-error" role="alert"></p></form>
-        <p class="traffic-small" id="traffic-freshness">Snapshot: ${trafficEsc(trafficStamp(trafficSnapshot))}</p>
       </details><div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time</span></div></div>
+      <p class="traffic-small" id="traffic-freshness">Report held at ${trafficEsc(trafficStamp(trafficSnapshot))} New York time. Use Refresh data for updated figures.</p>
     </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section>
     <section class="traffic-panel" id="traffic-print-statistics" aria-label="Printing activity"></section>
     <details class="traffic-panel traffic-website-details" id="traffic-website-details"><summary>Website activity</summary>
@@ -27192,10 +27201,10 @@ function drawTraffic(container, options) {
   const loadStatus = container.querySelector('#traffic-load-status');
   const refresh = container.querySelector('#traffic-refresh');
   const active = () => revision === trafficRevision && container.contains(body);
-  const rerender = () => renderTraffic(container, { keepSnapshot: true });
+  const rerender = () => renderTraffic(container);
   refresh.addEventListener('click', () => {
     trafficCache.clear();
-    renderTraffic(container);
+    renderTraffic(container, { refreshSnapshot: true });
   });
   container.querySelectorAll('[data-traffic-preset]').forEach((button) => button.addEventListener('click', () => {
     trafficSelectPreset(button.dataset.trafficPreset);
@@ -27234,7 +27243,7 @@ function drawTraffic(container, options) {
     const retryAt = trafficCooldown(data);
     loadStatus.textContent = retryAt ? `Available figures retained. Collection can retry after ${retryAt} New York time.`
       : `Showing ${trafficStatus(data.coverage?.status).toLowerCase()} records. Snapshot held while changing ranges. Refresh for newer data.`;
-    container.querySelector('#traffic-freshness').textContent = `Snapshot: ${trafficStamp(data.snapshotAt || trafficSnapshot)} NY · Updated ${trafficStamp(data.fetchedAt)} NY`;
+    container.querySelector('#traffic-freshness').textContent = `Report held at ${trafficStamp(data.snapshotAt || trafficSnapshot)} New York time. Use Refresh data for updated figures.`;
     const nextSnapshot = data.snapshotAt || trafficSnapshot;
     if (nextSnapshot !== activitySnapshot) {
       activitySnapshot = nextSnapshot;
@@ -27247,7 +27256,8 @@ function drawTraffic(container, options) {
   if (cached) { show(cached); return; }
   refresh.disabled = true;
   trafficRequest = new AbortController();
-  const parameters = new URLSearchParams({ start: range.start, end: range.end, asOf: trafficSnapshot });
+  const requestedSnapshot = trafficSnapshot;
+  const parameters = new URLSearchParams({ start: range.start, end: range.end, asOf: requestedSnapshot });
   fetch(`${TRAFFIC_API}?${parameters}`, { headers: { accept: 'application/json' }, signal: trafficRequest.signal })
     .then(async (response) => {
       const data = await response.json().catch(() => ({ error: `The statistics service returned HTTP ${response.status} without a readable response.` }));
@@ -27255,13 +27265,12 @@ function drawTraffic(container, options) {
       if (data.schemaVersion !== 2 || data.timezone !== TRAFFIC_ZONE || data.range?.start !== range.start || data.range?.end !== range.end) {
         throw new Error('The statistics service needs the matching update before it can provide consistent New York date ranges. Old figures have not been displayed under new dates.');
       }
+      if (!trafficSnapshotMatches(data, requestedSnapshot)) throw new Error('The statistics service returned a different snapshot. Use Refresh data to request a new report.');
       if (active()) {
         if (data.snapshotAdjusted && Number.isFinite(Date.parse(data.snapshotAt))) trafficSnapshot = data.snapshotAt;
-        // Partial history may have been repaired by a different range request in this tab.
-        if (data.coverage?.status === 'complete' && data.coverage?.detailStatus === 'complete'
-          && data.collection?.status !== 'degraded' && !data.collection?.errors?.length) {
-          trafficCache.set(`${range.start}/${range.end}/${trafficSnapshot}`, data);
-        }
+        // Keep the displayed result, including partial history, until explicit refresh.
+        // Re-querying incomplete reports could silently change a held snapshot.
+        trafficCache.set(`${range.start}/${range.end}/${trafficSnapshot}`, data);
         show(data);
       }
     })
