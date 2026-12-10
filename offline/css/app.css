@@ -5039,6 +5039,7 @@ body.is-locked { overflow: hidden; }
 .traffic-unavailable strong { color: #4f6278; }
 .traffic-unavailable p { margin: 0.4rem 0 0; }
 .traffic-small { font-size: 0.75rem; line-height: 1.55; color: #697486; overflow-wrap: anywhere; }
+.traffic-day-so-far { display:block; font-size:0.68rem; font-weight:400; color:#697486; }
 .traffic-patterns-content { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; padding-top: 1.1rem; }
 .traffic-patterns-content > section { min-width: 0; }
 .traffic-time-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.45rem; margin: 0.8rem 0; }

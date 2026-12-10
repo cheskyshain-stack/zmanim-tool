@@ -1594,6 +1594,15 @@ The statistics page and analytics Worker share one exact America/New_York date
 window and snapshot. Read [worker/README.md](worker/README.md) before changing
 collection, archives, metric definitions, or deployment. Missing history must never
 be presented as measured zero. Deploy the compatible Worker before its frontend.
+Hold every successfully displayed website range, including partial or degraded
+coverage, until explicit Refresh or a new New York day. Reopening Site statistics
+in the same admin document keeps that report. Reject responses for another
+snapshot, except the service's bounded phone-clock correction. Keep the report time
+visible above the summaries, mark today's chart/table values So far, and explain
+that page views include repeat opens and may be estimated or revised by Cloudflare.
+Read repairs of category details must preserve completed archived hourly totals
+and their collection time. Scheduled recent-day refreshes may still update late
+data. Never scale category values to make them agree with a saved headline.
 Tracking also covers Schedule messages, unlocked Seats and signed-in calendar page
 opens, once per document, with the existing live-host, preview and device exclusions.
 These pages were added November 5, 2026; do not imply older opens were recorded.

@@ -44,14 +44,20 @@ function websiteReport(url) {
         localStorage.setItem('lakewood-commons-calendar-session-v1', JSON.stringify(session));
       }, owner);
       let release; const websiteGate = new Promise(resolve => release = resolve);
-      let websiteReleased = false, failWebsite = false;
+      let websiteReleased = false, failWebsite = false, websiteMultiplier = 1, wrongSnapshot = false;
+      const websiteQueries = [];
       await context.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.origin === origin && url.pathname === '/data/calendar.json') return route.fulfill({ json: { endpoint } });
         if (url.hostname === 'zmanim-traffic.cheskyshain.workers.dev') {
+          websiteQueries.push(url.search);
           if (!websiteReleased) await websiteGate;
+          const value = websiteReport(url);
+          value.totals.views *= websiteMultiplier;
+          value.byDay.forEach(day => { day.views *= websiteMultiplier; });
+          if (wrongSnapshot) value.snapshotAt = new Date(Date.parse(value.snapshotAt) - 60000).toISOString();
           return route.fulfill({ status: failWebsite ? 503 : 200, headers: { 'Access-Control-Allow-Origin': origin },
-            json: failWebsite ? { error: 'Synthetic website statistics unavailable' } : websiteReport(url) });
+            json: failWebsite ? { error: 'Synthetic website statistics unavailable' } : value });
         }
         if (url.origin === origin || url.origin === endpoint) return route.continue();
         return route.abort();
@@ -70,9 +76,33 @@ function websiteReport(url) {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       await page.screenshot({ path: path.join(output, 'summary-' + width + '.png'), fullPage: true });
       await page.locator('.traffic-website-details > summary').click();
+      const websiteNumber = () => page.locator('#traffic-body [aria-label="Page views"] .traffic-total-n').textContent();
+      const firstTotal = await websiteNumber(), firstSnapshot = new URLSearchParams(websiteQueries[0]).get('asOf');
       await page.locator('[data-traffic-preset="today"]').click();
       await page.locator('.traffic-audience-grid').waitFor();
+      await page.locator('#traffic-body[aria-busy="false"]').waitFor({ state: 'attached' });
+      assert.equal(await websiteNumber(), '2');
       assert(await page.locator('.traffic-website-details').evaluate(element => element.open), 'The chosen details panel survives date changes');
+      websiteMultiplier = 10;
+      const beforeReturn = websiteQueries.length;
+      await page.locator('[data-traffic-preset="7"]').click();
+      await page.locator('#traffic-body[aria-busy="false"]').waitFor({ state: 'attached' });
+      assert.equal(websiteQueries.length, beforeReturn, 'A held partial report must not be re-queried when returning to its range');
+      assert.equal(await websiteNumber(), firstTotal, 'A changed provider estimate cannot silently replace figures under a held snapshot');
+      await page.locator('[data-traffic-preset="today"]').click();
+      await page.locator('#traffic-body[aria-busy="false"]').waitFor({ state: 'attached' });
+      assert.equal(await websiteNumber(), '2');
+      await page.locator('[data-tab="home"]').evaluate(link => link.click());
+      await page.locator('[data-tab="traffic"]').evaluate(link => link.click());
+      await page.locator('#traffic-body[aria-busy="false"]').waitFor({ state: 'attached' });
+      assert.equal(websiteQueries.length, beforeReturn, 'Reopening the statistics tab keeps the same report');
+      assert.equal(await websiteNumber(), '2');
+      await page.locator('.traffic-website-details > summary').click();
+      await page.locator('#traffic-refresh').click();
+      await page.locator('#traffic-body[aria-busy="false"]').waitFor({ state: 'attached' });
+      assert.equal(await websiteNumber(), '20', 'Explicit Refresh gets the revised provider report');
+      assert.notEqual(new URLSearchParams(websiteQueries.at(-1)).get('asOf'), firstSnapshot);
+      await page.screenshot({ path: path.join(output, 'held-website-' + width + '.png'), fullPage: true });
       await page.locator('.traffic-custom-dates > summary').click();
       const date = await page.locator('#traffic-range-form [name=end]').inputValue();
       await page.locator('#traffic-range-form [name=start]').fill(date);
@@ -82,6 +112,10 @@ function websiteReport(url) {
       await page.locator('.traffic-audience-grid').waitFor();
       await page.locator('#traffic-body').getByText('Statistics could not be loaded', { exact: true }).waitFor();
       assert.deepEqual(await numbers(), ['2', '4', '2'], 'Website service errors do not hide or zero message totals');
+      failWebsite = false; wrongSnapshot = true; await page.locator('#traffic-refresh').click();
+      await page.locator('#traffic-body').getByText('Statistics could not be loaded', { exact: true }).waitFor();
+      assert.match(await page.locator('#traffic-body').textContent(), /snapshot/i, 'Reject values from a different report timestamp');
+      assert.equal(await page.locator('#traffic-body .traffic-total-n').count(), 0);
       checks.push({ width, visitors: 2, opens: 4, posted: 2, independentSources: true });
       await context.close();
     }

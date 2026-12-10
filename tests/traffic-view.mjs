@@ -22,12 +22,23 @@ globalThis.trafficTest = {
   reconciliation: trafficReconciliation, periods: trafficChartPeriods, daily: trafficDaily,
   adminStats: trafficAdminStats, adminActivity: trafficAdminActivity,
   pageName: trafficPageName, merge: trafficMerge,
+  matchesSnapshot: trafficSnapshotMatches,
   preset(key, snapshot) { trafficSelection = { preset: key }; trafficSnapshot = snapshot; return trafficWindow(); },
   selectPreset(key, now) { trafficSelectPreset(key, now); return { range: trafficWindow(), snapshot: trafficSnapshot, cached: trafficCache.size }; },
   keepResponse() { trafficCache.set('completed-window', {}); },
 };`, context);
 const ui = context.trafficTest;
 const range = { start: '2026-09-28', end: '2026-09-29', since: '2026-09-28T04:00:00Z', until: '2026-09-30T04:00:00Z' };
+
+test('reports must match their held timestamp, allowing only a bounded server clock adjustment', () => {
+  const requested = '2026-10-01T12:00:00.000Z';
+  assert.equal(ui.matchesSnapshot({snapshotAt:'2026-10-01T12:00:00Z'}, requested), true);
+  assert.equal(ui.matchesSnapshot({snapshotAt:'2026-10-01T11:59:30Z',snapshotAdjusted:true}, requested), true);
+  for (const value of [{snapshotAt:'invalid'}, {}, {snapshotAt:'2026-10-01T11:59:30Z'},
+    {snapshotAt:'2026-09-30T12:00:00Z',snapshotAdjusted:true}, {snapshotAt:'2026-10-01T12:00:01Z',snapshotAdjusted:true}]) {
+    assert.equal(ui.matchesSnapshot(value, requested), false);
+  }
+});
 
 function report(overrides = {}) {
   return {
