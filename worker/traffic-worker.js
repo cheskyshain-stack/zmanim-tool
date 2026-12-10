@@ -20,7 +20,7 @@ const SITE_TOKEN = 'e96217102b81416db30f31a0c105fece';
 // their own identity. An override must never silently import that other source.
 const LEGACY_ACCOUNT = '04b085d9f19ac1ba6d333e0006fc94c1';
 const LEGACY_SITE_TAG = 'abd00a69157843b2bb7275c8a265d88f';
-const BUILD = '2026-10-01-stats-v2c';
+const BUILD = '2026-12-10-stats-v2d';
 const CACHE_SECONDS = 45;
 const ROW_LIMIT = 10000;
 const READ_REPAIR_DAYS = 5;
@@ -369,7 +369,12 @@ function collectionOrder(records, dates, snapshotAt, force = []) {
     .sort((a, b) => String(records.get(a)?.at || '').localeCompare(String(records.get(b)?.at || '')) || a.localeCompare(b));
   return [...missing, ...forced, ...details];
 }
-async function collectDates(env, records, dates, snapshotAt, source, budget) {
+function retainArchivedTotals(record, previous, date) {
+  if (!totalsComplete(record, date) || !totalsComplete(previous, date) || !sameSource(previous.source, record.source)) return;
+  record.v = previous.v; record.w = previous.w;
+  record.totalsAt = previous.totalsAt || previous.at;
+}
+async function collectDates(env, records, dates, snapshotAt, source, budget, refreshTotals = []) {
   const errors = [];
   const collected = [];
   const snapshot = Date.parse(snapshotAt);
@@ -382,10 +387,12 @@ async function collectDates(env, records, dates, snapshotAt, source, budget) {
     }
     const until = new Date(Math.min(dateStart(date) + DAY, snapshot)).toISOString();
     try {
-      const record = await gatherDay(env, source, date, until, budget);
+      // Do not change the shared provider snapshot while repairing this report.
+      const record = { ...await gatherDay(env, source, date, until, budget) };
       const groupErrors = Object.entries(record.errors).map(([name, error]) => `${date} ${name}: ${error}`);
       errors.push(...groupErrors);
       const previous = records.get(date);
+      if (!refreshTotals.includes(date)) retainArchivedTotals(record, previous, date);
       if (sameSource(previous?.source, source)) {
         for (const name of Object.keys(record.errors)) {
           const key = RECORD_KEYS[name];
@@ -404,11 +411,16 @@ async function collectDates(env, records, dates, snapshotAt, source, budget) {
           const current = await env.ARCHIVE.get(`d2:${date}`, 'json');
           if (current && !sameSource(current.source, source)) {
             errors.push(`${date}: Archive source changed during collection. Existing data was not overwritten.`);
-          } else await env.ARCHIVE.put(`d2:${date}`, JSON.stringify(record));
+          } else {
+            // Another collector may have saved newer totals while this query ran.
+            if (!refreshTotals.includes(date)) retainArchivedTotals(record, current, date);
+            await env.ARCHIVE.put(`d2:${date}`, JSON.stringify(record));
+          }
         }
         catch { errors.push(`${date}: Archive write failed. These numbers are available now but were not saved.`); }
       }
       records.set(date, record);
+      rememberDay(source, date, record);
       collected.push(date);
     } catch (error) { errors.push(`${date}: ${safeError(error, env)}`); }
   }
@@ -470,9 +482,10 @@ function shapeWindow(records, range) {
     day.visits += visits;
     day.views += views;
     hours.push({ key: new Date(instant).toISOString(), visits, views, status: complete ? 'complete' : 'partial' });
-    if (record.at) {
-      if (!oldestCollectedAt || record.at < oldestCollectedAt) oldestCollectedAt = record.at;
-      if (!newestCollectedAt || record.at > newestCollectedAt) newestCollectedAt = record.at;
+    const collectedAt = record.totalsAt || record.at;
+    if (collectedAt) {
+      if (!oldestCollectedAt || collectedAt < oldestCollectedAt) oldestCollectedAt = collectedAt;
+      if (!newestCollectedAt || collectedAt > newestCollectedAt) newestCollectedAt = collectedAt;
     }
     for (const [name, key] of Object.entries(RECORD_KEYS)) {
       if (record.errors?.[name]) {
@@ -635,7 +648,7 @@ export default {
       const safeDates = dates.filter((date) => !stored.conflicts.includes(date));
       const forced = safeDates.filter((date) => date >= shiftDate(yesterday, 1 - CRON_REFRESH_DAYS)).reverse();
       const todo = collectionOrder(records, safeDates, new Date(at).toISOString(), forced).slice(0, READ_REPAIR_DAYS);
-      const result = await collectDates(env, records, todo, new Date(at).toISOString(), source, budget);
+      const result = await collectDates(env, records, todo, new Date(at).toISOString(), source, budget, forced);
       if (stored.conflicts.length) result.errors.push(`Archive source conflicts were not overwritten: ${stored.conflicts.join(', ')}.`);
       if (result.errors.length) throw new Error(result.errors.join('; '));
     })());

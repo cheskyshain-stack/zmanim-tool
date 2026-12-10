@@ -283,6 +283,54 @@ test('previous successful category detail is retained when a later repair fails'
   assert.match(saved.errors.page, /temporarily unavailable/);
 });
 
+test('repairing a missing breakdown does not replace an archived headline with a new provider estimate', async () => {
+  const f = fixture({ events: [{ at: '2026-09-30T12:00:00Z', views: 3, visits: 2 }] });
+  const prior = record('2026-09-30', 12, 200);
+  prior.errors.browser = 'Previous browser query failed'; delete prior.b;
+  f.values.set('d2:2026-09-30', JSON.stringify(prior));
+  const { body } = await f.get('date=2026-09-30');
+  assert.equal(body.totals.views, 200, 'Repair details without silently replacing the completed day total');
+  const saved = JSON.parse(f.values.get('d2:2026-09-30'));
+  assert.deepEqual(saved.w, prior.w); assert.deepEqual(saved.v, prior.v);
+  assert.equal(saved.totalsAt, prior.at);
+  assert.equal(body.groups.browser.totalViews, 3, 'Keep the actual new category count rather than scaling it');
+  assert.equal(body.groups.browser.reconciliationDeltaViews, 197);
+  assert.equal(body.groups.browser.status, 'partial');
+});
+
+test('a concurrent detail repair preserves newer complete totals already in the archive', async () => {
+  const f = fixture({ events: [{ at: '2026-09-30T12:00:00Z', views: 3 }] });
+  const prior = record('2026-09-30', 12, 200), newer = record('2026-09-30', 12, 250);
+  prior.errors.browser = 'Previous browser query failed'; delete prior.b;
+  f.values.set('d2:2026-09-30', JSON.stringify(prior));
+  const get = f.env.ARCHIVE.get; let reads = 0;
+  f.env.ARCHIVE.get = async key => {
+    if (key === 'd2:2026-09-30' && ++reads === 2) f.values.set(key, JSON.stringify(newer));
+    return get(key);
+  };
+  const { body } = await f.get('date=2026-09-30');
+  assert.equal(body.totals.views, 250);
+  assert.deepEqual(JSON.parse(f.values.get('d2:2026-09-30')).w, newer.w);
+});
+
+test('scheduled recent-day collection can still refresh totals for delayed provider data', async () => {
+  const f = fixture({ events: [{ at: '2026-09-30T12:00:00Z', views: 3 }] });
+  f.env.CF_LOOKBACK_DAYS = 3;
+  for (const date of ['2026-09-29','2026-09-30','2026-10-01']) f.values.set('d2:' + date, JSON.stringify(record(date, 12, 200)));
+  const pending = [];
+  await worker.scheduled({ scheduledTime: Date.parse('2026-10-02T04:00:00Z') }, f.env, { waitUntil(promise) { pending.push(promise); } });
+  await Promise.all(pending);
+  assert.equal(JSON.parse(f.values.get('d2:2026-09-30')).w[12], 3);
+});
+
+test('an earlier snapshot of a completed archived day excludes later events in its final hour', async () => {
+  const f = fixture({ events: [{ at: '2026-10-01T21:10:00Z' }, { at: '2026-10-01T21:40:00Z' }] });
+  f.values.set('d2:2026-10-01', JSON.stringify(record('2026-10-01', 21, 2)));
+  const { body } = await f.get('date=2026-10-01&asOf=2026-10-01T21:30:00Z');
+  assert.equal(body.totals.views, 1);
+  assert.equal(JSON.parse(f.values.get('d2:2026-10-01')).w[21], 2, 'The full archived day remains unchanged');
+});
+
 test('source overrides cannot reuse another source response cache or archived record', async () => {
   const events = [{ at: '2026-09-30T12:00:00Z', views: 1 }];
   const live = fixture({ archive: false, events });

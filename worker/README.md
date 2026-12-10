@@ -48,7 +48,12 @@ concurrent writers from overwriting unrelated days in a monthly document.
 
 Incomplete current days are transient snapshots. They never overwrite completed
 archive records. Completed hourly totals are saved even if a category fails, with
-that failure retained explicitly. Missing totals are repaired before repeatedly
+that failure retained explicitly. A read that repairs missing categories preserves
+the completed day's saved totals, including a newer same-source archive record
+saved while its query ran. New category estimates stay unscaled; differences from
+the saved headline remain visibly partial. `totalsAt` retains the collection time
+of those totals. Only scheduled refreshes of the three recent UTC dates replace
+completed totals to pick up delayed provider data. Missing totals are repaired before repeatedly
 failing details, so collection keeps progressing. Collection failures, unreadable archives, failed writes, and row
 limits are surfaced. Failed or incomplete responses are not cached as successes.
 Provider rate limits pause new collection for five minutes per source. During
