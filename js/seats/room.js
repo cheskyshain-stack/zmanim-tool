@@ -82,6 +82,17 @@ export function seatsCabinetArt(object, drawName, designed = false) {
     ${drawName(object.label, 0, -depth / 2, length - 6, depth, object.label, 10)}</g>`;
 }
 
+function seatsChairFrame(center, top, printScale, art) {
+  // Keep each chair centered on its seat while the table fills wider paper.
+  return `<g transform="translate(${center} ${top})"><g class="chair-paper-correction"><g transform="scale(${1 / printScale} 1)">${art}</g></g></g>`;
+}
+
+export function seatsChairArt(center, top, printScale = 1, designed = false) {
+  const outline = '<path class="chair-marker" d="M-6 3 Q0 -1 6 3 v5 q0 3 -3 3 h-6 q-3 0 -3 -3 Z M-4 11 v3 m8 0 v-3"/>';
+  const piping = designed ? '<path class="design-chair-piping" d="M-4.5 4 Q0 1 4.5 4 M-4 8.5 h8" aria-hidden="true"/>' : '';
+  return seatsChairFrame(center, top, printScale, outline + piping);
+}
+
 export function seatsRavArt(object, printScale = 1) {
   const center = object.width / 2;
   const size = Math.min(object.width - 2, object.height - 30), width = size / printScale;
@@ -89,7 +100,7 @@ export function seatsRavArt(object, printScale = 1) {
   return `<rect class="station-frame" width="${object.width}" height="${object.height}"/>
     <g class="drag-handle"><rect x="0" y="-18" width="${object.width}" height="16" fill="transparent"/></g>
     <g class="table-seat rav-seat" role="img" aria-label="Rav" data-facing="south">
-      <path class="rav-chair" d="M${center - 10} 3 h20 M${center - 8} 7 h16 v10 h-16 z M${center - 5} 17 v5 m10 0 v-5"/>
+      ${seatsChairFrame(center, 0, printScale, '<path class="rav-chair" d="M-10 3 h20 M-8 7 h16 v10 h-16 z M-5 17 v5 m10 0 v-5"/>')}
       <rect class="shtender-surface" x="${center - width / 2}" y="${top}" width="${width}" height="${size}"/>
       <rect class="seat-area" x="${center - width / 2 + 2}" y="${top + 2}" width="${Math.max(1, width - 4)}" height="${nameHeight}"/>
       <text class="table-label rav-label" x="${center}" y="${top + 2 + nameHeight / 2 + 4}" text-anchor="middle">Rav</text>

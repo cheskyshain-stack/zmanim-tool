@@ -2,8 +2,8 @@ import { openCmykPdf } from './ui/cmyk-pdf.js';
 import { escAttr, escText } from './util.js';
 import { keepPosition } from './ui/keep-position.js';
 import { SEATS_STORAGE_KEY, SEATS_ROOM, SEATS_BOUNDS, SEATS_ROOM_UPDATE, SEATS_SEAT_WIDTH, SEATS_TABLE_HEIGHT, SEATS_BACK_WALKWAY_Y, SEATS_CROSS_WALKWAY, seatsItems, seatsFront, seatsSyncFront, seatsIsFixed, seatsChairPillar, seatsSeatBlocked, seatsUsableCount, seatsUid, seatsCreatePlan, seatsCreateState, seatsNormalizeState, seatsNeedsUpgrade, seatsUpgradePlan, seatsSetCount, seatsAssign, seatsAssigned, seatsAddNames, seatsRemovePeople, seatsWriteName } from './seats/model.js';
-import { seatsRoomFeatures, seatsCabinetArt, seatsRavArt } from './seats/room.js';
-import { seatsRoomDesignPaint, seatsTableDesign, seatsBimahDesign, seatsAmudDesign, seatsChairDesign, seatsWaitForFixturePictures } from './seats/room-design.js';
+import { seatsRoomFeatures, seatsCabinetArt, seatsChairArt, seatsRavArt } from './seats/room.js';
+import { seatsRoomDesignPaint, seatsTableDesign, seatsBimahDesign, seatsAmudDesign, seatsWaitForFixturePictures } from './seats/room-design.js';
 import { seatsCreateRoomDesignChoice, seatsCreateChartDisplayChoice } from './seats/room-design-choice.js';
 import { seatsEditorIcon } from './seats/editor-icons.js';
 import { seatsCreateZoom } from './seats/zoom.js';
@@ -386,7 +386,7 @@ function seatsStart(root, auth, updates) {
         return `<g data-facing="north" class="table-seat${name ? ' assigned' : ''}${blocked ? ' blocked-seat' : ''}" ${interactive ? `id="seat-${attr(table.id)}-${index}" data-seat="${index}" data-table="${attr(table.id)}" role="button" tabindex="${blocked && !name ? '-1' : '0'}"${blocked && !name ? ' aria-disabled="true"' : ''} aria-label="${attr(table.label + ', seat ' + (index + 1) + ': ' + (name || (blocked ? 'Pillar, unavailable' : 'empty')))}"` : ''}>
           <rect class="seat-area" x="${svgNumber(index * width + 1)}" y="2" width="${svgNumber(Math.max(1, width - 2))}" height="${table.height - 4}"/>
           ${name ? seatName(name, width * (index + 0.5), 2, width, table.height - 4, table.id) : blocked || showOpenSeats() ? `<text class="${blocked ? 'blocked-seat-label' : 'empty-seat'}" x="${svgNumber(width * (index + 0.5))}" y="${table.height / 2 + 4}" text-anchor="middle"${blocked ? '' : ` style="font-size:${svgNumber(Math.min(11, 11 * Math.max(1, width * printScale - 4) / Math.max(1, nameMeasure('Open', 11))))}px"`}>${blocked ? 'Pillar' : 'Open'}</text>` : ''}
-          ${seatsChairPillar(current, table.id, index + 1) ? '' : designed ? seatsChairDesign(Number(svgNumber(width * (index + .5))), table.height) : `<path class="chair-marker" d="M${svgNumber(width * (index + 0.5) - 6)} ${table.height + 3} h12 v5 q0 3 -3 3 h-6 q-3 0 -3 -3 z M${svgNumber(width * (index + 0.5) - 4)} ${table.height + 11} v3 m8 0 v-3"/>`}
+          ${seatsChairPillar(current, table.id, index + 1) ? '' : seatsChairArt(Number(svgNumber(width * (index + .5))), table.height, printScale, designed)}
         </g>`;
       }).join('');
       return `<g ${controls(table)} transform="translate(${table.x} ${table.y})" class="room-item table-item${interactive && selected === table.id ? ' selected' : ''}">

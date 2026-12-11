@@ -12,7 +12,7 @@ const server=http.createServer((req,res)=>{
 const inspectPdf=String.raw`
 import sys,re,json,fitz,numpy as np
 page=fitz.open(sys.argv[1]);assert len(page)==1, 'Room design must fit on one page'
-p=page[0];w,h=(792,612) if sys.argv[2]=='letter' else (1224,792)
+p=page[0];w,h=(792,612) if sys.argv[2]=='letter' else (1008,612) if sys.argv[2]=='legal' else (1224,792)
 assert abs(p.rect.width-w)<.1 and abs(p.rect.height-h)<.1
 text=''.join(p.get_text().split())
 assert all(name in text for name in ['DesignTest','BookcaseExample','Rav'])
@@ -95,9 +95,13 @@ print(json.dumps({'pages':1,'drawings':len(p.get_drawings()),'paper':sys.argv[2]
     const geometry=()=>page.locator('.room-stage .room-item').evaluateAll(nodes=>nodes.map(node=>[node.getAttribute('data-item'),node.getAttribute('transform'),...node.querySelectorAll(':scope>.table-surface,:scope>.object-surface')].map(value=>typeof value==='string'?value:[value.getAttribute('width'),value.getAttribute('height')])));
     const fixturesClearOfNames=scope=>page.locator(scope+' .fixture-picture').evaluateAll((nodes,scope)=>nodes.every(node=>{const v=node.viewBox.baseVal,m=node.getScreenCTM(),p=new DOMPoint(v.x,v.y).matrixTransform(m),q=new DOMPoint(v.x+v.width,v.y+v.height).matrixTransform(m);return [...document.querySelectorAll(scope+' .table-seat .seat-area')].every(seat=>{const s=seat.getBoundingClientRect();return q.x<=s.left||p.x>=s.right||q.y<=s.top||p.y>=s.bottom;});}),scope);
     assert.equal(await toggle.isChecked(),false);assert.equal(await page.locator('.cabinet-design').count(),0);const before=await raw(),positions=await geometry(),oldArt=await page.locator('.room-stage .room-object').evaluateAll(nodes=>nodes.map(node=>node.innerHTML)),printView=await page.locator('#seats-print .room-diagram').getAttribute('viewBox');
+    const regularChairs=await page.locator('.room-stage .chair-marker').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('d')));
+    assert.equal(regularChairs.length,171);assert.equal(await page.locator('.room-stage .design-chair-piping').count(),0,'Regular chairs only adopt the rounded outline');
+    assert.ok(await page.locator('.room-stage .chair-marker').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).fill==='none'&&getComputedStyle(node).filter==='none')),'Regular chairs retain unfilled, unshaded styling');
     await checkSeatStates();
     const off=path.join(output,'off-'+variant+'.pdf');await page.pdf({path:off,preferCSSPageSize:true,printBackground:true});const offInfo=JSON.parse(execFileSync('python',['-c',inspectPdf,off,'letter'],{encoding:'utf8'}));
     await toggle.scrollIntoViewIfNeeded();const top=(await toggle.boundingBox()).y;await toggle.check();assert.equal(await page.evaluate(()=>document.activeElement.id),'room-design');assert.ok(Math.abs((await toggle.boundingBox()).y-top)<1,'The switch stays in place');
+    assert.deepEqual(await page.locator('.room-stage .chair-marker').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('d'))),regularChairs,'Both styles use the same chair shape');assert.equal(await page.locator('.room-stage .design-chair-piping').count(),171,'Illustrated details stay exclusive to Room design');
     await checkSeatStates();
     assert.equal(await page.locator('.room-stage .cabinet-design').count(),cabinets.length);assert.equal(await page.locator('#seats-print .cabinet-design').count(),cabinets.length);assert.ok(await page.locator('.room-stage .leaning-book').count()>0);assert.equal(await raw(),before);assert.deepEqual(await geometry(),positions);
     assert.equal(await page.locator('#seats-print .room-diagram').getAttribute('viewBox'),printView,'The Aron picture must not enlarge the view and shrink the rest of the printed chart');
@@ -174,12 +178,14 @@ print(json.dumps({'pages':1,'drawings':len(p.get_drawings()),'paper':sys.argv[2]
     }
     await page.screenshot({path:path.join(output,'design-'+variant+'.png'),fullPage:true});
     await page.locator('.room-stage .room-diagram').screenshot({path:path.join(output,'room-'+variant+'.png')});
-    for(const paper of ['auto','letter','tabloid']){
+    for(const paper of ['auto','letter','legal','tabloid']){
       await openPrintOptions(page);await page.locator('#paper-size').selectOption(paper);
       await uniformSeatBackgrounds();
       {
-        const screenViewport=page.viewportSize();await page.setViewportSize(paper==='tabloid'?{width:1536,height:960}:{width:989,height:749});
+        const screenViewport=page.viewportSize();await page.setViewportSize(paper==='tabloid'?{width:1536,height:960}:paper==='legal'?{width:1277,height:749}:{width:989,height:749});
         await page.emulateMedia({media:'print'});
+        const chairs=await page.locator('#seats-print .chair-marker,#seats-print .rav-chair').evaluateAll(nodes=>nodes.map(node=>{const m=node.getScreenCTM(),center=new DOMPoint(0,0).matrixTransform(m),seat=node.closest('.table-seat').querySelector('.seat-area'),box=seat.getBBox(),expected=new DOMPoint(box.x+box.width/2,0).matrixTransform(seat.getScreenCTM());return {ratio:Math.hypot(m.a,m.b)/Math.hypot(m.c,m.d),offset:center.x-expected.x};}));
+        assert.equal(chairs.length,172);assert.ok(chairs.every(chair=>Math.abs(chair.ratio-1)<.001&&Math.abs(chair.offset)<.01),'Designed chairs keep their proportions and seat centers on '+paper);
         assert.ok(await fixturesClearOfNames('#seats-print'),'The enlarged bimah stays clear of every seat name on '+paper+' paper');
         const pictures=await page.locator('#seats-print .fixture-picture').evaluateAll(nodes=>nodes.map(node=>{const box=node.viewBox.baseVal,m=node.getScreenCTM(),scene=node.closest('.room-art').getScreenCTM(),center=new DOMPoint(box.x+box.width/2,box.y+box.height/2).matrixTransform(m),expected=new DOMPoint(600,0).matrixTransform(scene);return {aron:Boolean(node.closest('.design-aron')),height:box.height*m.d/scene.d,offset:center.x-expected.x,ratio:Math.hypot(m.a,m.b)/Math.hypot(m.c,m.d)};}));
         assert.ok(pictures.every(picture=>Math.abs(picture.offset)<.1&&Math.abs(picture.ratio-1)<.01),'Every picture must retain its center and natural proportions on paper');
@@ -221,9 +227,9 @@ print(json.dumps({'pages':1,'drawings':len(p.get_drawings()),'paper':sys.argv[2]
   await slow.addInitScript(sample=>{localStorage.setItem('lakewood-commons-seats-v1',JSON.stringify(sample));localStorage.setItem('lakewood-commons-seats-room-design','1');window.printCalls=0;window.print=()=>window.printCalls++;},sample);
   await slow.route('**/light-tabletop-v1.png',async route=>{requestedPictures();await picturesHeld;await route.continue();});
   await slowPage.goto(origin+'/seats/?count=off');await slowPage.locator('#seats-name').fill('Synthetic Print Organizer');await slowPage.locator('#seats-pin').fill('4444');await slowPage.getByRole('button',{name:'Open Seats',exact:true}).click();await slowPage.getByRole('button',{name:'View saved charts',exact:true}).click();await slowPage.locator('.sharing-local-plan .saved-page-card[data-id="'+plan.id+'"]').click();
-  await picturesRequested;await slowPage.locator('#chart-more summary').click();await slowPage.getByRole('button',{name:'Printer dialog',exact:true}).click();assert.equal(await slowPage.evaluate(()=>window.printCalls),0,'Printing must wait while the artwork is loading');
+  await picturesRequested;await openPrintOptions(slowPage);await slowPage.getByRole('button',{name:'Printer dialog',exact:true}).click();assert.equal(await slowPage.evaluate(()=>window.printCalls),0,'Printing must wait while the artwork is loading');
   releasePictures();await slowPage.waitForFunction(()=>window.printCalls===1);await slow.close();
   }
-  console.log('PASS: optional room design in color and black/white on phone/desktop and Letter/Tabloid PDFs, uniform name backgrounds, contained artwork, stable positions/focus, original drawing restored, persistent preference and unchanged chart data.');console.log('Artifacts: '+output);
+  console.log('PASS: optional room design in color and black/white on phone/desktop and Letter/Legal/Tabloid PDFs, proportional chairs, uniform name backgrounds, contained artwork, stable positions/focus, original drawing restored, persistent preference and unchanged chart data.');console.log('Artifacts: '+output);
   }finally{await browser.close();if(!remote)server.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;server.close();});

@@ -2094,6 +2094,12 @@ the tables' color and their tabletop material in illustrated Room design. Custom
 bookcase label backgrounds share their fixture fill. Black & white stays white.
 These flat fills are independent of the illustrated Room design materials.
 
+Regular chairs use the same rounded outline as Room design, with no illustrated
+fill, piping or shadow. Keep table and Rav chair proportions on fixed and Auto fit
+paper, including Legal, while tables still spread across the printable width.
+Center the paper correction on each chair so it stays aligned with its seat.
+Preserve saved geometry, assignments and pillar-blocked chair positions.
+
 Room design is a display switch remembered separately for each chart on this
 device, outside shared chart data. New charts start with it off. Resolve the
 choice from the active chart on every render and print, including folder opens,
