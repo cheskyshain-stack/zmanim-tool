@@ -2072,7 +2072,9 @@ display choice is remembered separately for each chart on this device, outside
 shared chart data, with new charts off. It works with Initials, Reserved and
 Room design in both print styles. Keep accessible seat positions and editor
 navigation labels. The Rav always displays **Rav** and has no seat editor,
-assignment target or editable label. Skip it in Tab navigation and seat-picker
+assignment target or editable label. Its fixed place is excluded from the Room
+layout seat total and seated count. The current room shows 171 usable table seats;
+available seats already exclude the Rav. Skip it in Tab navigation and seat-picker
 lists. Retain any legacy Rav name, assignment and object label in stored data;
 do not clear them as a migration. The existing room footprint is retained.
 `tests/seats-open-seats.cjs` verifies these controls, both print paths, phone and

@@ -59,8 +59,9 @@ New charts use the current 36-table room, with nine tables in each column.
 A and D run from 1 to 9; B and C skip 7 and continue through 10. The added A7
 and D7 sit before the entrance walkway, with the existing front tables retained
 in front of them. A9 has three seats; A8, C1, C2, B6 and C6 have four. Other tables
-have five. The room has 172 usable seats including the Rav, with two chair
-positions blocked by pillars. Each new chart starts with no names or assignments.
+have five. The room has 171 usable table seats, plus the Rav's separate place;
+two chair positions blocked by pillars are excluded. Each new chart starts with
+no names or assignments.
 Seat numbers are hidden on the chart and printouts. **Open seats** adds **Open**
 to empty, available seats and is remembered for each chart on this device. The
 Rav label is fixed and cannot be assigned a different name from the editor.
