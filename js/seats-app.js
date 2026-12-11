@@ -499,8 +499,8 @@ function seatsStart(root, auth, updates) {
     deleteSelection = new Set([...deleteSelection].filter(id => plan().people.some(person => person.id === id)));
     if (!plan().people.length) deletingNames = false;
     overflowTables = new Set();
-    const current = plan(), assigned = seatsAssigned(current), unset = current.tables.filter(table => table.count === null).length;
-    const capacity = seatsItems(current).reduce((total, table) => total + seatsUsableCount(current, table), 0);
+    const current = plan(), assigned = new Set(current.tables.flatMap(table => table.seats).filter(Boolean)), unset = current.tables.filter(table => table.count === null).length;
+    const capacity = current.tables.reduce((total, table) => total + seatsUsableCount(current, table), 0);
     const available = current.tables.reduce((total, table) => total + table.seats.filter((id, index) => !id && !seatsSeatBlocked(current, table.id, index)).length, 0);
     const room = diagram();
     const printNotes = seatsPrintNotes(current);
