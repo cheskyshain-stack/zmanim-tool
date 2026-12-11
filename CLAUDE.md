@@ -1242,6 +1242,10 @@ Export/Import in Settings moves it between devices.
   beside the weekday. Read these labels from the existing calendar helpers in English;
   keep section keys, grouping, and minyan calculations independent of the labels. Use
   the same labels in notices for days whose full schedule has not been supplied.
+- On the public weekly page, candle lighting starts the Shabbos or Yom Tov
+  subheading rather than waiting for the first minyan. Apply this to every
+  candle-lighting row, including later holiday nights and future years. Keep
+  chronological time order, minyan calculations and room marks unchanged.
 - Open donation forms get a 48rem page cap and reach the card edges on phones. Give the
   cross-origin form at least a 360px internal viewport and scale it to the available
   width, keeping the visible height and vertical scrolling. Resize the existing frame

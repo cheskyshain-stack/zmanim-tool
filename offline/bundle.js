@@ -24503,16 +24503,14 @@ function renderWeeklyReader(container, { showing, index, state, settings, serial
     }
     const hasNext=section.events.some(e=>e.next);
     const dates=(section.combined ? [...new Set(section.events.map(e=>e.serial))].sort((a,b)=>a-b) : [section.serial]).map(serial=>dateFromSerial(serial).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric'})).join(' / ');
-    /* A heading names a real day's own minyanim, so a lone זמן like הדלקת נרות - sorted back
-       into its true clock position just above, ahead of a real event still counted as the
-       day before it - never starts one on its own. It prints under whichever heading is
-       already showing and lets the next real event decide if that heading has changed. */
-    let lastRealTitle=null;
+    // Candle lighting starts the Shabbos or Yom Tov heading, even before its first minyan.
+    // Other auxiliary zmanim keep the heading already showing.
+    let lastTitle=null;
     const rowsHtml=rows.map((row)=>{
       let heading='';
-      if(!row.auxiliary){
-        if(row.sectionTitle && row.sectionTitle!==lastRealTitle) heading=`<h3 class="reader-agenda-subheading">${escAttr(row.sectionTitle)}</h3>`;
-        lastRealTitle=row.sectionTitle;
+      if(!row.auxiliary || /הדלקת/.test(row.name)){
+        if(row.sectionTitle && row.sectionTitle!==lastTitle) heading=`<h3 class="reader-agenda-subheading">${escAttr(row.sectionTitle)}</h3>`;
+        lastTitle=row.sectionTitle;
       }
       return `${heading}<div class="reader-agenda-row"><div class="reader-agenda-label"><span lang="he" dir="rtl">${escAttr(row.name)}</span></div><div class="reader-times">${row.events.map(readerTimeHtml).join('')}</div>${readerSubHtml(row.subs)}</div>`;
     }).join('');
