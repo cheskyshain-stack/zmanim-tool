@@ -117,7 +117,7 @@ const server = http.createServer((req, res) => {
       assert.match(await dialog.locator('.luach-candle-location').innerText(), /Beverly Hills/);
       assert.equal(await dialog.locator('.luach-candle-clock').innerText(), '5:44 PM');
       assert.equal(await dialog.locator('.luach-candle-zone').innerText(), 'Pacific Daylight Time');
-      assert.equal(await dialog.locator('.luach-candle-countdown').innerText(), 'in 13 hours 27 minutes');
+      assert.equal(await dialog.locator('.luach-candle-countdown').innerText(), '13h 27m');
       assert(!((await dialog.innerText()).includes('minutes before sunset')), 'The removed explanation stays off the popup');
       assert(!(await input.evaluate(el => el === document.activeElement)), 'Valid submission dismisses the input keyboard');
       assert.equal(await trigger().locator('.luach-next-time').innerText(), shulTime);
@@ -128,7 +128,7 @@ const server = http.createServer((req, res) => {
       assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), 'The dialog fits without sideways scrolling');
       await page.screenshot({ path: path.join(output, 'result-' + width + '.png'), fullPage: true });
       await page.clock.fastForward(61000);
-      assert.notEqual(await dialog.locator('.luach-candle-countdown').innerText(), 'in 13 hours 27 minutes', 'The popup countdown refreshes while it stays open');
+      assert.notEqual(await dialog.locator('.luach-candle-countdown').innerText(), '13h 27m', 'The popup countdown refreshes while it stays open');
       assert(await dialog.isVisible(), 'Minute refresh preserves the dialog');
       assert.equal(await input.inputValue(), '90210');
       assert.equal(await trigger().locator('.luach-next-time').innerText(), shulTime);
@@ -209,7 +209,7 @@ const server = http.createServer((req, res) => {
       assert.equal(await dialog.locator('.luach-candle-countdown').innerText(), 'now');
       await page.clock.setSystemTime(new Date('2026-10-30T21:44:00Z'));
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      assert.equal(await dialog.locator('.luach-candle-countdown').innerText(), 'Candle lighting has passed');
+      assert.equal(await dialog.locator('.luach-candle-countdown').innerText(), '6:00 ago');
       if (width === 1440) {
         const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
         assert(await dialog.isHidden(), 'Printing dismisses the popup');

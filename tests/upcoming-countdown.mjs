@@ -7,17 +7,17 @@ const today = minutes => howFar({ in: minutes, daysOff: 0 });
 
 test('same-day minyan countdowns keep remaining minutes with compact units', () => {
   for (const [minutes, text] of [
-    [125, 'In 2h 5m'], [90, 'In 1h 30m'],
-    [61, 'In 1h 1m'], [121, 'In 2h 1m'],
-    [1439, 'In 23h 59m'],
+    [125, '2h 5m'], [90, '1h 30m'],
+    [61, '1h 1m'], [121, '2h 1m'],
+    [1439, '23h 59m'],
   ]) assert.equal(today(minutes), text);
 });
 
 test('round up once before splitting hours, omitting zero minutes', () => {
   for (const [minutes, text] of [
-    [125.1, 'In 2h 6m'], [119.1, 'In 2h'],
-    [120, 'In 2h'], [60, 'In 1h'], [59.1, 'In 1h'],
-    [59, 'In 59m'], [1, 'In 1m'], [0.1, 'In 1m'],
+    [125.1, '2h 6m'], [119.1, '2h'],
+    [120, '2h'], [60, '1h'], [59.1, '1h'],
+    [59, '59m'], [1, '1m'], [0.1, '1m'],
   ]) assert.equal(today(minutes), text);
 });
 
@@ -31,7 +31,7 @@ test('arrival, start grace, and passed candle times retain their wording', () =>
 
 test('later dates keep their day labels and near-midnight times keep minutes', () => {
   assert.equal(howFar({ in: 125, daysOff: 1 }), 'tomorrow');
-  assert.equal(howFar({ in: 10, daysOff: 1 }), 'In 10m');
+  assert.equal(howFar({ in: 10, daysOff: 1 }), '10m');
   assert.equal(howFar({ in: 3000, daysOff: 2,
     serial: excelSerial(new Date('2026-10-12T00:00:00Z')) }), 'Monday');
 });
@@ -39,7 +39,7 @@ test('later dates keep their day labels and near-midnight times keep minutes', (
 
 test('candle warning switches to seconds at ten minutes and keeps counting after arrival', () => {
   for (const [ms, text, urgent] of [
-    [600001, 'in 11 minutes', false],
+    [600001, '11m', false],
     [600000, '10:00', true],
     [599000, '9:59', true],
     [1001, '0:02', true], [1000, '0:01', true],

@@ -32,7 +32,8 @@ const server=http.createServer((req,res)=>{
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',r=>r.request().url().startsWith(origin+'/')||r.request().url().startsWith('data:')?r.continue():r.abort());
    await page.addInitScript(()=>localStorage.setItem('zmanim-nocount','1'));
-   await page.clock.install({time:new Date(instant-600000)});
+   await page.clock.install({time:new Date(instant-601000)});
+   await page.clock.pauseAt(new Date(instant-600000));
    await page.goto(origin+'/?count=off');
    const label=page.locator('.luach-next-box.is-candles .luach-next-countdown');
    await label.waitFor();
