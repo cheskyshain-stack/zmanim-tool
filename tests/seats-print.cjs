@@ -11,7 +11,7 @@ const server=http.createServer((request,response)=>{
   response.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.png':'image/png'})[path.extname(file)]||'application/octet-stream');response.end(fs.readFileSync(file));
 });
 const edgeNames=[['A1',0,'Front Left'],['D1',4,'Front Right'],['A8',0,'Back Left'],['D8',4,'Back Right'],['B9',4,'Middle Left'],['C9',4,'Middle Right']];
-const inspectPdf=String.raw`
+const inspectPdf=fs.readFileSync(path.join(__dirname,'helpers/seats-chair-geometry.py'),'utf8')+String.raw`
 import json,sys,xml.etree.ElementTree as ET
 import fitz
 from PIL import Image,ImageChops
@@ -40,6 +40,7 @@ front_ratio=(float(front.attrib['xMax'])-float(front.attrib['xMin']))/(float(fro
 vertical=next(word for word in words if word.text=='Sefarim')
 vertical_ratio=(float(vertical.attrib['yMax'])-float(vertical.attrib['yMin']))/(float(vertical.attrib['xMax'])-float(vertical.attrib['xMin']))
 document=fitz.open(sys.argv[6]);pdf_page=document[0]
+check_chair_geometry(pdf_page)
 rectangles=[item[1] for drawing in pdf_page.get_drawings() if drawing['type'] in ('s','fs') for item in drawing['items'] if item[0]=='re']
 # Locate the actual shtender around its Rav label, including native scaling and margins.
 rav=next(word for word in words if word.text=='Rav')
@@ -64,7 +65,7 @@ for label in ['Square Pillar']:
     surfaces=[rect for rect in rectangles if rect.contains(fixture_center) and 4<rect.width<70 and 4<rect.height<70]
     assert len(surfaces)==1, ('Square fixture surface missing',label,surfaces)
     assert abs(surfaces[0].width-surfaces[0].height)<.15, ('Fixture must stay square on this paper',label,surfaces)
-print(json.dumps({'marginsInches':[round(value,3) for value in margins],'frontWordRatio':front_ratio,'verticalWordRatio':vertical_ratio,'shtenderSquare':True,'bimahSquare':True,'pillarSquare':True,'bottomEdgeComplete':True,'textWithinPage':True}))
+print(json.dumps({'marginsInches':[round(value,3) for value in margins],'frontWordRatio':front_ratio,'verticalWordRatio':vertical_ratio,'chairProportions':True,'shtenderSquare':True,'bimahSquare':True,'pillarSquare':True,'bottomEdgeComplete':True,'textWithinPage':True}))
 `;
 (async()=>{
   if(!remote)await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -136,6 +137,6 @@ print(json.dumps({'marginsInches':[round(value,3) for value in margins],'frontWo
       }
       await context.close();
     }
-    console.log('PASS: full chart, corner names and bottom cabinets stay on one page. Bimah, pillars, amud and shtender stay square on native Letter, Tabloid, Legal, A4 and A5, including browser zoom and larger margins. Lettering proportions are retained on phone and desktop.');console.log('Artifacts: '+output);
+    console.log('PASS: full chart, corner names and bottom cabinets stay on one page. Bimah, pillars, amud and shtender stay square on native Letter, Tabloid, Legal, A4 and A5, including browser zoom and larger margins. Chair and lettering proportions are retained on phone and desktop.');console.log('Artifacts: '+output);
   }finally{await browser.close();server.close();}
 })().catch(error=>{console.error(error);server.close();process.exitCode=1;});

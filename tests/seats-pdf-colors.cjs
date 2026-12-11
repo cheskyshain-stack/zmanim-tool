@@ -8,7 +8,7 @@ const server=http.createServer((req,res)=>{
   if(fs.existsSync(file)&&fs.statSync(file).isDirectory())file=path.join(file,'index.html');if(!fs.existsSync(file)){res.statusCode=404;return res.end();}
   res.setHeader('content-type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.ttf':'font/ttf','.wasm':'application/wasm','.png':'image/png','.jpg':'image/jpeg'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));
 });
-const inspect=String.raw`
+const inspect=fs.readFileSync(path.join(__dirname,'helpers/seats-chair-geometry.py'),'utf8')+String.raw`
 import fitz,sys,numpy as np,json,re
 d=fitz.open(sys.argv[1]);rgb=sys.argv[2]=='RGB';designed=sys.argv[3]=='1';mono=sys.argv[4]=='1';roster=sys.argv[5]=='1'
 assert len(d)==1
@@ -19,6 +19,7 @@ if not roster and sys.argv[6]=='1':
 text=''.join(p.get_text().split());assert 'YosefCohen' in text and 'משהכהן' in text
 assert all(not p.search_for(label) for label in ['ARON','KODESH','Amud','Bimah']), 'Landmark captions must stay blank in either PDF format'
 if not designed and not roster:
+ check_chair_geometry(p)
  drawings=p.get_drawings()
  if rgb:assert all(max(drawing['color'])<.001 or min(drawing['color'])>.999 for drawing in drawings if drawing.get('color')), 'Flat-room RGB outlines must use solid black rather than blue-gray'
  name=p.search_for('Yosef Cohen')[0]
