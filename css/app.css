@@ -2328,7 +2328,6 @@ main:has(.luach-next) .luach-masthead { margin-bottom: 1.3rem; }
   display: flex; align-items: center; justify-content: center; gap: 0.32rem;
   margin: 0.3rem 0 auto; font-size: 0.86rem; color: var(--tone-ink);
 }
-.luach-next-wait { width: 0.95rem; height: 0.95rem; flex: none; }
 
 /* One question decides both whether the time shares the line and whether the rule between
    them is drawn, because the two have to agree.
@@ -2429,8 +2428,7 @@ main:has(.luach-next) .luach-masthead { margin-bottom: 1.3rem; }
 }
 .luach-next.is-paired .luach-next-body,
 .luach-next.is-paired .luach-next-main { display: contents; }
-.luach-next.is-paired .luach-next-mark,
-.luach-next.is-paired .luach-next-wait { display: none; }
+.luach-next.is-paired .luach-next-mark { display: none; }
 .luach-next.is-paired .luach-next-time { grid-row: 3; border: 0; padding: 0; }
 .luach-next.is-paired .luach-next-description {
   grid-row: 2; min-height: 2rem; align-content: center; align-items: baseline;
