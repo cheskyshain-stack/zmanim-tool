@@ -11,10 +11,11 @@
 import { resolveSettings } from '../settings.js';
 import { keepPosition } from './keep-position.js';
 import { weekEndsMins } from '../upcoming.js';
-import { buildSheetPages, buildCombinedChartPages, chartPaperFitter } from './sheet-view.js';
+import { buildSheetPages, buildCombinedChartPages, chartPaperFitter, stackSheetPages } from './sheet-view.js';
 import { chartPrintLayout, chartPrintLayoutHtml, rememberChartPrintLayout, isCombinedChartLayout, chartPrintSize } from './chart-print-layout.js';
 import { wireCombinedChartPrint } from './combined-chart-print.js';
-import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName } from './print-page.js';
+import { printButtonHtml, wirePrintButton, setPrintPage, printDocumentName, printDocument } from './print-page.js';
+import { publicChartPrintChoice, rememberPublicChartPrint, openChartPrintOptions } from './chart-print-options.js';
 import { pdfButtonHtml, wirePdfButton } from './pdf-page.js';
 import { splitWeeksIntoPages } from '../pagination.js';
 import { currentSerial, wireSwipe, wireSecretTaps, navUnlocked, unlockNav } from './nav-helpers.js';
@@ -177,10 +178,10 @@ export function spreadLabel(spread) {
  *  then a frame too early and stayed wrong. Re-fit when the fonts land, and once more on
  *  the next frame for anything else that settles late. Every pass starts by clearing what
  *  the last one set, so re-running it is not cumulative. */
-function fitChartToWindow(pagesEl, printSize, combinedPrint) {
+function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = false) {
   let disposed = false, frame;
   const fit = pagesEl.parentElement;
-  const fitPaper = chartPaperFitter(pagesEl, { height: printSize.height, combined: combinedPrint });
+  const fitPaper = chartPaperFitter(pagesEl, { height: stackedPrint ? 5.5 : printSize.height, combined: combinedPrint });
   const apply = () => keepPosition(pagesEl.parentElement, () => {
     if (disposed || !document.body.contains(pagesEl)) return;
     pagesEl.style.transform = '';
@@ -221,13 +222,15 @@ function fitChartToWindow(pagesEl, printSize, combinedPrint) {
  *    - highlightCurrentWeek: screen-only indicators for the congregation page
  *    - showUpcoming: show the newly released pair above the previous pair
  *    - moladToggle: offer the congregation's independent compact Molad preference
+ *    - printOptions: choose separate or paired sheets before opening native print
  *    - swipe: false for an embed that already has its own swipe handler
  *    - confine: hide browsing until the reader uses the three-tap gesture */
 export function renderChartBrowser(container, state, opts = {}) {
   container._chartCurrentWeekCleanup?.();
-  const { empty = 'Nothing has been published yet.', swipe = true, confine = false, highlightCurrentWeek = false, showUpcoming = false, moladToggle = false } = opts;
+  const { empty = 'Nothing has been published yet.', swipe = true, confine = false, highlightCurrentWeek = false, showUpcoming = false, moladToggle = false, printOptions = false } = opts;
   const disposers = [];
-  const clearDraw = () => { disposers.splice(0).forEach(dispose => dispose()); container._weekSwipeOff?.(); };
+  let closePrintOptions;
+  const clearDraw = () => { closePrintOptions?.(); closePrintOptions = null; disposers.splice(0).forEach(dispose => dispose()); container._weekSwipeOff?.(); };
   const cleanup = () => clearDraw();
   container._chartCurrentWeekCleanup = cleanup;
   const spreads = chartSpreads(state);
@@ -237,7 +240,9 @@ export function renderChartBrowser(container, state, opts = {}) {
   const liveKey = selection => `${selection.current}:${selection.upcoming}`;
   const defaultIndex = selection => selection.upcoming ?? selection.current;
   let at = defaultIndex(liveSelection());
-  let printLayout = chartPrintLayout();
+  const printChoice = printOptions ? publicChartPrintChoice() : null;
+  let printLayout = printChoice?.layout || chartPrintLayout();
+  let sharedLetterhead = printChoice?.letterhead === 'shared';
   let showMolad = moladToggle && publicMoladChoice();
   // A visitor's compact display choice never reads or changes the admin's Molad settings.
   const chartState = moladToggle ? { ...state, settings: { ...state.settings, moladFormat: 'compact' } } : state;
@@ -251,6 +256,7 @@ export function renderChartBrowser(container, state, opts = {}) {
     const previous = at === defaultIndex(selection) && selection.upcoming !== null ? spreads[selection.current] : null;
     const activeLayout = spread.weekday ? printLayout : 'separate';
     const combinedPrint = isCombinedChartLayout(activeLayout);
+    const stackedPrint = activeLayout === 'stacked';
     const printSize = chartPrintSize(activeLayout);
     setPrintPage(printSize.css, () => printDocumentName(pdfName(spreadLabel(spread).english), spread.sheet.hebrewYear));
     const label = spreadLabel(spread);
@@ -288,6 +294,7 @@ export function renderChartBrowser(container, state, opts = {}) {
     // window.print before its preview has finished reading the document.
     const selectPrint = scope => container.querySelectorAll('.chart-spread').forEach(section => section.classList.toggle('is-chart-print-hidden', section !== scope));
     const watchWeek = () => {
+      if (container.querySelector('.chart-print-dialog[open]')) return false;
       const next = liveSelection();
       if (confine && !navUnlocked() && (defaultIndex(next) !== at || liveKey(next) !== displayedKey)) {
         at = defaultIndex(next); draw(); return true;
@@ -297,15 +304,31 @@ export function renderChartBrowser(container, state, opts = {}) {
     function fill(scope, entry, printId, pdfId, watch) {
       const pagesEl = scope.querySelector('.pages');
       const shabbos = combinedPrint ? buildCombinedChartPages(entry.sheet, entry.weekday, chartState, { readOnly: true, showMolad, printLayout: activeLayout })
-        : buildSheetPages(entry.sheet, chartState, { readOnly: true, showMolad });
-      const chol = combinedPrint ? [] : buildSheetPages(entry.weekday, chartState, { readOnly: true });
-      for (const page of [shabbos[entry.index], chol[entry.index]]) if (page) pagesEl.appendChild(page);
-      disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint));
+        : buildSheetPages(entry.sheet, chartState, { readOnly: true, showMolad, stacked: stackedPrint });
+      const chol = combinedPrint ? [] : buildSheetPages(entry.weekday, chartState, { readOnly: true, stacked: stackedPrint });
+      if (stackedPrint) pagesEl.append(...stackSheetPages([shabbos[entry.index]], [chol[entry.index]], { sharedLetterhead }));
+      else for (const page of [shabbos[entry.index], chol[entry.index]]) if (page) pagesEl.appendChild(page);
+      disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint));
       if (highlightCurrentWeek) disposers.push(wireChartCurrentWeek(scope, state, settings, watch));
-      scope.querySelector(`#${printId}`)?.addEventListener('click', () => selectPrint(scope));
-      wirePrintButton(scope, printId, () => printDocumentName(pdfName(spreadLabel(entry).english), entry.sheet.hebrewYear));
+      const printName = () => printDocumentName(pdfName(spreadLabel(entry).english), entry.sheet.hebrewYear);
+      if (printOptions) scope.querySelector(`#${printId}`)?.addEventListener('click', () => {
+        closePrintOptions?.();
+        const previousPrint = scope.hasAttribute('data-chart-previous');
+        closePrintOptions = openChartPrintOptions(container, { layout: activeLayout, letterhead: sharedLetterhead ? 'shared' : 'each',
+          canStack: Boolean(entry.weekday), buttonId: printId, onPrint: choice => {
+            printLayout = choice.layout; sharedLetterhead = choice.letterhead === 'shared';
+            rememberPublicChartPrint(choice);
+            draw();
+            selectPrint(previousPrint ? container.querySelector('[data-chart-previous]') : container.querySelector('[data-chart-current]') || container);
+            printDocument(printName);
+          } });
+      });
+      else {
+        scope.querySelector(`#${printId}`)?.addEventListener('click', () => selectPrint(scope));
+        wirePrintButton(scope, printId, printName);
+      }
       wirePdfButton(scope, { id: pdfId, host: () => pagesEl, name: () => pdfName(spreadLabel(entry).english),
-        sheet: '.page', orientation: 'landscape', size: [printSize.width, printSize.height] });
+        sheet: stackedPrint ? '.chart-stacked-sheet' : '.page', orientation: stackedPrint ? 'portrait' : 'landscape', size: [printSize.width, printSize.height] });
       if (held) wireSecretTaps(pagesEl, () => { unlockNav(); draw(); });
     }
     fill(primary, spread, 'print-btn', 'pdf-btn', watchWeek);

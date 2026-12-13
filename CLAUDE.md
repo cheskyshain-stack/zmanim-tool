@@ -535,7 +535,14 @@ general notes and room key from both charts. Reclaim the removed letterhead's sp
 for the tables. Switching back restores both copies on screen and paper.
 Fit every half at paper size before screen scaling and use the existing SVG print
 viewport for the whole portrait sheet so phone printing does not shrink it again.
-Public charts and the admin chart browser keep separate landscape pages.
+The admin chart browser keeps separate landscape pages. The congregation's Print
+button first opens a native dialog with the same two layout and letterhead toggles.
+Only its final Print button applies the choice and opens native print. Cancel, Escape
+and backdrop dismissal keep the chart unchanged. Remember the accepted choice in
+`zmanim-public-chart-print`, independently of admin settings and old combined choices.
+Use the same stacking, room keys, paper fitting and SVG print viewport as Saved copies.
+Keep compact Molad, current-week decoration and printing the previous released pair
+working in both layouts. Print only the selected pair, with its own date/year filename.
 The congregation's `/chart/` enables `highlightCurrentWeek` on the chart browser.
 Show a gold This week badge, light row bands and a pointer in each page's right
 margin. Draw them outside `.pages`, as a screen-only sibling, without modifying

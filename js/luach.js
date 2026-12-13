@@ -77,7 +77,7 @@ const openedAt = Date.now();
 let lastInteraction = openedAt;
 const tabIsStale = () => Date.now() - openedAt >= REFRESH_AFTER_MS;
 const donationPanelOpen = () => Boolean(document.querySelector('.luach-give-frame:not([hidden])'));
-const publicDialogOpen = () => Boolean(main.querySelector('.luach-candle-dialog[open], .luach-info-dialog[open]'));
+const publicDialogOpen = () => Boolean(main.querySelector('.luach-candle-dialog[open], .luach-info-dialog[open], .chart-print-dialog[open]'));
 
 /** What it takes to land back where the reader was. The page itself needs nothing saved -
  *  reload() repeats the same address - so this is only the scroll position and, on
@@ -816,7 +816,7 @@ function renderChartPage(published) {
   openTheDoor();
   // Put the newly released part above the previous chart. Three taps open
   // browsing the remaining parts without changing either chart’s release dates.
-  chartViewCleanup = renderChartBrowser(main.querySelector('#chart-host'), state, { confine: true, highlightCurrentWeek: true, showUpcoming: true, moladToggle: true });
+  chartViewCleanup = renderChartBrowser(main.querySelector('#chart-host'), state, { confine: true, highlightCurrentWeek: true, showUpcoming: true, moladToggle: true, printOptions: true });
 }
 
 /** Campaigns come first; each owns its payment choices and recipient details. */

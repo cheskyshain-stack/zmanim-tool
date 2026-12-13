@@ -12,7 +12,7 @@ export function clearCombinedChartPrint() {
 function prepareCombinedChartPrint() {
   clearCombinedChartPrint();
   const pages = [...document.querySelectorAll('.pages > .page.is-combined-chart, .pages > .chart-stacked-sheet')]
-    .filter(page => !page.classList.contains('page-excluded') && page.getClientRects().length);
+    .filter(page => !page.classList.contains('page-excluded') && !page.closest('.chart-spread.is-chart-print-hidden') && page.getClientRects().length);
   if (!pages.length) return;
   const run = document.createElement('div');
   run.id = COMBINED_PRINT_ID;

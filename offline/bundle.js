@@ -6518,6 +6518,74 @@ function stackChartPages(shabbosPages, weekdayPages, { sharedLetterhead = false 
   });
 }
 
+// ==== ui/chart-print-options.js ====
+const CHOICE_KEY = 'zmanim-public-chart-print';
+let fallback = { layout: 'separate', letterhead: 'each' };
+const normalize = value => ({ layout: value?.layout === 'stacked' ? 'stacked' : 'separate',
+  letterhead: value?.letterhead === 'shared' ? 'shared' : 'each' });
+
+function publicChartPrintChoice() {
+  try { return normalize(JSON.parse(localStorage.getItem(CHOICE_KEY)) || fallback); }
+  catch { return { ...fallback }; }
+}
+
+function rememberPublicChartPrint(choice) {
+  fallback = normalize(choice);
+  try { localStorage.setItem(CHOICE_KEY, JSON.stringify(fallback)); } catch { /* Keep the choice for this visit. */ }
+}
+
+/** Choose before opening native print. Cancel never changes the chart or preference. */
+function openChartPrintOptions(root, { layout, letterhead, canStack, buttonId, onPrint }) {
+  let choice = normalize({ layout: canStack ? layout : 'separate', letterhead }), disposed = false;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'chart-print-dialog no-print';
+  dialog.setAttribute('aria-labelledby', 'public-chart-print-title');
+  dialog.innerHTML = `<h2 id="public-chart-print-title">Print chart</h2>
+    ${canStack ? `<div class="poster-bar-switch">${switchHtml('public-chart-layout', 'Print layout', [
+      { value: 'separate', label: 'Separate pages', on: choice.layout === 'separate' },
+      { value: 'stacked', label: 'One page', on: choice.layout === 'stacked' },
+    ])}</div>
+    <div class="poster-bar-switch" data-print-letterhead${choice.layout === 'stacked' ? '' : ' hidden'}>${switchHtml('public-chart-letterhead', 'Header and footer', [
+      { value: 'each', label: 'Each chart', on: choice.letterhead === 'each' },
+      { value: 'shared', label: 'One per sheet', on: choice.letterhead === 'shared' },
+    ])}</div>` : ''}
+    <p class="chart-print-paper"></p>
+    <div class="chart-print-actions"><button type="button" data-print-cancel>Cancel</button>
+      <button type="button" class="btn-primary" data-print-confirm>Print</button></div>`;
+  const update = () => {
+    const shared = dialog.querySelector('[data-print-letterhead]');
+    if (shared) shared.hidden = choice.layout !== 'stacked';
+    dialog.querySelector('.chart-print-paper').textContent = choice.layout === 'stacked'
+      ? 'One portrait Letter page, Shabbos above Weekday. Use 1 page per sheet in your printer settings.'
+      : canStack ? 'Two landscape Letter pages, one for each chart.' : 'One landscape Letter page.';
+  };
+  update();
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    root.querySelector(`#${buttonId}`)?.focus({ preventScroll: true });
+  };
+  dialog.addEventListener('close', dispose);
+  dialog.querySelector('[data-print-cancel]').addEventListener('click', dispose);
+  dialog.addEventListener('click', event => {
+    if (event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dispose();
+  });
+  wireSwitch(dialog, 'public-chart-layout', value => { choice.layout = value; update(); });
+  wireSwitch(dialog, 'public-chart-letterhead', value => { choice.letterhead = value; });
+  dialog.querySelector('[data-print-confirm]').addEventListener('click', () => {
+    dispose();
+    onPrint(choice);
+  });
+  root.append(dialog);
+  dialog.showModal();
+  dialog.querySelector('input:checked, [data-print-confirm]')?.focus({ preventScroll: true });
+  return dispose;
+}
+
 // ==== ui/nav-helpers.js ====
 // Small pieces of navigation that more than one view needs.
 //
@@ -12676,7 +12744,7 @@ function clearCombinedChartPrint() {
 function prepareCombinedChartPrint() {
   clearCombinedChartPrint();
   const pages = [...document.querySelectorAll('.pages > .page.is-combined-chart, .pages > .chart-stacked-sheet')]
-    .filter(page => !page.classList.contains('page-excluded') && page.getClientRects().length);
+    .filter(page => !page.classList.contains('page-excluded') && !page.closest('.chart-spread.is-chart-print-hidden') && page.getClientRects().length);
   if (!pages.length) return;
   const run = document.createElement('div');
   run.id = COMBINED_PRINT_ID;
@@ -14246,6 +14314,13 @@ function buildSheetPages(sheet, state, { readOnly = false, showMolad = false, sp
   });
 }
 
+/** Use one physical sheet for a matching pair, with its room key covering both charts. */
+function stackSheetPages(shabbosPages, weekdayPages, options) {
+  const frames = stackChartPages(shabbosPages, weekdayPages, options);
+  for (const frame of frames) if (frame.classList.contains('has-shared-letterhead')) fillChartLocationLegend(frame);
+  return frames;
+}
+
 /** Join the existing rendered cells by date, keeping their rules, saved values and
  * explanation attributes. A weekday-only holiday row keeps an empty Shabbos side. */
 function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
@@ -14704,9 +14779,7 @@ function renderSheet(container, state, sheet, onChange) {
   }) : buildPagesFor(primarySheet);
   const companionPages = combinedPrint ? [] : buildPagesFor(weekdaySheet);
   if (stackedPrint) {
-    const frames = stackChartPages(primaryPages, companionPages, { sharedLetterhead });
-    for (const frame of frames) if (frame.classList.contains('has-shared-letterhead')) fillChartLocationLegend(frame);
-    pagesEl.append(...frames);
+    pagesEl.append(...stackSheetPages(primaryPages, companionPages, { sharedLetterhead }));
   }
   else for (let i = 0; i < Math.max(primaryPages.length, companionPages.length); i++) {
     if (primaryPages[i]) pagesEl.appendChild(primaryPages[i]);
@@ -15656,6 +15729,7 @@ function nl2br(str) {
 
 
 
+
 const PUBLIC_MOLAD_KEY = 'zmanim-public-chart-molad';
 let publicMoladFallback = false;
 function publicMoladChoice() {
@@ -15810,10 +15884,10 @@ function spreadLabel(spread) {
  *  then a frame too early and stayed wrong. Re-fit when the fonts land, and once more on
  *  the next frame for anything else that settles late. Every pass starts by clearing what
  *  the last one set, so re-running it is not cumulative. */
-function fitChartToWindow(pagesEl, printSize, combinedPrint) {
+function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = false) {
   let disposed = false, frame;
   const fit = pagesEl.parentElement;
-  const fitPaper = chartPaperFitter(pagesEl, { height: printSize.height, combined: combinedPrint });
+  const fitPaper = chartPaperFitter(pagesEl, { height: stackedPrint ? 5.5 : printSize.height, combined: combinedPrint });
   const apply = () => keepPosition(pagesEl.parentElement, () => {
     if (disposed || !document.body.contains(pagesEl)) return;
     pagesEl.style.transform = '';
@@ -15854,13 +15928,15 @@ function fitChartToWindow(pagesEl, printSize, combinedPrint) {
  *    - highlightCurrentWeek: screen-only indicators for the congregation page
  *    - showUpcoming: show the newly released pair above the previous pair
  *    - moladToggle: offer the congregation's independent compact Molad preference
+ *    - printOptions: choose separate or paired sheets before opening native print
  *    - swipe: false for an embed that already has its own swipe handler
  *    - confine: hide browsing until the reader uses the three-tap gesture */
 function renderChartBrowser(container, state, opts = {}) {
   container._chartCurrentWeekCleanup?.();
-  const { empty = 'Nothing has been published yet.', swipe = true, confine = false, highlightCurrentWeek = false, showUpcoming = false, moladToggle = false } = opts;
+  const { empty = 'Nothing has been published yet.', swipe = true, confine = false, highlightCurrentWeek = false, showUpcoming = false, moladToggle = false, printOptions = false } = opts;
   const disposers = [];
-  const clearDraw = () => { disposers.splice(0).forEach(dispose => dispose()); container._weekSwipeOff?.(); };
+  let closePrintOptions;
+  const clearDraw = () => { closePrintOptions?.(); closePrintOptions = null; disposers.splice(0).forEach(dispose => dispose()); container._weekSwipeOff?.(); };
   const cleanup = () => clearDraw();
   container._chartCurrentWeekCleanup = cleanup;
   const spreads = chartSpreads(state);
@@ -15870,7 +15946,9 @@ function renderChartBrowser(container, state, opts = {}) {
   const liveKey = selection => `${selection.current}:${selection.upcoming}`;
   const defaultIndex = selection => selection.upcoming ?? selection.current;
   let at = defaultIndex(liveSelection());
-  let printLayout = chartPrintLayout();
+  const printChoice = printOptions ? publicChartPrintChoice() : null;
+  let printLayout = printChoice?.layout || chartPrintLayout();
+  let sharedLetterhead = printChoice?.letterhead === 'shared';
   let showMolad = moladToggle && publicMoladChoice();
   // A visitor's compact display choice never reads or changes the admin's Molad settings.
   const chartState = moladToggle ? { ...state, settings: { ...state.settings, moladFormat: 'compact' } } : state;
@@ -15884,6 +15962,7 @@ function renderChartBrowser(container, state, opts = {}) {
     const previous = at === defaultIndex(selection) && selection.upcoming !== null ? spreads[selection.current] : null;
     const activeLayout = spread.weekday ? printLayout : 'separate';
     const combinedPrint = isCombinedChartLayout(activeLayout);
+    const stackedPrint = activeLayout === 'stacked';
     const printSize = chartPrintSize(activeLayout);
     setPrintPage(printSize.css, () => printDocumentName(pdfName(spreadLabel(spread).english), spread.sheet.hebrewYear));
     const label = spreadLabel(spread);
@@ -15921,6 +16000,7 @@ function renderChartBrowser(container, state, opts = {}) {
     // window.print before its preview has finished reading the document.
     const selectPrint = scope => container.querySelectorAll('.chart-spread').forEach(section => section.classList.toggle('is-chart-print-hidden', section !== scope));
     const watchWeek = () => {
+      if (container.querySelector('.chart-print-dialog[open]')) return false;
       const next = liveSelection();
       if (confine && !navUnlocked() && (defaultIndex(next) !== at || liveKey(next) !== displayedKey)) {
         at = defaultIndex(next); draw(); return true;
@@ -15930,15 +16010,31 @@ function renderChartBrowser(container, state, opts = {}) {
     function fill(scope, entry, printId, pdfId, watch) {
       const pagesEl = scope.querySelector('.pages');
       const shabbos = combinedPrint ? buildCombinedChartPages(entry.sheet, entry.weekday, chartState, { readOnly: true, showMolad, printLayout: activeLayout })
-        : buildSheetPages(entry.sheet, chartState, { readOnly: true, showMolad });
-      const chol = combinedPrint ? [] : buildSheetPages(entry.weekday, chartState, { readOnly: true });
-      for (const page of [shabbos[entry.index], chol[entry.index]]) if (page) pagesEl.appendChild(page);
-      disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint));
+        : buildSheetPages(entry.sheet, chartState, { readOnly: true, showMolad, stacked: stackedPrint });
+      const chol = combinedPrint ? [] : buildSheetPages(entry.weekday, chartState, { readOnly: true, stacked: stackedPrint });
+      if (stackedPrint) pagesEl.append(...stackSheetPages([shabbos[entry.index]], [chol[entry.index]], { sharedLetterhead }));
+      else for (const page of [shabbos[entry.index], chol[entry.index]]) if (page) pagesEl.appendChild(page);
+      disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint));
       if (highlightCurrentWeek) disposers.push(wireChartCurrentWeek(scope, state, settings, watch));
-      scope.querySelector(`#${printId}`)?.addEventListener('click', () => selectPrint(scope));
-      wirePrintButton(scope, printId, () => printDocumentName(pdfName(spreadLabel(entry).english), entry.sheet.hebrewYear));
+      const printName = () => printDocumentName(pdfName(spreadLabel(entry).english), entry.sheet.hebrewYear);
+      if (printOptions) scope.querySelector(`#${printId}`)?.addEventListener('click', () => {
+        closePrintOptions?.();
+        const previousPrint = scope.hasAttribute('data-chart-previous');
+        closePrintOptions = openChartPrintOptions(container, { layout: activeLayout, letterhead: sharedLetterhead ? 'shared' : 'each',
+          canStack: Boolean(entry.weekday), buttonId: printId, onPrint: choice => {
+            printLayout = choice.layout; sharedLetterhead = choice.letterhead === 'shared';
+            rememberPublicChartPrint(choice);
+            draw();
+            selectPrint(previousPrint ? container.querySelector('[data-chart-previous]') : container.querySelector('[data-chart-current]') || container);
+            printDocument(printName);
+          } });
+      });
+      else {
+        scope.querySelector(`#${printId}`)?.addEventListener('click', () => selectPrint(scope));
+        wirePrintButton(scope, printId, printName);
+      }
       wirePdfButton(scope, { id: pdfId, host: () => pagesEl, name: () => pdfName(spreadLabel(entry).english),
-        sheet: '.page', orientation: 'landscape', size: [printSize.width, printSize.height] });
+        sheet: stackedPrint ? '.chart-stacked-sheet' : '.page', orientation: stackedPrint ? 'portrait' : 'landscape', size: [printSize.width, printSize.height] });
       if (held) wireSecretTaps(pagesEl, () => { unlockNav(); draw(); });
     }
     fill(primary, spread, 'print-btn', 'pdf-btn', watchWeek);

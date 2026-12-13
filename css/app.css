@@ -5465,6 +5465,18 @@ body.is-luach #main :is(summary,a.luach-fund-row):active :is(h3,p,.luach-give-bo
 button.reader-time:focus-visible { outline: 2px solid #b88f3a; outline-offset: 4px; }
 .reader-room-dialog { width: min(22rem,calc(100% - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; margin: auto; padding: 40px 24px 28px; overflow: auto; border: 1px solid #ddd6bc; border-radius: 18px; background: #faf8f2; color: #142640; text-align: center; box-shadow: 0 16px 48px rgba(18,39,79,.22); }
 .reader-room-dialog::backdrop { background: rgba(18,39,79,.3); }
+.chart-print-dialog { width:min(26rem,calc(100% - 32px)); max-height:calc(100dvh - 32px); box-sizing:border-box; margin:auto; padding:24px; overflow:auto; border:1px solid #ddd6bc; border-radius:18px; background:#faf8f2; color:#142640; text-align:left; box-shadow:0 16px 48px rgba(18,39,79,.22); font:400 15px/1.5 Arial,sans-serif; }
+.chart-print-dialog::backdrop { background:rgba(18,39,79,.3); }
+.chart-print-dialog h2 { margin:0 0 20px; font:700 28px/1.2 Georgia,serif; }
+.chart-print-dialog .poster-bar-switch { margin-bottom:18px; width:100%; justify-items:stretch; }
+.chart-print-dialog .week-switch { box-sizing:border-box; width:100%; }
+.chart-print-dialog .week-switch-side { display:flex; align-items:center; justify-content:center; box-sizing:border-box; min-width:0; min-height:44px; padding:8px 12px; white-space:normal; }
+.chart-print-dialog .week-switch:focus-within { outline:2px solid #a88b43; outline-offset:2px; }
+.chart-print-dialog [hidden] { display:none !important; }
+.chart-print-paper { margin:0 0 20px; color:#586474; }
+.chart-print-actions { display:flex; gap:12px; }
+.chart-print-actions button { flex:1; min-width:0; min-height:44px; border:1px solid #ddd6bc; border-radius:12px; background:#fff; color:#142640; font:700 15px/1.4 Arial,sans-serif; }
+.chart-print-dialog .chart-print-actions .btn-primary { background:#142b46; border-color:#142b46; color:#fff; }
 .reader-room-dialog .reader-room-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #586474; font: 400 28px/1 Arial,sans-serif; cursor: pointer; }
 .reader-room-close:focus-visible { outline: 2px solid #b88f3a; }
 .reader-room-service { margin: 0 0 8px; font-size: 1rem; }

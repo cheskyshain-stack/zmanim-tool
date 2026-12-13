@@ -157,6 +157,13 @@ export function buildSheetPages(sheet, state, { readOnly = false, showMolad = fa
   });
 }
 
+/** Use one physical sheet for a matching pair, with its room key covering both charts. */
+export function stackSheetPages(shabbosPages, weekdayPages, options) {
+  const frames = stackChartPages(shabbosPages, weekdayPages, options);
+  for (const frame of frames) if (frame.classList.contains('has-shared-letterhead')) fillChartLocationLegend(frame);
+  return frames;
+}
+
 /** Join the existing rendered cells by date, keeping their rules, saved values and
  * explanation attributes. A weekday-only holiday row keeps an empty Shabbos side. */
 export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
@@ -615,9 +622,7 @@ export function renderSheet(container, state, sheet, onChange) {
   }) : buildPagesFor(primarySheet);
   const companionPages = combinedPrint ? [] : buildPagesFor(weekdaySheet);
   if (stackedPrint) {
-    const frames = stackChartPages(primaryPages, companionPages, { sharedLetterhead });
-    for (const frame of frames) if (frame.classList.contains('has-shared-letterhead')) fillChartLocationLegend(frame);
-    pagesEl.append(...frames);
+    pagesEl.append(...stackSheetPages(primaryPages, companionPages, { sharedLetterhead }));
   }
   else for (let i = 0; i < Math.max(primaryPages.length, companionPages.length); i++) {
     if (primaryPages[i]) pagesEl.appendChild(primaryPages[i]);
