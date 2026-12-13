@@ -31,8 +31,8 @@ export function openChartPrintOptions(root, { layout, canStack, buttonId, onPrin
       <button type="button" class="btn-primary" data-print-confirm>Print</button></div>`;
   const update = () => {
     dialog.querySelector('.chart-print-paper').textContent = choice.layout === 'stacked'
-      ? 'One portrait Letter page, Shabbos above Weekday. Use 1 page per sheet in your printer settings.'
-      : canStack ? 'Two landscape Letter pages, one for each chart.' : 'One landscape Letter page.';
+      ? 'One portrait page.'
+      : canStack ? 'Two landscape pages.' : 'One landscape page.';
     clearPreview?.();
     clearPreview = preview(dialog.querySelector('.chart-print-preview .pages'), choice.layout);
     dialog.querySelector('.chart-print-preview').scrollTop = 0;
