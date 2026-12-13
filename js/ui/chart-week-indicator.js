@@ -46,15 +46,18 @@ export function wireChartCurrentWeek(container, state, settings, onWeekChange) {
     for (const row of rows) {
       const rect = row.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
-      // The standing Shacharis panel belongs to every week. Leave it unshaded.
+      // Draw one continuous band, with the standing Shacharis panel covering it.
+      // Clip only the panel's actual rectangle, including its first/last-row inset.
       const panel = row.closest('.page').querySelector('.shacharis-panel')?.getBoundingClientRect();
       const cut = panel && panel.top < rect.bottom && panel.bottom > rect.top && panel.left > rect.left && panel.right < rect.right;
-      const segments = cut ? [[rect.left, panel.left], [panel.right, rect.right]] : [[rect.left, rect.right]];
-      for (const [left, right] of segments) {
-        const band = document.createElement('div'); band.className = 'chart-current-week-band';
-        Object.assign(band.style, { left: `${left - base.left}px`, top: `${rect.top - base.top}px`, width: `${right - left}px`, height: `${rect.height}px` });
-        layer.append(band);
+      const band = document.createElement('div'); band.className = 'chart-current-week-band';
+      Object.assign(band.style, { left: `${rect.left - base.left}px`, top: `${rect.top - base.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+      if (cut) {
+        const left = panel.left - rect.left, right = panel.right - rect.left;
+        const top = Math.max(0, panel.top - rect.top), bottom = Math.min(rect.height, panel.bottom - rect.top);
+        band.style.clipPath = `path(evenodd, "M 0 0 H ${rect.width} V ${rect.height} H 0 Z M ${left} ${top} H ${right} V ${bottom} H ${left} Z")`;
       }
+      layer.append(band);
       const arrow = document.createElement('div'); arrow.className = 'chart-current-week-arrow';
       const edge = row.closest('.page').getBoundingClientRect().right;
       const margin = Math.max(0, edge - rect.right), gap = Math.min(5, margin / 5);

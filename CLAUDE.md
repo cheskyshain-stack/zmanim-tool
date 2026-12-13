@@ -524,7 +524,10 @@ choices. The legacy combined renderer remains internal; no live chart picker use
 The congregation's `/chart/` enables `highlightCurrentWeek` on the chart browser.
 Show a gold This week badge, light row bands and a pointer in each page's right
 margin. Draw them outside `.pages`, as a screen-only sibling, without modifying
-the printable tables or their cells. Leave the standing Weekday Shacharis panel
+the printable tables or their cells. Draw each band continuously behind the standing
+Shacharis box, masking only the box's actual rectangle so there are no inner gold
+end borders and the band continues across the space above/below the inset box.
+Leave the standing Weekday Shacharis panel
 unshaded. Follow the shul's clock, Website preview and the existing end-of-week
 rule from the last printed Shabbos minyan. If the week has no row in the displayed
 chart, omit the indicator rather than marking a later week. Resize/font changes
