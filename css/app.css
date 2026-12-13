@@ -5465,7 +5465,9 @@ body.is-luach #main :is(summary,a.luach-fund-row):active :is(h3,p,.luach-give-bo
 button.reader-time:focus-visible { outline: 2px solid #b88f3a; outline-offset: 4px; }
 .reader-room-dialog { width: min(22rem,calc(100% - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; margin: auto; padding: 40px 24px 28px; overflow: auto; border: 1px solid #ddd6bc; border-radius: 18px; background: #faf8f2; color: #142640; text-align: center; box-shadow: 0 16px 48px rgba(18,39,79,.22); }
 .reader-room-dialog::backdrop { background: rgba(18,39,79,.3); }
-.chart-print-dialog { width:min(26rem,calc(100% - 32px)); max-height:calc(100dvh - 32px); box-sizing:border-box; margin:auto; padding:24px; overflow:auto; border:1px solid #ddd6bc; border-radius:18px; background:#faf8f2; color:#142640; text-align:left; box-shadow:0 16px 48px rgba(18,39,79,.22); font:400 15px/1.5 Arial,sans-serif; }
+.chart-print-dialog { width:min(44rem,calc(100% - 32px)); height:min(50rem,calc(100dvh - 32px)); max-height:calc(100dvh - 32px); box-sizing:border-box; margin:auto; padding:20px; overflow:auto; border:1px solid #ddd6bc; border-radius:18px; background:#faf8f2; color:#142640; text-align:left; box-shadow:0 16px 48px rgba(18,39,79,.22); font:400 15px/1.5 Arial,sans-serif; }
+.chart-print-dialog[open] { display:flex; flex-direction:column; }
+.chart-print-dialog > :not(.chart-print-preview) { flex:none; }
 .chart-print-dialog::backdrop { background:rgba(18,39,79,.3); }
 .chart-print-dialog h2 { margin:0 0 20px; font:700 28px/1.2 Georgia,serif; }
 .chart-print-dialog .poster-bar-switch { margin-bottom:18px; width:100%; justify-items:stretch; }
@@ -5474,6 +5476,10 @@ button.reader-time:focus-visible { outline: 2px solid #b88f3a; outline-offset: 4
 .chart-print-dialog .week-switch:focus-within { outline:2px solid #a88b43; outline-offset:2px; }
 .chart-print-dialog [hidden] { display:none !important; }
 .chart-print-paper { margin:0 0 20px; color:#586474; }
+.chart-print-preview { flex:1; min-height:100px; overflow:auto; overscroll-behavior:contain; padding:8px; margin:0 0 16px; border:1px solid #ded8c7; border-radius:8px; background:#e9e7e1; }
+.chart-print-preview .pages-fit { width:100%; }
+.chart-print-preview .pages > .page,.chart-print-preview .pages > .chart-stacked-sheet { margin-bottom:0.15in; }
+.chart-print-preview:focus-visible { outline:2px solid #a88b43; outline-offset:2px; }
 .chart-print-actions { display:flex; gap:12px; }
 .chart-print-actions button { flex:1; min-width:0; min-height:44px; border:1px solid #ddd6bc; border-radius:12px; background:#fff; color:#142640; font:700 15px/1.4 Arial,sans-serif; }
 .chart-print-dialog .chart-print-actions .btn-primary { background:#142b46; border-color:#142b46; color:#fff; }

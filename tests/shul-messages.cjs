@@ -31,9 +31,9 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    assert.equal(await page.locator('[data-cal-message-alerts]').isVisible(),true,'Phone alerts stay available');
    const geometry=await page.evaluate(()=>{
     const feed=document.querySelector('.cal-announcement-feed'),bar=document.querySelector('.cal-messages-toolbar');
-    return {overflow:document.documentElement.scrollWidth>innerWidth,remaining:feed.scrollHeight-feed.scrollTop-feed.clientHeight,bar:bar.getBoundingClientRect().toJSON(),height:innerHeight,feed:feed.getBoundingClientRect().toJSON(),bodyHeight:document.documentElement.scrollHeight};
+    return {overflow:document.documentElement.scrollWidth>innerWidth,remaining:feed.scrollHeight-feed.scrollTop-feed.clientHeight,unread:feed.querySelector('.cal-unread-divider')?.getBoundingClientRect().toJSON(),bar:bar.getBoundingClientRect().toJSON(),height:innerHeight,feed:feed.getBoundingClientRect().toJSON(),bodyHeight:document.documentElement.scrollHeight};
    });
-   assert.equal(geometry.overflow,false);assert.ok(geometry.remaining<20,JSON.stringify(geometry));assert.ok(geometry.bar.bottom<=geometry.height+1,JSON.stringify(geometry));assert.ok(geometry.feed.height>300,JSON.stringify(geometry));
+   assert.equal(geometry.overflow,false);assert.ok(geometry.unread?geometry.unread.top>=geometry.feed.top&&geometry.unread.bottom<=geometry.feed.bottom:geometry.remaining<20,JSON.stringify(geometry));assert.ok(geometry.bar.bottom<=geometry.height+1,JSON.stringify(geometry));assert.ok(geometry.feed.height>300,JSON.stringify(geometry));
    const ids=await page.locator('[data-announcement-id]').evaluateAll(nodes=>nodes.map(node=>node.dataset.announcementId));assert.deepEqual([...ids].sort(),ids,'Messages are oldest first');
    await page.screenshot({path:path.join(screens,'viewer-'+width+'.png')});
    if(width===375){

@@ -97,7 +97,8 @@ Do not rename session storage keys, the Durable Object, PWA id, or the phone-ale
 service worker scope. Existing accounts and push subscriptions must keep working.
 The main admin's legacy calendar tab opens this same messages-only renderer.
 Show the matching public header, oldest messages first, latest at the bottom,
-initially scrolled to the latest. Keep the bottom Phone alerts, Latest and account
+initially scrolled to the first unread message, or Latest when there are none.
+Keep the bottom Phone alerts, Latest and account
 controls, read tracking, source wording, history cutoff, imports and shared API.
 Calendar grid/events/Google connection controls stay hidden. Archived calendar code
 and stored events remain for recovery. `CALENDAR_EVENTS_ENABLED=false` pauses event
@@ -536,7 +537,12 @@ for the tables. Switching back restores both copies on screen and paper.
 Fit every half at paper size before screen scaling and use the existing SVG print
 viewport for the whole portrait sheet so phone printing does not shrink it again.
 The admin chart browser keeps separate landscape pages. The congregation's Print
-button first opens a native dialog with the same two layout and letterhead toggles.
+button first opens a native dialog with only a Two pages / One page toggle and a
+live preview built from the selected pair's original announced cells. Each physical
+page has one header and one footer: One page always consolidates them, while Two
+pages retains each chart's own. Do not show a public header/footer option; admin
+Saved copies retains its independent choice. Keep preview controls/actions reachable
+on phones and dispose its fitting listeners before native print or dismissal.
 Only its final Print button applies the choice and opens native print. Cancel, Escape
 and backdrop dismissal keep the chart unchanged. Remember the accepted choice in
 `zmanim-public-chart-print`, independently of admin settings and old combined choices.
@@ -1513,6 +1519,13 @@ until viewed. Late read requests cannot clear newer announcements. Refresh count
 on focus/visibility and every 30 seconds, with a button for new posts in an open
 feed. Stop timers and observers on logout or navigation. This feed does not publish
 calendar information or activate the separate phone-notification feature.
+Opening Shul Messages scrolls to the first unread message, with an Unread divider
+and Unread labels retained for this visit even after receipts are saved. Keep this
+visual set only in memory, separate from account read markers. Refreshing or leaving
+and reopening starts a new set from the server's current read flags; unseen messages
+remain unread. If needed, fetch older pages to include the first unread, but never
+during prerender. With no unread messages, open at Latest. Keep Latest, older-page
+anchors, new-message updates, edits, deletes and unsent drafts working without jumps.
 Every announcement displays Shul as its author, including legacy records. Project
 the label in API responses without rewriting old stored author identity. All owners
 and calendar editors can edit any active announcement. Keep its ID, original creation

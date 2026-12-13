@@ -242,7 +242,7 @@ export function renderChartBrowser(container, state, opts = {}) {
   let at = defaultIndex(liveSelection());
   const printChoice = printOptions ? publicChartPrintChoice() : null;
   let printLayout = printChoice?.layout || chartPrintLayout();
-  let sharedLetterhead = printChoice?.letterhead === 'shared';
+  const sharedLetterhead = printOptions;
   let showMolad = moladToggle && publicMoladChoice();
   // A visitor's compact display choice never reads or changes the admin's Molad settings.
   const chartState = moladToggle ? { ...state, settings: { ...state.settings, moladFormat: 'compact' } } : state;
@@ -314,9 +314,17 @@ export function renderChartBrowser(container, state, opts = {}) {
       if (printOptions) scope.querySelector(`#${printId}`)?.addEventListener('click', () => {
         closePrintOptions?.();
         const previousPrint = scope.hasAttribute('data-chart-previous');
-        closePrintOptions = openChartPrintOptions(container, { layout: activeLayout, letterhead: sharedLetterhead ? 'shared' : 'each',
-          canStack: Boolean(entry.weekday), buttonId: printId, onPrint: choice => {
-            printLayout = choice.layout; sharedLetterhead = choice.letterhead === 'shared';
+        closePrintOptions = openChartPrintOptions(container, { layout: activeLayout,
+          canStack: Boolean(entry.weekday), buttonId: printId, preview: (pages, layout) => {
+            const stacked = layout === 'stacked';
+            const shabbos = buildSheetPages(entry.sheet, chartState, { readOnly: true, showMolad, stacked });
+            const weekday = buildSheetPages(entry.weekday, chartState, { readOnly: true, stacked });
+            pages.replaceChildren();
+            if (stacked) pages.append(...stackSheetPages([shabbos[entry.index]], [weekday[entry.index]], { sharedLetterhead: true }));
+            else for (const page of [shabbos[entry.index], weekday[entry.index]]) if (page) pages.append(page);
+            return fitChartToWindow(pages, chartPrintSize(layout), false, stacked);
+          }, onPrint: choice => {
+            printLayout = choice.layout;
             rememberPublicChartPrint(choice);
             draw();
             selectPrint(previousPrint ? container.querySelector('[data-chart-previous]') : container.querySelector('[data-chart-current]') || container);

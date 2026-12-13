@@ -199,7 +199,7 @@ async function startChrome(profile,width) {
           assert.equal(views,1);
           await waitFor(()=>messageOpens===1);
           assert.equal(messageOpens,1,'The real opening is recorded once after activation');
-          await browser.until(`(()=>{const feed=document.querySelector('.cal-announcement-feed');return feed&&feed.scrollHeight-feed.scrollTop-feed.clientHeight<20;})()`);
+          await browser.until(`(()=>{const feed=document.querySelector('.cal-announcement-feed'),marker=feed?.querySelector('.cal-unread-divider');if(!marker)return false;const box=feed.getBoundingClientRect(),line=marker.getBoundingClientRect();return line.top>=box.top&&line.bottom<=box.bottom;})()`);
         } else {
           await browser.until(`!!document.querySelector('.cal-login h2') && document.querySelector('.cal-login h2').textContent === ${JSON.stringify(scenario.fragment ? 'Choose your password' : 'Shul Messages sign in')}`);
           if(!role)assert(!calls.some(c => c.path === '/api/announcements'),'No private messages without sign-in');
