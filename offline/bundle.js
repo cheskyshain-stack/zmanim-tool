@@ -6395,6 +6395,76 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
   };
 }
 
+// ==== ui/switch.js ====
+// A setting with two answers, as a switch.
+//
+// Lived in ui/week-view.js while This week was the only screen with one. The Posters bar
+// wants the same control now, so it moved here rather than being written twice: two
+// switches that look alike and behave differently is worse than either of them.
+//
+// The classes are still .week-switch-*, which is where they were first written and where
+// their CSS still lives in app.css. Renaming them would touch the congregation site's
+// overrides as well, for nothing a reader of either file would gain.
+
+/** A setting with two answers, as a switch: both sides on the screen, the chosen one
+ *  filled in and the fill sliding across when the other is pressed.
+ *
+ *  A dropdown hides one of two answers behind a tap, and on a phone opening it throws the
+ *  system picker up over the page; a button that toggles hides the other answer behind its
+ *  own label, so you have to work out what it will become from what it currently says. A
+ *  switch shows both and the state at the same time.
+ *
+ *  Real radio buttons under the labels, not two <button>s keeping track between them. That
+ *  is what a browser already understands as "one of these": the arrow keys move between the
+ *  two, a screen reader says "1 of 2", and the checked one is the browser's own state
+ *  rather than a class this code has to remember to take off the other one.
+ *
+ *  Each side is one word where it can be. The label carries the question and the sides
+ *  answer it, so the two read as one sentence: writing the whole thing out on both sides
+ *  ("שבת, then weekday") is what the dropdown did, and side by side that is the same words
+ *  twice. Hebrew goes in a <bdi>: it sits in an otherwise-LTR line and would otherwise be
+ *  reordered against what is around it.
+ *
+ *  `name` is the radio group's name and the stem of every id, so two switches on one page
+ *  cannot capture each other's presses.
+ *
+ *  Two sides or three. Three is for a question whose answers are one axis rather than a
+ *  yes and a no: the Posters bar asks for one sheet, a sheet each, or all on one, which is
+ *  three points on how much goes on how much paper and not two questions stacked. */
+function switchHtml(name, question, sides) {
+  const side = ({ value, label, on }) => `
+    <input type="radio" name="${name}" id="${name}-${value}" value="${value}"
+      class="week-switch-radio"${on ? ' checked' : ''}>
+    <label class="week-switch-side" for="${name}-${value}">${label}</label>`;
+  // The question and the switch are siblings rather than the switch being wrapped in a row
+  // of its own, so that switches stacked in a panel can share one grid and line their
+  // tracks up with each other. aria-labelledby does not care how they are nested.
+  // is-three or is-four when there are more than two answers, which is all the thumb needs to
+  // know: how much of the track it covers, and how many places it has to stop. Counted rather
+  // than assumed, because it read `sides.length > 2 ? ' is-three'` while three was the most
+  // there were, and the first four-way switch got a thumb a third of the track wide that could
+  // not reach its fourth side. Nothing asks four questions at the moment; the counting stays
+  // right so that the next one that does is not the thing that finds this out again.
+  const many = sides.length > 3 ? ' is-four' : sides.length > 2 ? ' is-three' : '';
+  return `<span class="week-switch-label" id="${name}-label">${question}</span>
+    <div class="week-switch${many}" role="radiogroup" aria-labelledby="${name}-label">
+      ${sides.map(side).join('')}
+      <span class="week-switch-thumb" aria-hidden="true"></span>
+    </div>`;
+}
+
+/** Listen to one switch inside `root`, by the name it was built with.
+ *
+ *  On the group rather than on each radio, so a redraw that rebuilds the sides does not
+ *  leave a listener behind on a node nobody can see any more. */
+function wireSwitch(root, name, apply) {
+  root.querySelector(`.week-switch[aria-labelledby="${name}-label"]`)
+    ?.addEventListener('change', (e) => {
+      if (!e.target.matches('.week-switch-radio')) return;
+      apply(e.target.value);
+    });
+}
+
 // ==== ui/chart-print-layout.js ====
 const CHART_PRINT_LAYOUT_KEY = 'zmanim-chart-print-layout';
 let chartPrintLayoutFallback = null;
@@ -6420,19 +6490,30 @@ function rememberChartPrintLayout(value) {
 }
 
 function chartPrintLayoutHtml(value, canCombine = true, { allowStacked = false } = {}) {
-  if (canCombine && allowStacked) return `<label class="chart-print-layout">Print layout
-    <select id="chart-print-layout"><option value="separate"${value !== 'stacked' ? ' selected' : ''}>Separate pages</option>
-      <option value="stacked"${value === 'stacked' ? ' selected' : ''}>Shabbos + Weekday on one page</option></select></label>`;
+  if (canCombine && allowStacked) return `<div class="poster-bar-switch chart-print-layout">${switchHtml('chart-print-layout', 'Print layout', [
+    { value: 'separate', label: 'Separate pages', on: value !== 'stacked' },
+    { value: 'stacked', label: 'One page', on: value === 'stacked' },
+  ])}</div>`;
   return '<input id="chart-print-layout" class="chart-print-layout no-print" type="hidden" value="separate">';
 }
 
 /** A physical portrait sheet per matching pair, retaining each chart's original cells. */
-function stackChartPages(shabbosPages, weekdayPages) {
+function stackChartPages(shabbosPages, weekdayPages, { sharedLetterhead = false } = {}) {
   return Array.from({ length: Math.max(shabbosPages.length, weekdayPages.length) }, (_, index) => {
     const frame = document.createElement('div');
     frame.className = 'chart-stacked-sheet'; frame.dataset.chartPrintLayout = 'stacked';
     frame.dataset.pageIndex = index;
     for (const page of [shabbosPages[index], weekdayPages[index]]) if (page) frame.append(page);
+    if (sharedLetterhead && frame.children.length > 1) {
+      frame.classList.add('has-shared-letterhead');
+      const first = frame.firstElementChild, last = frame.lastElementChild;
+      // The Shabbos footer includes the saved general notes. Its room key is
+      // rebuilt from both charts after they are joined.
+      const footer = first.querySelector('.page-footer');
+      footer.querySelector('.chart-location-legend')?.remove();
+      last.querySelector('.page-header').remove();
+      last.querySelector('.page-footer').replaceWith(footer);
+    }
     return frame;
   });
 }
@@ -13453,76 +13534,6 @@ function shacharisGridHtml(html, doc = typeof document === 'undefined' ? null : 
   return `<div class="sh-sched">${rows.join('')}</div>`;
 }
 
-// ==== ui/switch.js ====
-// A setting with two answers, as a switch.
-//
-// Lived in ui/week-view.js while This week was the only screen with one. The Posters bar
-// wants the same control now, so it moved here rather than being written twice: two
-// switches that look alike and behave differently is worse than either of them.
-//
-// The classes are still .week-switch-*, which is where they were first written and where
-// their CSS still lives in app.css. Renaming them would touch the congregation site's
-// overrides as well, for nothing a reader of either file would gain.
-
-/** A setting with two answers, as a switch: both sides on the screen, the chosen one
- *  filled in and the fill sliding across when the other is pressed.
- *
- *  A dropdown hides one of two answers behind a tap, and on a phone opening it throws the
- *  system picker up over the page; a button that toggles hides the other answer behind its
- *  own label, so you have to work out what it will become from what it currently says. A
- *  switch shows both and the state at the same time.
- *
- *  Real radio buttons under the labels, not two <button>s keeping track between them. That
- *  is what a browser already understands as "one of these": the arrow keys move between the
- *  two, a screen reader says "1 of 2", and the checked one is the browser's own state
- *  rather than a class this code has to remember to take off the other one.
- *
- *  Each side is one word where it can be. The label carries the question and the sides
- *  answer it, so the two read as one sentence: writing the whole thing out on both sides
- *  ("שבת, then weekday") is what the dropdown did, and side by side that is the same words
- *  twice. Hebrew goes in a <bdi>: it sits in an otherwise-LTR line and would otherwise be
- *  reordered against what is around it.
- *
- *  `name` is the radio group's name and the stem of every id, so two switches on one page
- *  cannot capture each other's presses.
- *
- *  Two sides or three. Three is for a question whose answers are one axis rather than a
- *  yes and a no: the Posters bar asks for one sheet, a sheet each, or all on one, which is
- *  three points on how much goes on how much paper and not two questions stacked. */
-function switchHtml(name, question, sides) {
-  const side = ({ value, label, on }) => `
-    <input type="radio" name="${name}" id="${name}-${value}" value="${value}"
-      class="week-switch-radio"${on ? ' checked' : ''}>
-    <label class="week-switch-side" for="${name}-${value}">${label}</label>`;
-  // The question and the switch are siblings rather than the switch being wrapped in a row
-  // of its own, so that switches stacked in a panel can share one grid and line their
-  // tracks up with each other. aria-labelledby does not care how they are nested.
-  // is-three or is-four when there are more than two answers, which is all the thumb needs to
-  // know: how much of the track it covers, and how many places it has to stop. Counted rather
-  // than assumed, because it read `sides.length > 2 ? ' is-three'` while three was the most
-  // there were, and the first four-way switch got a thumb a third of the track wide that could
-  // not reach its fourth side. Nothing asks four questions at the moment; the counting stays
-  // right so that the next one that does is not the thing that finds this out again.
-  const many = sides.length > 3 ? ' is-four' : sides.length > 2 ? ' is-three' : '';
-  return `<span class="week-switch-label" id="${name}-label">${question}</span>
-    <div class="week-switch${many}" role="radiogroup" aria-labelledby="${name}-label">
-      ${sides.map(side).join('')}
-      <span class="week-switch-thumb" aria-hidden="true"></span>
-    </div>`;
-}
-
-/** Listen to one switch inside `root`, by the name it was built with.
- *
- *  On the group rather than on each radio, so a redraw that rebuilds the sides does not
- *  leave a listener behind on a node nobody can see any more. */
-function wireSwitch(root, name, apply) {
-  root.querySelector(`.week-switch[aria-labelledby="${name}-label"]`)
-    ?.addEventListener('change', (e) => {
-      if (!e.target.matches('.week-switch-radio')) return;
-      apply(e.target.value);
-    });
-}
-
 // ==== ui/calc-cell.js ====
 // One cell of a chart, opened up: each time in it, and what made that time.
 //
@@ -14597,6 +14608,7 @@ function renderSheet(container, state, sheet, onChange) {
   const paddingSheets = [sheet, companion].filter(Boolean);
   const printLayout = companion && sheet.style.chartPrintLayout === 'stacked' ? 'stacked' : 'separate';
   const stackedPrint = printLayout === 'stacked';
+  const sharedLetterhead = stackedPrint && sheet.style.stackedLetterhead === 'shared';
   const padY = stackedPrint ? 'stackedPaddingY' : 'paddingY', padX = stackedPrint ? 'stackedPaddingX' : 'paddingX';
   const originalY = stackedPrint ? 0.15 : 0.35, originalX = stackedPrint ? 0.15 : 0.5;
   const originalPadding = (field, original) => paddingSheets.every(target =>
@@ -14610,12 +14622,16 @@ function renderSheet(container, state, sheet, onChange) {
   container.innerHTML = `
     <div class="sheet-toolbar no-print">
       <button id="back-btn">&larr; Back</button>
-      ${chartPrintLayoutHtml(printLayout, Boolean(companion), { allowStacked: true })}
       <button id="print-btn" class="btn-primary" title="Opens the print dialog, where the destination can be a printer or Save as PDF">Print / Save as PDF</button>
     </div>
     <div id="chart-layout-panel" class="panel no-print">
       <div class="panel-body">
         <div class="poster-bar">
+          ${chartPrintLayoutHtml(printLayout, Boolean(companion), { allowStacked: true })}
+          ${stackedPrint ? `<div class="poster-bar-switch">${switchHtml('chart-letterhead', 'Header and footer', [
+            { value: 'each', label: 'Each chart', on: !sharedLetterhead },
+            { value: 'shared', label: 'One per sheet', on: sharedLetterhead },
+          ])}</div>` : ''}
           ${chartMarginControl('chart-pad-y', 'Top and bottom padding', chartPad(sheet.style[padY], originalY), originalY, originalPadding(padY, originalY))}
           ${chartMarginControl('chart-pad-x', 'Left and right padding', chartPad(sheet.style[padX], originalX), originalX, originalPadding(padX, originalX))}
           ${winterSheet ? `<div class="poster-bar-switch">${switchHtml('chart-dst-headers', 'Spring clock change', [
@@ -14636,7 +14652,7 @@ function renderSheet(container, state, sheet, onChange) {
           ])}</div>` : ''}
           <details id="chart-settings-help" class="chart-settings-help">
             <summary>Explain settings</summary>
-            ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
+            ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. One per sheet puts a single header at the top and footer at the bottom, keeping both charts\' room explanations and saved notes. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
             <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
@@ -14653,10 +14669,17 @@ function renderSheet(container, state, sheet, onChange) {
   useStraightHebrewQuotes(container);
   container.querySelector('#back-btn').addEventListener('click', () => onChange({ back: true }));
   wirePrintButton(container);
-  container.querySelector('#chart-print-layout').addEventListener('change', event => {
+  wireSwitch(container, 'chart-print-layout', value => {
     for (const target of paddingSheets) {
       if (!target.style) target.style = { ...state.settings.sheetStyle };
-      target.style.chartPrintLayout = event.target.value === 'stacked' ? 'stacked' : 'separate';
+      target.style.chartPrintLayout = value === 'stacked' ? 'stacked' : 'separate';
+    }
+    onChange({ save: true });
+  });
+  wireSwitch(container, 'chart-letterhead', value => {
+    for (const target of paddingSheets) {
+      if (!target.style) target.style = { ...state.settings.sheetStyle };
+      target.style.stackedLetterhead = value === 'shared' ? 'shared' : 'each';
     }
     onChange({ save: true });
   });
@@ -14680,7 +14703,11 @@ function renderSheet(container, state, sheet, onChange) {
     showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(primarySheet?.style?.splitSpringDst), printLayout,
   }) : buildPagesFor(primarySheet);
   const companionPages = combinedPrint ? [] : buildPagesFor(weekdaySheet);
-  if (stackedPrint) pagesEl.append(...stackChartPages(primaryPages, companionPages));
+  if (stackedPrint) {
+    const frames = stackChartPages(primaryPages, companionPages, { sharedLetterhead });
+    for (const frame of frames) if (frame.classList.contains('has-shared-letterhead')) fillChartLocationLegend(frame);
+    pagesEl.append(...frames);
+  }
   else for (let i = 0; i < Math.max(primaryPages.length, companionPages.length); i++) {
     if (primaryPages[i]) pagesEl.appendChild(primaryPages[i]);
     if (companionPages[i]) pagesEl.appendChild(companionPages[i]);
@@ -14786,7 +14813,7 @@ function renderSheet(container, state, sheet, onChange) {
   // Persists sheet.style as the app's "last used" style too, so the next *newly
   // generated* sheet starts from it (see generate-view.js / settings.js sheetStyle).
   const commit = () => {
-    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, ...sharedStyle } = sheet.style;
+    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, stackedLetterhead, ...sharedStyle } = sheet.style;
     state.settings.sheetStyle = { ...sharedStyle,
       splitSpringDst: winterSheet ? Boolean(winterSheet.style.splitSpringDst) : Boolean(state.settings.sheetStyle.splitSpringDst),
     };
@@ -15011,22 +15038,28 @@ function syncHeaderRowHeight(pagesEl) {
       });
       sizeFullSeasonColumns(page);
       const style = getComputedStyle(page);
-      const paddingTop = header.getBoundingClientRect().top - page.getBoundingClientRect().top;
+      const paddingTop = header ? header.getBoundingClientRect().top - page.getBoundingClientRect().top : parseFloat(style.paddingTop) || 0;
       const paddingBottom = parseFloat(style.paddingBottom) || 0;
-      const headerGap = tables[0].getBoundingClientRect().top - header.getBoundingClientRect().bottom;
-      const footerGap = footer.getBoundingClientRect().top - tables.at(-1).getBoundingClientRect().bottom;
+      const headerGap = header ? tables[0].getBoundingClientRect().top - header.getBoundingClientRect().bottom : 0;
+      const footerGap = footer ? footer.getBoundingClientRect().top - tables.at(-1).getBoundingClientRect().bottom : 0;
       return { page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap,
-        top: paddingTop + header.getBoundingClientRect().height + headerGap,
+        group: page.parentElement.classList.contains('has-shared-letterhead') ? `${Boolean(header)}:${Boolean(footer)}` : 'each',
+        top: paddingTop + (header?.getBoundingClientRect().height || 0) + headerGap,
         height: page.classList.contains('is-stacked-chart-half') ? 5.5 * 96 : 8.5 * 96,
-        bottom: (page.classList.contains('is-stacked-chart-half') ? 5.5 : 8.5) * 96 - paddingBottom - footer.getBoundingClientRect().height - footerGap };
+        bottom: (page.classList.contains('is-stacked-chart-half') ? 5.5 : 8.5) * 96 - paddingBottom - (footer?.getBoundingClientRect().height || 0) - footerGap };
     });
-    // Whole CSS pixels keep the shared frame stable through table border rounding.
-    const top = Math.ceil(Math.max(...layouts.map(layout => layout.top)));
-    const bottom = Math.floor(Math.min(...layouts.map(layout => layout.bottom)));
-    const chartHeight = Math.max(0, bottom - top);
-    layouts.forEach(({ page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap, height: paperHeight }) => {
-      header.style.height = (top - paddingTop - headerGap) + 'px';
-      footer.style.height = (paperHeight - bottom - paddingBottom - footerGap) + 'px';
+    // Shared letterhead gives the top and bottom charts different usable areas.
+    // Align matching halves across the job without reserving their removed copies.
+    const bounds = new Map(layouts.map(({ group }) => {
+      const matching = layouts.filter(layout => layout.group === group);
+      return [group, { top: Math.ceil(Math.max(...matching.map(layout => layout.top))),
+        bottom: Math.floor(Math.min(...matching.map(layout => layout.bottom))) }];
+    }));
+    layouts.forEach(({ page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap, group, height: paperHeight }) => {
+      const { top, bottom } = bounds.get(group);
+      const chartHeight = Math.max(0, bottom - top);
+      if (header) header.style.height = (top - paddingTop - headerGap) + 'px';
+      if (footer) footer.style.height = (paperHeight - bottom - paddingBottom - footerGap) + 'px';
       const borders = tables.map(table => table.getBoundingClientRect().height
         - [...table.rows].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0));
       if (page.classList.contains('is-flexible-chart')) {

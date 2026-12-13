@@ -1,3 +1,5 @@
+import { switchHtml } from './switch.js';
+
 const CHART_PRINT_LAYOUT_KEY = 'zmanim-chart-print-layout';
 let chartPrintLayoutFallback = null;
 
@@ -22,19 +24,30 @@ export function rememberChartPrintLayout(value) {
 }
 
 export function chartPrintLayoutHtml(value, canCombine = true, { allowStacked = false } = {}) {
-  if (canCombine && allowStacked) return `<label class="chart-print-layout">Print layout
-    <select id="chart-print-layout"><option value="separate"${value !== 'stacked' ? ' selected' : ''}>Separate pages</option>
-      <option value="stacked"${value === 'stacked' ? ' selected' : ''}>Shabbos + Weekday on one page</option></select></label>`;
+  if (canCombine && allowStacked) return `<div class="poster-bar-switch chart-print-layout">${switchHtml('chart-print-layout', 'Print layout', [
+    { value: 'separate', label: 'Separate pages', on: value !== 'stacked' },
+    { value: 'stacked', label: 'One page', on: value === 'stacked' },
+  ])}</div>`;
   return '<input id="chart-print-layout" class="chart-print-layout no-print" type="hidden" value="separate">';
 }
 
 /** A physical portrait sheet per matching pair, retaining each chart's original cells. */
-export function stackChartPages(shabbosPages, weekdayPages) {
+export function stackChartPages(shabbosPages, weekdayPages, { sharedLetterhead = false } = {}) {
   return Array.from({ length: Math.max(shabbosPages.length, weekdayPages.length) }, (_, index) => {
     const frame = document.createElement('div');
     frame.className = 'chart-stacked-sheet'; frame.dataset.chartPrintLayout = 'stacked';
     frame.dataset.pageIndex = index;
     for (const page of [shabbosPages[index], weekdayPages[index]]) if (page) frame.append(page);
+    if (sharedLetterhead && frame.children.length > 1) {
+      frame.classList.add('has-shared-letterhead');
+      const first = frame.firstElementChild, last = frame.lastElementChild;
+      // The Shabbos footer includes the saved general notes. Its room key is
+      // rebuilt from both charts after they are joined.
+      const footer = first.querySelector('.page-footer');
+      footer.querySelector('.chart-location-legend')?.remove();
+      last.querySelector('.page-header').remove();
+      last.querySelector('.page-footer').replaceWith(footer);
+    }
     return frame;
   });
 }

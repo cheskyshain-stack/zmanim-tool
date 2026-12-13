@@ -519,6 +519,7 @@ export function renderSheet(container, state, sheet, onChange) {
   const paddingSheets = [sheet, companion].filter(Boolean);
   const printLayout = companion && sheet.style.chartPrintLayout === 'stacked' ? 'stacked' : 'separate';
   const stackedPrint = printLayout === 'stacked';
+  const sharedLetterhead = stackedPrint && sheet.style.stackedLetterhead === 'shared';
   const padY = stackedPrint ? 'stackedPaddingY' : 'paddingY', padX = stackedPrint ? 'stackedPaddingX' : 'paddingX';
   const originalY = stackedPrint ? 0.15 : 0.35, originalX = stackedPrint ? 0.15 : 0.5;
   const originalPadding = (field, original) => paddingSheets.every(target =>
@@ -532,12 +533,16 @@ export function renderSheet(container, state, sheet, onChange) {
   container.innerHTML = `
     <div class="sheet-toolbar no-print">
       <button id="back-btn">&larr; Back</button>
-      ${chartPrintLayoutHtml(printLayout, Boolean(companion), { allowStacked: true })}
       <button id="print-btn" class="btn-primary" title="Opens the print dialog, where the destination can be a printer or Save as PDF">Print / Save as PDF</button>
     </div>
     <div id="chart-layout-panel" class="panel no-print">
       <div class="panel-body">
         <div class="poster-bar">
+          ${chartPrintLayoutHtml(printLayout, Boolean(companion), { allowStacked: true })}
+          ${stackedPrint ? `<div class="poster-bar-switch">${switchHtml('chart-letterhead', 'Header and footer', [
+            { value: 'each', label: 'Each chart', on: !sharedLetterhead },
+            { value: 'shared', label: 'One per sheet', on: sharedLetterhead },
+          ])}</div>` : ''}
           ${chartMarginControl('chart-pad-y', 'Top and bottom padding', chartPad(sheet.style[padY], originalY), originalY, originalPadding(padY, originalY))}
           ${chartMarginControl('chart-pad-x', 'Left and right padding', chartPad(sheet.style[padX], originalX), originalX, originalPadding(padX, originalX))}
           ${winterSheet ? `<div class="poster-bar-switch">${switchHtml('chart-dst-headers', 'Spring clock change', [
@@ -558,7 +563,7 @@ export function renderSheet(container, state, sheet, onChange) {
           ])}</div>` : ''}
           <details id="chart-settings-help" class="chart-settings-help">
             <summary>Explain settings</summary>
-            ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
+            ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. One per sheet puts a single header at the top and footer at the bottom, keeping both charts\' room explanations and saved notes. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
             <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
@@ -575,10 +580,17 @@ export function renderSheet(container, state, sheet, onChange) {
   useStraightHebrewQuotes(container);
   container.querySelector('#back-btn').addEventListener('click', () => onChange({ back: true }));
   wirePrintButton(container);
-  container.querySelector('#chart-print-layout').addEventListener('change', event => {
+  wireSwitch(container, 'chart-print-layout', value => {
     for (const target of paddingSheets) {
       if (!target.style) target.style = { ...state.settings.sheetStyle };
-      target.style.chartPrintLayout = event.target.value === 'stacked' ? 'stacked' : 'separate';
+      target.style.chartPrintLayout = value === 'stacked' ? 'stacked' : 'separate';
+    }
+    onChange({ save: true });
+  });
+  wireSwitch(container, 'chart-letterhead', value => {
+    for (const target of paddingSheets) {
+      if (!target.style) target.style = { ...state.settings.sheetStyle };
+      target.style.stackedLetterhead = value === 'shared' ? 'shared' : 'each';
     }
     onChange({ save: true });
   });
@@ -602,7 +614,11 @@ export function renderSheet(container, state, sheet, onChange) {
     showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(primarySheet?.style?.splitSpringDst), printLayout,
   }) : buildPagesFor(primarySheet);
   const companionPages = combinedPrint ? [] : buildPagesFor(weekdaySheet);
-  if (stackedPrint) pagesEl.append(...stackChartPages(primaryPages, companionPages));
+  if (stackedPrint) {
+    const frames = stackChartPages(primaryPages, companionPages, { sharedLetterhead });
+    for (const frame of frames) if (frame.classList.contains('has-shared-letterhead')) fillChartLocationLegend(frame);
+    pagesEl.append(...frames);
+  }
   else for (let i = 0; i < Math.max(primaryPages.length, companionPages.length); i++) {
     if (primaryPages[i]) pagesEl.appendChild(primaryPages[i]);
     if (companionPages[i]) pagesEl.appendChild(companionPages[i]);
@@ -708,7 +724,7 @@ export function renderSheet(container, state, sheet, onChange) {
   // Persists sheet.style as the app's "last used" style too, so the next *newly
   // generated* sheet starts from it (see generate-view.js / settings.js sheetStyle).
   const commit = () => {
-    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, ...sharedStyle } = sheet.style;
+    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, stackedLetterhead, ...sharedStyle } = sheet.style;
     state.settings.sheetStyle = { ...sharedStyle,
       splitSpringDst: winterSheet ? Boolean(winterSheet.style.splitSpringDst) : Boolean(state.settings.sheetStyle.splitSpringDst),
     };
@@ -933,22 +949,28 @@ function syncHeaderRowHeight(pagesEl) {
       });
       sizeFullSeasonColumns(page);
       const style = getComputedStyle(page);
-      const paddingTop = header.getBoundingClientRect().top - page.getBoundingClientRect().top;
+      const paddingTop = header ? header.getBoundingClientRect().top - page.getBoundingClientRect().top : parseFloat(style.paddingTop) || 0;
       const paddingBottom = parseFloat(style.paddingBottom) || 0;
-      const headerGap = tables[0].getBoundingClientRect().top - header.getBoundingClientRect().bottom;
-      const footerGap = footer.getBoundingClientRect().top - tables.at(-1).getBoundingClientRect().bottom;
+      const headerGap = header ? tables[0].getBoundingClientRect().top - header.getBoundingClientRect().bottom : 0;
+      const footerGap = footer ? footer.getBoundingClientRect().top - tables.at(-1).getBoundingClientRect().bottom : 0;
       return { page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap,
-        top: paddingTop + header.getBoundingClientRect().height + headerGap,
+        group: page.parentElement.classList.contains('has-shared-letterhead') ? `${Boolean(header)}:${Boolean(footer)}` : 'each',
+        top: paddingTop + (header?.getBoundingClientRect().height || 0) + headerGap,
         height: page.classList.contains('is-stacked-chart-half') ? 5.5 * 96 : 8.5 * 96,
-        bottom: (page.classList.contains('is-stacked-chart-half') ? 5.5 : 8.5) * 96 - paddingBottom - footer.getBoundingClientRect().height - footerGap };
+        bottom: (page.classList.contains('is-stacked-chart-half') ? 5.5 : 8.5) * 96 - paddingBottom - (footer?.getBoundingClientRect().height || 0) - footerGap };
     });
-    // Whole CSS pixels keep the shared frame stable through table border rounding.
-    const top = Math.ceil(Math.max(...layouts.map(layout => layout.top)));
-    const bottom = Math.floor(Math.min(...layouts.map(layout => layout.bottom)));
-    const chartHeight = Math.max(0, bottom - top);
-    layouts.forEach(({ page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap, height: paperHeight }) => {
-      header.style.height = (top - paddingTop - headerGap) + 'px';
-      footer.style.height = (paperHeight - bottom - paddingBottom - footerGap) + 'px';
+    // Shared letterhead gives the top and bottom charts different usable areas.
+    // Align matching halves across the job without reserving their removed copies.
+    const bounds = new Map(layouts.map(({ group }) => {
+      const matching = layouts.filter(layout => layout.group === group);
+      return [group, { top: Math.ceil(Math.max(...matching.map(layout => layout.top))),
+        bottom: Math.floor(Math.min(...matching.map(layout => layout.bottom))) }];
+    }));
+    layouts.forEach(({ page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap, group, height: paperHeight }) => {
+      const { top, bottom } = bounds.get(group);
+      const chartHeight = Math.max(0, bottom - top);
+      if (header) header.style.height = (top - paddingTop - headerGap) + 'px';
+      if (footer) footer.style.height = (paperHeight - bottom - paddingBottom - footerGap) + 'px';
       const borders = tables.map(table => table.getBoundingClientRect().height
         - [...table.rows].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0));
       if (page.classList.contains('is-flexible-chart')) {
