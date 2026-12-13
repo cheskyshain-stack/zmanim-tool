@@ -527,8 +527,12 @@ Admin saved copies with a matching Weekday chart offer a Print layout toggle,
 This uses portrait Letter, Shabbos above Weekday, with each chart reflowed to 8.5 by
 5.5 inches rather than shrinking two landscape sheets. Preserve both headers, footers,
 all dates, times, room marks, Molad and overrides. Store `style.chartPrintLayout` on
-both saved companions. Its separate `stackedPaddingX/Y` default to 0.15in and must
+both saved companions. Its separate `stackedPaddingX/Y` default to 0.25in / 0.15in and must
 not replace the saved separate-page margins or become defaults for new charts.
+Every chart has at least 0.25in of side padding for printer clearance, including
+older saved copies requesting less. Apply that minimum before paper fitting and
+show the effective value in the margin control, without rewriting old saved styles.
+Check the actual PDF ink, including rules and images, stays inside the side margins.
 Its Header and footer toggle offers Each chart (the default) or One per sheet.
 Store `style.stackedLetterhead` on both companions, without changing new-chart defaults.
 One per sheet keeps only the first header and last footer, consolidating the saved
