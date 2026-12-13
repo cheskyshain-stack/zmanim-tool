@@ -35,7 +35,7 @@ const settle=page=>page.evaluate(async()=>{await document.fonts.ready;await new 
    });assert(expected,'Every displayed Molad is the existing compact calendar calculation');assert.deepEqual(await times(),originalTimes,'No minyan time, room mark or row content is lost');
    const small=await toggle.boundingBox();assert(small.height>=44&&small.width<110,'Compact control retains a phone-sized touch target');
    await page.screenshot({path:path.join(output,width+'-on.png')});await print('on',true);
-   await page.locator('#chart-previous-print').evaluate(button=>{window.print=()=>{};button.click();});await print('previous-on',true);
+   await page.locator('#chart-previous-print').evaluate(button=>{window.print=()=>{};button.click();});await page.locator('[data-print-confirm]').click();await print('previous-on',true);
    await page.reload();await settle(page);assert.equal(await toggle.getAttribute('aria-checked'),'true','Preference survives reload');assert(await notes.count()>0);
    await page.goto(origin+'/');await page.goto(origin+'/chart/');await settle(page);assert.equal(await toggle.getAttribute('aria-checked'),'true','Preference survives returning to the page');
    for(const viewport of [320,393,768,1440]){await page.setViewportSize({width:viewport,height:950});await settle(page);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No horizontal overflow at '+viewport);}

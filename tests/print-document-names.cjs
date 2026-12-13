@@ -26,6 +26,7 @@ const checkButton = async (page, selector, expected) => {
     dispatchEvent(new Event('beforeprint'));
   }; });
   await page.locator(selector).click();
+  if (await page.locator('.chart-print-dialog[open]').count()) await page.locator('[data-print-confirm]').click();
   const title = await page.title();
   assert.equal(title, await page.evaluate(() => window.capturedPrintTitle));
   if (typeof expected === 'string') assert.equal(title, expected);

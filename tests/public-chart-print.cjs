@@ -1,0 +1,146 @@
+// Public print choices use the same paper layouts without changing announced schedules.
+const fs = require('node:fs'), path = require('node:path'), http = require('node:http');
+const assert = require('node:assert/strict'), { execFileSync } = require('node:child_process');
+const { chromium } = require('playwright');
+const root = path.resolve(__dirname, '../dist');
+const output = process.env.PUBLIC_CHART_PRINT_OUTPUT || fs.mkdtempSync('/tmp/public-chart-print-');
+fs.mkdirSync(output, { recursive: true });
+const server = http.createServer((req, res) => {
+  let file = path.resolve(root, '.' + decodeURIComponent(req.url.split('?')[0]));
+  if (!file.startsWith(root + path.sep)) return res.writeHead(403).end();
+  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+  if (!fs.existsSync(file)) return res.writeHead(404).end();
+  res.setHeader('Content-Type', ({ '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.png':'image/png', '.jpg':'image/jpeg', '.woff2':'font/woff2' })[path.extname(file)] || 'application/octet-stream');
+  res.end(fs.readFileSync(file));
+});
+const inspectPdf = String.raw`
+import sys,json,re,fitz
+doc=fitz.open(sys.argv[1]); expected=json.loads(sys.argv[2]); layout=sys.argv[3]; shared=sys.argv[4]=='shared'; title=sys.argv[5]
+assert len(doc)==(1 if layout=='stacked' else 2),'Only the requested chart pair prints'
+assert doc.metadata['title']==title,'The selected dates and Hebrew year name the PDF'
+for i,page in enumerate(doc):
+ assert tuple(page.rect)==((0,0,612,792) if layout=='stacked' else (0,0,792,612)),'Paper orientation and dimensions'
+ for half in range(2) if layout=='stacked' else [i]:
+  text=page.get_text(clip=fitz.Rect(0,half*396,612,(half+1)*396)) if layout=='stacked' else page.get_text()
+  clocks=sorted(re.findall(r'\b\d{1,2}:\d{2}\b',text,re.ASCII))
+  assert clocks==expected[half]['times'],('Every original time in its own chart',i,half,len(clocks),len(expected[half]['times']))
+  assert ('Bais Medrash' in text)==(not shared or layout!='stacked' or half==1),'Footer placement'
+ assert 'Print chart' not in page.get_text() and 'This week' not in page.get_text(),'Controls and screen decoration stay off paper'
+ for word in page.get_text('words'):
+  x0,y0,x1,y1=word[:4]
+  assert min(x0,y0,page.rect.width-x1,page.rect.height-y1)>8,('No clipping',word)
+print(json.dumps({'pages':len(doc),'allTimes':True,'correctTitle':True}))
+`;
+const settle = page => page.evaluate(async () => {
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(image => image.decode().catch(() => {})));
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+});
+
+(async () => {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ executablePath:'/usr/bin/chromium' });
+  const errors = [], checks = [];
+  try {
+    for (const width of [375, 1440]) {
+      const context = await browser.newContext({ viewport:{width, height:950} });
+      await context.addInitScript(() => localStorage.setItem('zmanim-nocount', '1'));
+      await context.route('**/*', route => route.request().url().startsWith(origin + '/') || route.request().url().startsWith('data:') ? route.continue() : route.abort());
+      const page = await context.newPage();
+      page.on('pageerror', error => errors.push(error.message));
+      await page.clock.setFixedTime(new Date('2026-12-11T18:00:00Z'));
+      await page.goto(origin + '/chart/'); await page.locator('[data-chart-previous] .page').first().waitFor(); await settle(page);
+      const tabTitle = await page.title();
+      await page.evaluate(() => { window.printRequests = []; window.print = () => {
+        dispatchEvent(new Event('beforeprint'));
+        printRequests.push({ title:document.title, copiedSheets:document.querySelectorAll('.combined-chart-print-frame').length });
+      }; });
+      const sources = () => page.locator('.chart-spread').evaluateAll(spreads => spreads.map(spread => [...spread.querySelectorAll('.pages .page')].map(p => ({
+        times:(p.innerText.match(/\b\d{1,2}:\d{2}\b/g) || []).sort(), underlines:p.querySelectorAll('u').length,
+        cells:[...p.querySelectorAll('td')].map(td => td.textContent), dates:[...p.querySelectorAll('tr[data-week-serial]')].map(tr => tr.dataset.weekSerial),
+      }))));
+      const initial = await sources();
+      await page.locator('#print-btn').click();
+      assert.equal(await page.locator('.chart-print-dialog[open]').count(), 1);
+      assert.equal(await page.evaluate(() => printRequests.length), 0, 'Choosing a layout does not start native print');
+      assert(await page.locator('#public-chart-layout-separate').isChecked());
+      assert(await page.locator('[data-print-letterhead]').isHidden());
+      await page.locator('label[for=public-chart-layout-stacked]').click();
+      await page.locator('label[for=public-chart-letterhead-shared]').click();
+      await page.locator('[data-print-cancel]').click();
+      assert.deepEqual(await sources(), initial, 'Cancel leaves the chart alone');
+      assert.equal(await page.evaluate(() => localStorage.getItem('zmanim-public-chart-print')), null);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'print-btn');
+      await page.locator('#print-btn').click(); await page.keyboard.press('Escape');
+      await page.locator('.chart-print-dialog').waitFor({state:'detached'});
+      await page.locator('#print-btn').click(); await page.mouse.click(2, 2);
+      await page.locator('.chart-print-dialog').waitFor({state:'detached'});
+      assert.equal(await page.evaluate(() => printRequests.length), 0);
+      await page.getByRole('switch', {name:'Show short Molad'}).click(); await settle(page);
+      const original = await sources();
+      assert(await page.locator('.is-molad').count() > 0);
+      for (const previous of [false, true]) for (const [layout, letterhead] of [['separate','each'], ['stacked','each'], ['stacked','shared']]) {
+        const id = previous ? 'chart-previous-print' : 'print-btn';
+        const beforePrint = await page.evaluate(() => printRequests.length);
+        await page.locator('#' + id).click();
+        await page.locator('label[for=public-chart-layout-' + layout + ']').click();
+        if (layout === 'stacked') await page.locator('label[for=public-chart-letterhead-' + letterhead + ']').click();
+        if (!previous && layout === 'stacked' && letterhead === 'shared') await page.locator('.chart-print-dialog').screenshot({path:path.join(output, width + '-options.png')});
+        await page.locator('[data-print-confirm]').click(); await settle(page);
+        assert.equal(await page.locator('.chart-print-dialog').count(), 0);
+        assert.deepEqual(await sources(), original, 'Announced cells, room marks, dates and Molad stay unchanged');
+        const requests = await page.evaluate(() => printRequests);
+        assert.equal(requests.length, beforePrint + 1);
+        assert.equal(requests.at(-1).copiedSheets, layout === 'stacked' ? 1 : 0, 'Android print copy contains only the chosen pair');
+        assert.match(requests.at(-1).title, /^Zmanim .*2026.*תשפ״ז$/);
+        const scope = page.locator(previous ? '[data-chart-previous]' : '[data-chart-current]');
+        assert.equal(await scope.locator('.page-header').count(), layout === 'stacked' && letterhead === 'shared' ? 1 : 2);
+        assert.equal(await scope.locator('.page-footer').count(), layout === 'stacked' && letterhead === 'shared' ? 1 : 2);
+        const file = path.join(output, [width, previous ? 'previous' : 'current', layout, letterhead].join('-') + '.pdf');
+        await page.pdf({path:file, preferCSSPageSize:true, printBackground:true});
+        const pdf = JSON.parse(execFileSync('python', ['-c', inspectPdf, file, JSON.stringify(original[previous ? 1 : 0]), layout, letterhead, requests.at(-1).title], {encoding:'utf8'}));
+        await settle(page);
+        assert.equal(await page.title(), tabTitle);
+        assert(await scope.locator('.pages-fit').evaluate(fit => {
+          const box=fit.getBoundingClientRect(),pages=[...fit.querySelector('.pages').children];
+          const first=pages[0].getBoundingClientRect(),last=pages.at(-1).getBoundingClientRect();
+          return first.left>=box.left-1&&first.right<=box.right+1&&last.bottom<=box.bottom+1&&box.bottom-last.bottom<40;
+        }), 'Screen preview returns to its fitted size after native print');
+        if (!previous && layout === 'stacked' && letterhead === 'shared') await scope.locator('.pages-fit').screenshot({path:path.join(output, width + '-paired.png')});
+        checks.push({width, previous, layout, letterhead, pdf});
+      }
+      await page.reload(); await settle(page);
+      assert.equal(await page.locator('.chart-stacked-sheet').count(), 2, 'The accepted layout survives reload');
+      await page.locator('#print-btn').click();
+      assert(await page.locator('#public-chart-layout-stacked').isChecked());
+      assert(await page.locator('#public-chart-letterhead-shared').isChecked());
+      for (const small of [320,393,768]) {
+        await page.setViewportSize({width:small, height:950}); await settle(page);
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        assert(await page.locator('.chart-print-dialog').evaluate(d => d.scrollWidth <= d.clientWidth + 1), 'Dialog controls fit at ' + small);
+      }
+      await page.locator('[data-print-cancel]').click();
+      await page.evaluate(async () => {
+        const {renderChartBrowser}=await import('/js/ui/chart-view.js'),{buildAutomaticCharts}=await import('/js/publish.js'),{loadTables}=await import('/js/data-loader.js');
+        const state=buildAutomaticCharts(await(await fetch('/data/published.json')).json(),await loadTables(),new Date('2026-12-11T18:00:00Z')), before=JSON.stringify(state.settings), host=document.createElement('section');
+        document.querySelector('main').append(host); const cleanup=renderChartBrowser(host,state,{swipe:false});
+        if (host.querySelector('.chart-stacked-sheet,.chart-print-dialog')) throw Error('Admin chart browser inherited the congregation preference');
+        if (JSON.stringify(state.settings)!==before) throw Error('Shared print mutated the published settings');
+        cleanup();host.remove();
+        const {publicChartPrintChoice,rememberPublicChartPrint}=await import('/js/ui/chart-print-options.js');
+        const get=Storage.prototype.getItem,set=Storage.prototype.setItem;
+        try {
+          Storage.prototype.getItem=function(key){if(key==='zmanim-public-chart-print')throw Error('blocked');return get.call(this,key);};
+          Storage.prototype.setItem=function(key,value){if(key==='zmanim-public-chart-print')throw Error('blocked');return set.call(this,key,value);};
+          rememberPublicChartPrint({layout:'stacked',letterhead:'shared'});
+          if(JSON.stringify(publicChartPrintChoice())!==JSON.stringify({layout:'stacked',letterhead:'shared'}))throw Error('Blocked storage lost the in-memory preference');
+        } finally {Storage.prototype.getItem=get;Storage.prototype.setItem=set;}
+      });
+      await context.close();
+    }
+    assert.deepEqual(errors, []);
+    fs.writeFileSync(path.join(output, 'checks.json'), JSON.stringify({checks,errors}, null, 2));
+    console.log('PASS public print choices, both paper layouts, optional shared letterhead, exact current/previous contents and names, Molad, dismissal, persistence and responsive controls. ' + output);
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+})().catch(error => { console.error(error); server.close(); process.exitCode = 1; });
