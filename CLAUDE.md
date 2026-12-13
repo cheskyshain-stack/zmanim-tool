@@ -534,6 +534,10 @@ Store `style.stackedLetterhead` on both companions, without changing new-chart d
 One per sheet keeps only the first header and last footer, consolidating the saved
 general notes and room key from both charts. Reclaim the removed letterhead's space
 for the tables. Switching back restores both copies on screen and paper.
+Seasonal chart letterhead uses photo/name images at 85% of the shared header size,
+or 75% on paired portrait halves. Multiply the saved header scale, keep the subtitle
+and Rav's text readable, and let paper fitting reclaim the height for rows. Scope
+these proportions to `.page`; weekly cards and posters retain their own header sizes.
 Fit every half at paper size before screen scaling and use the existing SVG print
 viewport for the whole portrait sheet so phone printing does not shrink it again.
 Hide `.combined-chart-print-run` in app.css, which applies on screen. print.css is

@@ -805,6 +805,7 @@ button.btn-danger:hover { background: color-mix(in srgb, var(--danger) 10%, whit
 /* --- Printable page, styled to look like a real Letter (11x8.5in landscape) sheet
    even on screen --- */
 .page {
+  --chart-header-scale: 0.85;
   background: var(--paper);
   width: 11in;
   min-height: 8.5in;
@@ -821,6 +822,7 @@ button.btn-danger:hover { background: color-mix(in srgb, var(--danger) 10%, whit
 .page { font-weight: 700; }
 .chart-stacked-sheet { width:8.5in; height:11in; margin:0 auto 2rem; background:var(--paper); box-shadow:0 2px 10px rgba(0,0,0,0.18); }
 .chart-stacked-sheet > .page { width:8.5in; min-height:5.5in; height:auto; margin:0; box-shadow:none; }
+.page.is-stacked-chart-half { --chart-header-scale: 0.75; }
 .chart-fit-reference { position:fixed; left:-20000px; top:0; visibility:hidden; pointer-events:none; }
 .combined-chart-print-run { display:none; }
 .page.is-mono { --ruled: #f3f3f3; }
@@ -847,12 +849,14 @@ button.btn-danger:hover { background: color-mix(in srgb, var(--danger) 10%, whit
    name's 0.62in, which put the loudest thing on the page in the corner: the photo is a solid
    rectangle of image, ink to every edge (measured: no white margin inside it at all), so at
    the same height it already carries more weight than the letterforms do, and 37% taller than
-   them it overhung the name top and bottom.
-   Nothing is squeezed by the change. The row is as tall as the name and the subtitle under it,
-   0.79in on a chart, which is taller than either of these, so the header keeps its height and
-   every sheet fitted to it keeps its type. */
+   them it overhung the name top and bottom. */
 .header-icon,
 .header-logo { height: calc(0.62in * var(--sheet-header-scale)); width: auto; }
+/* Chart letterhead leaves more room for rows, especially on paired portrait sheets.
+   Retain saved header scaling and the small text's readable size. Other page types keep
+   their own header proportions. */
+.page .header-icon,
+.page .header-logo { height: calc(0.62in * var(--sheet-header-scale) * var(--chart-header-scale)); }
 .header-icon { flex-shrink: 0; }
 .header-center { display: flex; flex-direction: column; align-items: center; flex: 1; }
 .header-subtitle { font-size: calc(var(--sheet-font-size) + 1.5pt); margin-top: 1pt; }
