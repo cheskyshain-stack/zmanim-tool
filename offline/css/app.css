@@ -4464,6 +4464,7 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
   gap: 0.16in; margin-bottom: 0.16in;
 }
 .halfpage-body.is-asara .asara-block { display: flex; flex-direction: column; gap: 0.1in; }
+.halfpage-body.is-asara .asara-maariv-times { padding-top: 0.1in; }
 .poster.is-halfpage .halfpage-body.is-asara .onepage-row {
   padding-block: var(--asara-row-pad, 0.11in); line-height: 1.5; border-bottom: 0;
 }

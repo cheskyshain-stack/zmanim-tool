@@ -21038,17 +21038,21 @@ function renderAfterYomKippurPoster(poster, settings) {
 function fastDayBody(poster, title) {
   const timeLine = (times) =>
     `<p class="poster-set-line" lang="he"><bdi dir="ltr">${times.map(timeHtml).join(', ')}</bdi></p>`;
+  const sunset = title === ASARA_TEXT.title && poster.sets.some(s => s.calc === 'maariv')
+    ? poster.sets.find(s => s.calc === 'shkia') : null;
+  const note = s => `<p class="poster-set-note" lang="he">${escAttr(s.note.label)}
+        <bdi>${timeHtml({ text: s.note.text, trace: s.note.trace })}</bdi></p>`;
   const section = (s) => (s.note
-    ? `<div class="poster-set"><p class="poster-set-note" lang="he">${escAttr(s.note.label)}
-        <bdi>${timeHtml({ text: s.note.text, trace: s.note.trace })}</bdi></p></div>`
+    ? `<div class="poster-set">${note(s)}</div>`
     : `
     <div class="poster-set">
       <h3 class="poster-set-head" lang="he">${escAttr(s.head)}</h3>
+      ${sunset && s.calc === 'maariv' ? note(sunset) : ''}
       ${s.lines.map(timeLine).join('')}
     </div>`);
   return `
     <h2 class="poster-title" lang="he">${escAttr(title)}</h2>
-    <div class="poster-sets">${poster.sets.map(section).join('')}</div>`;
+    <div class="poster-sets">${poster.sets.filter(s => s !== sunset).map(section).join('')}</div>`;
 }
 
 function tzomGedaliaBody(poster) {
@@ -21229,11 +21233,14 @@ function renderHalfAsaraBTevesPoster(poster, settings, options = {}) {
       notes.push(`<div class="halfpage-zman" lang="he"><span>${escAttr(s.note.label)}</span>
         <bdi dir="ltr">${timeHtml({ text: s.note.text, trace: s.note.trace })}</bdi></div>`);
     } else {
-      const section = halfPageSection(s.head, detailed && s.calc === 'shacharis'
+      const rows = detailed && s.calc === 'shacharis'
         ? shacharisRowsHtml(shacharisRoomRows(s.lines.flat()))
-        : s.lines.map(times => onePageRows({ label: '', times })).join(''));
-      // Keep sunset beside Maariv rather than distributing it as an isolated block.
-      sections.push(notes.length ? `<div class="asara-block">${notes.join('')}${section}</div>` : section);
+        : s.lines.map(times => onePageRows({ label: '', times })).join('');
+      const sunsetUnderMaariv = poster.title === ASARA_TEXT.title && s.calc === 'maariv' && notes.length;
+      const section = halfPageSection(s.head, sunsetUnderMaariv
+        ? `<div class="asara-maariv-times">${notes.join('')}${rows}</div>` : rows);
+      // Asara's sunset belongs below the Maariv heading, followed by its minyan times.
+      sections.push(notes.length && !sunsetUnderMaariv ? `<div class="asara-block">${notes.join('')}${section}</div>` : section);
       notes = [];
     }
   }
