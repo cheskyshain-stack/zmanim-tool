@@ -656,6 +656,9 @@ charts. The after-Yom-Kippur and Chol Hamoed lists keep their own 9:00 minyanim.
 
 Asara B'Teves has its own Special Schedule, built from the seasonal chart's fast-day
 Shacharis list. Add `סליחות קודם שחרית` at 6:40 only when sunrise is later than 7:05.
+Center that note directly beneath 6:40 in a column wide enough for its wording,
+with extra space before 7:00. Keep the original words and clock sizes in public
+and admin layouts and on paper, so it clearly applies only to the first minyan.
 From Asara B'Teves 5787 onward, weekday Mincha begins at 1:00 downstairs, replacing
 the former 12:45. Preserve pre-5787 schedules and the shared summer fast's existing
 opening rules. The remaining list is 1:15 Ezras Nashim, 1:35 downstairs, 1:50 main,
