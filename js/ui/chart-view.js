@@ -208,6 +208,8 @@ function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = fals
   apply();
   frame = requestAnimationFrame(apply);
   document.fonts?.ready?.then(apply);
+  document.fonts?.addEventListener('loadingdone', apply);
+  document.fonts?.addEventListener('loadingerror', apply);
   const beforePrint = () => { if (!disposed && pagesEl.getClientRects().length) fitPaper(); };
   const visible = () => { if (document.visibilityState === 'visible') apply(); };
   printMedia.addEventListener('change', apply);
@@ -219,6 +221,8 @@ function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = fals
   document.addEventListener('visibilitychange', visible);
   return () => {
     disposed = true; cancelAnimationFrame(frame);
+    document.fonts?.removeEventListener('loadingdone', apply);
+    document.fonts?.removeEventListener('loadingerror', apply);
     printMedia.removeEventListener('change', apply);
     window.removeEventListener('resize', apply);
     window.removeEventListener('beforeprint', beforePrint);
@@ -248,6 +252,7 @@ function fillChartPages(pagesEl, entry, state, { layout, showMolad, sharedLetter
   const fit = chartPaperFitter(reference, { height: stacked ? 5.5 : size.height, combined });
   pagesEl.append(...selected);
   return {
+    groups,
     fit() {
       // Native print hides .no-print. Temporarily measure the whole job before
       // returning the selected paper and hiding the other parts again.
@@ -265,6 +270,94 @@ function fillChartPages(pagesEl, entry, state, { layout, showMolad, sharedLetter
   };
 }
 
+/** Keep fitted public layouts in memory. The whole season is measured once, then
+ *  detached originals supply copies for the page and print chooser. No spare chart
+ *  stays in the document or enters native print. Fonts and a new source view invalidate it. */
+function preparedChartLayouts(state) {
+  const cache = new Map();
+  let fontState;
+  const fonts = () => {
+    // FontFaceSet can briefly report "loading" during resize with no new font file.
+    // Only a change in available faces can change the chart's measured type.
+    const next = JSON.stringify(Array.from(document.fonts || [], font =>
+      [font.family, font.weight, font.style, font.stretch, font.status === 'loaded']));
+    if (next !== fontState) { cache.clear(); fontState = next; }
+    return next;
+  };
+  const invalidate = () => { fonts(); };
+  document.fonts?.addEventListener('loading', invalidate);
+  const prepare = (entry, { layout, showMolad }) => {
+    const key = JSON.stringify([entry.sheet.id, entry.weekday?.id, layout, showMolad, fonts()]);
+    let groups = cache.get(key);
+    if (!groups) {
+      const staging = document.createElement('div');
+      const job = fillChartPages(staging, entry, state, { layout, showMolad, sharedLetterhead: true, fitSeason: true });
+      try {
+        job.fit();
+        groups = job.groups;
+        groups.flat().forEach(page => page.remove());
+      } finally { job.dispose(); }
+    }
+    // Bound memory when someone browses several seasons, retaining recent layouts.
+    cache.delete(key); cache.set(key, groups);
+    if (cache.size > 8) cache.delete(cache.keys().next().value);
+    return groups;
+  };
+  return {
+    mount(pages, entry, options) {
+      let current, disposed = false;
+      const fit = () => {
+        if (disposed) return;
+        const next = prepare(entry, options);
+        if (current === next) return;
+        pages.replaceChildren(...(next[entry.index] || []).map(page => page.cloneNode(true)));
+        current = next;
+      };
+      fit();
+      return { fit, dispose() { disposed = true; current = null; } };
+    },
+    warm(entries, showMolad) {
+      const tasks = entries.flatMap(entry => (entry.weekday ? ['separate', 'stacked'] : ['separate'])
+        .map(layout => ({ entry, layout })));
+      let queue = [...tasks];
+      const printMedia = window.matchMedia('print');
+      let disposed = false, ready = false, pending = null, frame;
+      const schedule = () => {
+        if (disposed || !ready || pending !== null || !queue.length || document.hidden || printMedia.matches) return;
+        pending = window.requestIdleCallback ? requestIdleCallback(run, { timeout: 1000 }) : setTimeout(run, 25);
+      };
+      const run = () => {
+        pending = null;
+        if (disposed || document.hidden || printMedia.matches) return;
+        const { entry, layout } = queue.shift();
+        prepare(entry, { layout, showMolad });
+        schedule();
+      };
+      const rewarm = () => { queue = [...tasks]; schedule(); };
+      // Let the chart paint and its actual fonts settle before preparing the alternative.
+      (document.fonts?.ready || Promise.resolve()).then(() => {
+        if (disposed) return;
+        frame = requestAnimationFrame(() => { ready = true; schedule(); });
+      });
+      document.addEventListener('visibilitychange', schedule);
+      printMedia.addEventListener('change', schedule);
+      document.fonts?.addEventListener('loadingdone', rewarm);
+      document.fonts?.addEventListener('loadingerror', rewarm);
+      return () => {
+        disposed = true; cancelAnimationFrame(frame);
+        if (pending !== null) {
+          if (window.cancelIdleCallback) cancelIdleCallback(pending); else clearTimeout(pending);
+        }
+        document.removeEventListener('visibilitychange', schedule);
+        printMedia.removeEventListener('change', schedule);
+        document.fonts?.removeEventListener('loadingdone', rewarm);
+        document.fonts?.removeEventListener('loadingerror', rewarm);
+      };
+    },
+    dispose() { document.fonts?.removeEventListener('loading', invalidate); cache.clear(); },
+  };
+}
+
 /** @param {object} opts
  *    - empty: what to say when there is no chart to show at all
  *    - highlightCurrentWeek: screen-only indicators for the congregation page
@@ -277,9 +370,9 @@ export function renderChartBrowser(container, state, opts = {}) {
   container._chartCurrentWeekCleanup?.();
   const { empty = 'Nothing has been published yet.', swipe = true, confine = false, highlightCurrentWeek = false, showUpcoming = false, moladToggle = false, printOptions = false } = opts;
   const disposers = [];
-  let closePrintOptions;
+  let closePrintOptions, preparedLayouts;
   const clearDraw = () => { closePrintOptions?.(); closePrintOptions = null; disposers.splice(0).forEach(dispose => dispose()); container._weekSwipeOff?.(); };
-  const cleanup = () => clearDraw();
+  const cleanup = () => { clearDraw(); preparedLayouts?.dispose(); };
   container._chartCurrentWeekCleanup = cleanup;
   const spreads = chartSpreads(state);
   const settings = resolveSettings(state.settings);
@@ -294,6 +387,7 @@ export function renderChartBrowser(container, state, opts = {}) {
   let showMolad = moladToggle && publicMoladChoice();
   // A visitor's compact display choice never reads or changes the admin's Molad settings.
   const chartState = moladToggle ? { ...state, settings: { ...state.settings, moladFormat: 'compact' } } : state;
+  if (printOptions) preparedLayouts = preparedChartLayouts(chartState);
 
   const draw = () => keepPosition(container, () => {
     clearDraw();
@@ -351,7 +445,8 @@ export function renderChartBrowser(container, state, opts = {}) {
     };
     function fill(scope, entry, printId, pdfId, watch) {
       const pagesEl = scope.querySelector('.pages');
-      const job = fillChartPages(pagesEl, entry, chartState, { layout: activeLayout, showMolad, sharedLetterhead, fitSeason: printOptions });
+      const job = preparedLayouts ? preparedLayouts.mount(pagesEl, entry, { layout: activeLayout, showMolad })
+        : fillChartPages(pagesEl, entry, chartState, { layout: activeLayout, showMolad, sharedLetterhead });
       disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint, job.fit), job.dispose);
       if (highlightCurrentWeek) disposers.push(wireChartCurrentWeek(scope, state, settings, watch));
       const printName = () => printDocumentName(pdfName(spreadLabel(entry).english), entry.sheet.hebrewYear);
@@ -362,7 +457,7 @@ export function renderChartBrowser(container, state, opts = {}) {
           canStack: Boolean(entry.weekday), buttonId: printId, preview: (pages, layout) => {
             const stacked = layout === 'stacked';
             pages.replaceChildren();
-            const job = fillChartPages(pages, entry, chartState, { layout, showMolad, sharedLetterhead: true, fitSeason: true });
+            const job = preparedLayouts.mount(pages, entry, { layout, showMolad });
             const stop = fitChartToWindow(pages, chartPrintSize(layout), false, stacked, job.fit);
             return () => { stop(); job.dispose(); };
           }, onPrint: choice => {
@@ -395,6 +490,7 @@ export function renderChartBrowser(container, state, opts = {}) {
     container.querySelector('.chart-next')?.addEventListener('click', () => go(at + 1));
     container.querySelector('.chart-today')?.addEventListener('click', () => go(defaultIndex(liveSelection())));
     if (swipe && !held) wireSwipe(container, () => go(at - 1), () => go(at + 1));
+    if (preparedLayouts) disposers.push(preparedLayouts.warm([spread, previous].filter(Boolean), showMolad));
   });
   draw();
   return cleanup;

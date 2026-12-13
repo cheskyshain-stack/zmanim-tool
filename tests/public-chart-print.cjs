@@ -121,7 +121,7 @@ const settle = page => page.evaluate(async () => {
         assert.deepEqual(await sources(), original, 'Announced cells, room marks, dates and Molad stay unchanged');
         const publicFonts=await page.locator('.chart-spread .pages .page').evaluateAll(ps=>ps.map(p=>parseFloat(getComputedStyle(p).getPropertyValue('--sheet-font-size'))));
         assert(publicFonts.every(font=>Math.abs(font-adminFonts[layout][0])<.01),'Current and previous charts keep admin spacing');
-        assert.equal(await page.locator('.chart-fit-reference').count(),2,'Only the two active measuring jobs remain after closing preview');
+        assert.equal(await page.locator('.chart-fit-reference').count(),0,'Prepared layouts leave no measuring jobs in the document');
         const requests = await page.evaluate(() => printRequests);
         assert.equal(requests.length, beforePrint + 1);
         assert.equal(requests.at(-1).copiedSheets, layout === 'stacked' ? 1 : 0, 'Android print copy contains only the chosen pair');

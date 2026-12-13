@@ -568,6 +568,16 @@ each pair alone enlarged its text (9.7pt versus admin's 8.6pt in winter 5787) an
 crowded the rows. Keep the off-screen measuring job inert, inaccessible and outside
 every printable `.pages` container; remove it and its listeners on redraw/close.
 Always preserve the congregation's announced values and independent compact Molad.
+The congregation prepares both print layouts after its chart paints and fonts settle,
+using idle time. Keep a bounded in-memory cache of fitted whole-season originals,
+keyed by source sheets, layout, compact Molad choice and available font faces. Reuse
+copies for the page and chooser, so toggling, resizing and reopening do not rebuild
+or measure the season again. Font changes invalidate the cache; a transient loading
+event with no newly available face does not. Prepared originals
+stay detached, with temporary measuring jobs removed immediately; native printing
+must still contain only the selected pair. Cancel warm-up work and release the cache
+and font listeners when leaving the chart view. Preserve Cancel, date/year filenames,
+the printable-copy lifecycle and the minimum side margins.
 The congregation's `/chart/` enables `highlightCurrentWeek` on the chart browser.
 Show a gold This week badge, light row bands and a pointer in each page's right
 margin. Draw them outside `.pages`, as a screen-only sibling, without modifying
