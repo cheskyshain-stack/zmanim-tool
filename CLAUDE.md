@@ -521,12 +521,18 @@ by its matching weekday page 1, and so on. Each physical chart is 1056 by 816px
 Molad note and explanation attribute. Keep print controls and screen scaling off
 paper. Previously stored combined-layout preferences must not restore those removed
 choices. The legacy combined renderer remains internal; no live chart picker uses it.
-Admin saved copies with a matching Weekday chart offer **Shabbos + Weekday on one page**.
+Admin saved copies with a matching Weekday chart offer a Print layout toggle,
+**Separate pages / One page**, for Shabbos and Weekday together.
 This uses portrait Letter, Shabbos above Weekday, with each chart reflowed to 8.5 by
 5.5 inches rather than shrinking two landscape sheets. Preserve both headers, footers,
 all dates, times, room marks, Molad and overrides. Store `style.chartPrintLayout` on
 both saved companions. Its separate `stackedPaddingX/Y` default to 0.15in and must
 not replace the saved separate-page margins or become defaults for new charts.
+Its Header and footer toggle offers Each chart (the default) or One per sheet.
+Store `style.stackedLetterhead` on both companions, without changing new-chart defaults.
+One per sheet keeps only the first header and last footer, consolidating the saved
+general notes and room key from both charts. Reclaim the removed letterhead's space
+for the tables. Switching back restores both copies on screen and paper.
 Fit every half at paper size before screen scaling and use the existing SVG print
 viewport for the whole portrait sheet so phone printing does not shrink it again.
 Public charts and the admin chart browser keep separate landscape pages.
