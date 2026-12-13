@@ -180,10 +180,11 @@ export function spreadLabel(spread) {
  *  the last one set, so re-running it is not cumulative. */
 function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = false, seasonFit = null) {
   let disposed = false, frame;
+  const printMedia = window.matchMedia('print');
   const fit = pagesEl.parentElement;
   const fitPaper = seasonFit || chartPaperFitter(pagesEl, { height: stackedPrint ? 5.5 : printSize.height, combined: combinedPrint });
   const apply = () => keepPosition(pagesEl.parentElement, () => {
-    if (disposed || !document.body.contains(pagesEl)) return;
+    if (disposed || !document.body.contains(pagesEl) || printMedia.matches) return;
     pagesEl.style.transform = '';
     pagesEl.style.width = '';
     if (fit) { fit.style.height = ''; fit.style.overflow = ''; }
@@ -208,14 +209,23 @@ function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = fals
   frame = requestAnimationFrame(apply);
   document.fonts?.ready?.then(apply);
   const beforePrint = () => { if (!disposed && pagesEl.getClientRects().length) fitPaper(); };
+  const visible = () => { if (document.visibilityState === 'visible') apply(); };
+  printMedia.addEventListener('change', apply);
   window.addEventListener('resize', apply);
   window.addEventListener('beforeprint', beforePrint);
   window.addEventListener('afterprint', apply);
+  window.addEventListener('focus', apply);
+  window.addEventListener('pageshow', apply);
+  document.addEventListener('visibilitychange', visible);
   return () => {
     disposed = true; cancelAnimationFrame(frame);
+    printMedia.removeEventListener('change', apply);
     window.removeEventListener('resize', apply);
     window.removeEventListener('beforeprint', beforePrint);
     window.removeEventListener('afterprint', apply);
+    window.removeEventListener('focus', apply);
+    window.removeEventListener('pageshow', apply);
+    document.removeEventListener('visibilitychange', visible);
   };
 }
 

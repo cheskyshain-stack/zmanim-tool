@@ -103,7 +103,6 @@
   }
 }
 
-.combined-chart-print-run { display: none; }
 @media print {
   /* SVG scales the original HTML to the actual paper width. CSS zoom based on
      print queries was shrinking it again when Android also resized the page. */

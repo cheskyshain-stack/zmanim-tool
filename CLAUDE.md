@@ -536,6 +536,11 @@ general notes and room key from both charts. Reclaim the removed letterhead's sp
 for the tables. Switching back restores both copies on screen and paper.
 Fit every half at paper size before screen scaling and use the existing SVG print
 viewport for the whole portrait sheet so phone printing does not shrink it again.
+Hide `.combined-chart-print-run` in app.css, which applies on screen. print.css is
+linked with media=print and cannot hide the retained copy after returning. Keep
+the cached copy for Android's native-preview reprints. Screen fitting must wait
+until print media ends, including afterprint before that change; refit on return,
+focus and visibility without deleting the printable copy or changing its contents.
 The admin chart browser keeps separate landscape pages. The congregation's Print
 button first opens a native dialog with only a Two pages / One page toggle and a
 live preview built from the selected pair's original announced cells. Each physical
