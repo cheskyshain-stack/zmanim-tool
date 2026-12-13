@@ -14187,15 +14187,9 @@ function buildSheetPages(sheet, state, { readOnly = false, showMolad = false, sp
     const { columns, buildRow } = columnsAndBuilderFor(effectiveSeason);
     /* The congregation's copy quotes what the shul has announced: see js/announced.js.
        Admin print layouts keep the chart's calculated times and existing saved overrides.
-       showMolad is carried the same explicit way, defaulting closed, for a stricter reason
-       than that one: the congregation's own /chart/ page (chart-view.js) calls this with
-       readOnly alone and nothing in this parameter's own name to fall back on, and must
-       never show it regardless of what state.settings itself holds - settings.showMolad is
-       carried whole into data/published.json (buildPublishedPayload, publish.js) for the
-       admin's own next session to read back, and that published copy is read by nobody but
-       luach.js, not by this file at all, so there is no path by which this chart's own
-       congregation reader could pick the setting up even by mistake. Only renderSheet's own
-       admin call passes it, read fresh off state.settings.showMolad there. */
+       showMolad stays explicit and off by default. Admin copies pass their own setting;
+       the public chart passes only its visitor's independent compact Molad preference.
+       Published settings.showMolad must never turn it on for a visitor by itself. */
     const springStart = sheet.season === 'choref' && splitSpringDst
       ? pw.findIndex(week => inSpringDstWindow(week.date, settings)) : -1;
     // This mixed page already uses summer formulas, rules and override keys. Keep those
@@ -14621,7 +14615,7 @@ function renderSheet(container, state, sheet, onChange) {
           <details id="chart-settings-help" class="chart-settings-help">
             <summary>Explain settings</summary>
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
-            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. None of the three ever reaches the congregation's own copy of the chart, printed or online, whatever this is set to.</p>
+            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
             <p id="page-fit-notice" class="hint" hidden></p>
           </details>
@@ -15319,10 +15313,8 @@ function renderPage(pageWeeks, pageIndex, totalPages, columns, buildRow, setting
       // the week the eight days belong to on their own.
       const chanukahLabel = isWeekday ? null : chanukahShabbosLabel(week.serial, settings);
       const weekAllChanukah = isWeekday && chanukahDaysInWeek(week.serial, settings).length === 5;
-      // showMolad is closed by default (renderPage's own parameter) regardless of what
-      // this week's own date works out to - see this function's own caller,
-      // buildSheetPages, for why that default is what keeps the congregation's own
-      // reading copy from ever showing it.
+      // Molad appears only when the caller explicitly opts in, independently of
+      // the published settings or whether this week happens to be Shabbos Mevarchim.
       // Worked out fresh from week.serial rather than read off a stored week.mevarchim /
       // week.molad: a sheet saved before this feature existed, or before some later fix
       // to the molad calculation itself, carries neither field, and the switch has no
@@ -15598,6 +15590,19 @@ function nl2br(str) {
 
 
 
+const PUBLIC_MOLAD_KEY = 'zmanim-public-chart-molad';
+let publicMoladFallback = false;
+function publicMoladChoice() {
+  try {
+    const value = localStorage.getItem(PUBLIC_MOLAD_KEY);
+    return value === null ? publicMoladFallback : value === 'on';
+  } catch { return publicMoladFallback; }
+}
+function rememberPublicMolad(value) {
+  publicMoladFallback = value;
+  try { localStorage.setItem(PUBLIC_MOLAD_KEY, value ? 'on' : 'off'); } catch { /* Keep the choice for this visit. */ }
+}
+
 /** Every stretch of chart there is to look at, in date order: one entry per page of each
  *  season, carrying the שבת page and the Weekday page that go together.
  *
@@ -15782,11 +15787,12 @@ function fitChartToWindow(pagesEl, printSize, combinedPrint) {
  *    - empty: what to say when there is no chart to show at all
  *    - highlightCurrentWeek: screen-only indicators for the congregation page
  *    - showUpcoming: show the newly released pair above the previous pair
+ *    - moladToggle: offer the congregation's independent compact Molad preference
  *    - swipe: false for an embed that already has its own swipe handler
  *    - confine: hide browsing until the reader uses the three-tap gesture */
 function renderChartBrowser(container, state, opts = {}) {
   container._chartCurrentWeekCleanup?.();
-  const { empty = 'Nothing has been published yet.', swipe = true, confine = false, highlightCurrentWeek = false, showUpcoming = false } = opts;
+  const { empty = 'Nothing has been published yet.', swipe = true, confine = false, highlightCurrentWeek = false, showUpcoming = false, moladToggle = false } = opts;
   const disposers = [];
   const clearDraw = () => { disposers.splice(0).forEach(dispose => dispose()); container._weekSwipeOff?.(); };
   const cleanup = () => clearDraw();
@@ -15799,6 +15805,9 @@ function renderChartBrowser(container, state, opts = {}) {
   const defaultIndex = selection => selection.upcoming ?? selection.current;
   let at = defaultIndex(liveSelection());
   let printLayout = chartPrintLayout();
+  let showMolad = moladToggle && publicMoladChoice();
+  // A visitor's compact display choice never reads or changes the admin's Molad settings.
+  const chartState = moladToggle ? { ...state, settings: { ...state.settings, moladFormat: 'compact' } } : state;
 
   const draw = () => keepPosition(container, () => {
     clearDraw();
@@ -15827,7 +15836,7 @@ function renderChartBrowser(container, state, opts = {}) {
             <span class="week-nav-word">Next</span><span aria-hidden="true">&rarr;</span>
           </button>
         </div>`}
-        <div class="week-nav-row week-nav-print-one">${chartPrintLayoutHtml(activeLayout, Boolean(spread.weekday))}${printButtonHtml()}${pdfButtonHtml()}</div>
+        <div class="week-nav-row week-nav-print-one">${chartPrintLayoutHtml(activeLayout, Boolean(spread.weekday))}${printButtonHtml()}${pdfButtonHtml()}${moladToggle ? `<button type="button" id="chart-molad-toggle" class="chart-molad-toggle" role="switch" aria-checked="${showMolad}" aria-label="Show short Molad"><span class="chart-molad-track" aria-hidden="true"></span><span>Molad</span></button>` : ''}</div>
       </div>
       <div class="pages-fit"><div class="pages"></div></div>`;
     container.innerHTML = showUpcoming ? `<section class="chart-spread" data-chart-current>${previous ? '<h2 class="chart-spread-title no-print">New chart</h2>' : ''}${nav}</section>` : nav;
@@ -15854,9 +15863,9 @@ function renderChartBrowser(container, state, opts = {}) {
     };
     function fill(scope, entry, printId, pdfId, watch) {
       const pagesEl = scope.querySelector('.pages');
-      const shabbos = combinedPrint ? buildCombinedChartPages(entry.sheet, entry.weekday, state, { readOnly: true, printLayout: activeLayout })
-        : buildSheetPages(entry.sheet, state, { readOnly: true });
-      const chol = combinedPrint ? [] : buildSheetPages(entry.weekday, state, { readOnly: true });
+      const shabbos = combinedPrint ? buildCombinedChartPages(entry.sheet, entry.weekday, chartState, { readOnly: true, showMolad, printLayout: activeLayout })
+        : buildSheetPages(entry.sheet, chartState, { readOnly: true, showMolad });
+      const chol = combinedPrint ? [] : buildSheetPages(entry.weekday, chartState, { readOnly: true });
       for (const page of [shabbos[entry.index], chol[entry.index]]) if (page) pagesEl.appendChild(page);
       disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint));
       if (highlightCurrentWeek) disposers.push(wireChartCurrentWeek(scope, state, settings, watch));
@@ -15870,6 +15879,9 @@ function renderChartBrowser(container, state, opts = {}) {
     if (previous) fill(container.querySelector('[data-chart-previous]'), previous, 'chart-previous-print', 'chart-previous-pdf');
     container.querySelector('#chart-print-layout').addEventListener('change', event => {
       rememberChartPrintLayout(event.target.value); printLayout = chartPrintLayout(); draw();
+    });
+    container.querySelector('#chart-molad-toggle')?.addEventListener('click', () => {
+      showMolad = !showMolad; rememberPublicMolad(showMolad); draw();
     });
     wireCombinedChartPrint();
     const go = next => { if (next >= 0 && next < spreads.length) { at = next; draw(); } };

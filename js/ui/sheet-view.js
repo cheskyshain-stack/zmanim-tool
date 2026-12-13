@@ -127,15 +127,9 @@ export function buildSheetPages(sheet, state, { readOnly = false, showMolad = fa
     const { columns, buildRow } = columnsAndBuilderFor(effectiveSeason);
     /* The congregation's copy quotes what the shul has announced: see js/announced.js.
        Admin print layouts keep the chart's calculated times and existing saved overrides.
-       showMolad is carried the same explicit way, defaulting closed, for a stricter reason
-       than that one: the congregation's own /chart/ page (chart-view.js) calls this with
-       readOnly alone and nothing in this parameter's own name to fall back on, and must
-       never show it regardless of what state.settings itself holds - settings.showMolad is
-       carried whole into data/published.json (buildPublishedPayload, publish.js) for the
-       admin's own next session to read back, and that published copy is read by nobody but
-       luach.js, not by this file at all, so there is no path by which this chart's own
-       congregation reader could pick the setting up even by mistake. Only renderSheet's own
-       admin call passes it, read fresh off state.settings.showMolad there. */
+       showMolad stays explicit and off by default. Admin copies pass their own setting;
+       the public chart passes only its visitor's independent compact Molad preference.
+       Published settings.showMolad must never turn it on for a visitor by itself. */
     const springStart = sheet.season === 'choref' && splitSpringDst
       ? pw.findIndex(week => inSpringDstWindow(week.date, settings)) : -1;
     // This mixed page already uses summer formulas, rules and override keys. Keep those
@@ -561,7 +555,7 @@ export function renderSheet(container, state, sheet, onChange) {
           <details id="chart-settings-help" class="chart-settings-help">
             <summary>Explain settings</summary>
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
-            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. None of the three ever reaches the congregation's own copy of the chart, printed or online, whatever this is set to.</p>
+            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
             <p id="page-fit-notice" class="hint" hidden></p>
           </details>
@@ -1259,10 +1253,8 @@ function renderPage(pageWeeks, pageIndex, totalPages, columns, buildRow, setting
       // the week the eight days belong to on their own.
       const chanukahLabel = isWeekday ? null : chanukahShabbosLabel(week.serial, settings);
       const weekAllChanukah = isWeekday && chanukahDaysInWeek(week.serial, settings).length === 5;
-      // showMolad is closed by default (renderPage's own parameter) regardless of what
-      // this week's own date works out to - see this function's own caller,
-      // buildSheetPages, for why that default is what keeps the congregation's own
-      // reading copy from ever showing it.
+      // Molad appears only when the caller explicitly opts in, independently of
+      // the published settings or whether this week happens to be Shabbos Mevarchim.
       // Worked out fresh from week.serial rather than read off a stored week.mevarchim /
       // week.molad: a sheet saved before this feature existed, or before some later fix
       // to the molad calculation itself, carries neither field, and the switch has no
