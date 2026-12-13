@@ -139,8 +139,8 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     if (!id.token || calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
     const cached = currentFirstPage();
     let posting = false, deleting = false, reading = false, pendingTimer = null, operation = null, nextBefore = null, nextCursor = null, loading = false, syncing = null, knownDeletedCount = 0;
-    const pending = new Set(), messages = new Map(), deletedIds = new Set();
-    let pageLoaded = false;
+    const pending = new Set(), messages = new Map(), deletedIds = new Set(), visitUnread = new Set();
+    let pageLoaded = false, initialPositioned = false;
     let editing = null, syncingEdits = null, knownEditCount = 0;
     let observer;
     const intro = previewing() ? '<p class="cal-announcement-intro">Preview only. Posts and read status stay unchanged. Choose Main admin to make changes.</p>' : '';
@@ -182,6 +182,10 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     }
     const feed = view.el.querySelector('.cal-announcement-feed'), form = view.el.querySelector('form');
     const list = feed.querySelector('[data-cal-message-list]');
+    const unreadDivider = document.createElement('div');
+    unreadDivider.className = 'cal-unread-divider';
+    unreadDivider.setAttribute('role', 'separator'); unreadDivider.setAttribute('aria-label', 'Unread messages');
+    unreadDivider.innerHTML = '<span>Unread</span>';
     const textarea = form.elements.message, dateOptions = form.querySelector('[data-cal-added-date]');
     const send = form.querySelector('button[type=submit]'), messageStatus = view.el.querySelector('[role=status]');
     const older = view.el.querySelector('[data-cal-older-announcements]'), retry = view.el.querySelector('[data-cal-announcement-retry]');
@@ -189,6 +193,17 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     const current = () => matches(id) && active?.view === view && view.el.isConnected;
     const atLatest = () => feed.scrollHeight - feed.clientHeight - feed.scrollTop <= 16;
     const scrollToLatest = () => { feed.scrollTop = feed.scrollHeight; };
+    const scrollToUnread = () => {
+      const first = [...list.querySelectorAll('[data-announcement-id]')].find(node => !messages.get(node.dataset.announcementId)?.read);
+      if (!first) { scrollToLatest(); return; }
+      const target = first.previousElementSibling === unreadDivider ? unreadDivider : first;
+      feed.scrollTop += target.getBoundingClientRect().top - feed.getBoundingClientRect().top - 12;
+    };
+    function placeUnreadDivider() {
+      const first = [...list.querySelectorAll('[data-announcement-id]')].find(node => visitUnread.has(node.dataset.announcementId));
+      if (!first) unreadDivider.remove();
+      else if (first.previousElementSibling !== unreadDivider) list.insertBefore(unreadDivider, first);
+    }
     const updateSend = () => { send.disabled = previewing() || posting || deleting || loading; };
     function rememberFeedPosition(follow = atLatest()) {
       if (follow) return scrollToLatest;
@@ -216,7 +231,10 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     }
     function card(message) {
       const at = calendarAnnouncementDate(message);
-      return `<article class="cal-announcement-message${message.read ? '' : ' is-unread'}" data-announcement-id="${escAttr(message.id)}"><header><strong>Shul</strong><time datetime="${escAttr(at)}">${escText(whenDate(at))}</time><span class="cal-announcement-new" ${message.read ? 'hidden' : ''}>New</span></header><p dir="auto">${calendarMessageHtml(message.text)}</p><div class="cal-announcement-actions"><button type="button" data-cal-edit-announcement="${escAttr(message.id)}" aria-label="${escAttr('Edit announcement from ' + whenDate(at))}" ${canEdit ? '' : 'hidden'}>Edit</button><button type="button" class="cal-announcement-delete" data-cal-delete-announcement="${escAttr(message.id)}" aria-label="${escAttr('Delete announcement from ' + whenDate(at))}" ${canDelete ? '' : 'hidden'}>Delete</button></div><span class="cal-announcement-end" data-cal-announcement-end="${escAttr(message.id)}" aria-hidden="true"></span></article>`;
+      // A saved receipt changes the account's count, while this visit keeps its landmark.
+      if (!message.read) visitUnread.add(message.id);
+      const marked = visitUnread.has(message.id);
+      return `<article class="cal-announcement-message${marked ? ' is-unread' : ''}" data-announcement-id="${escAttr(message.id)}"><header><strong>Shul</strong><time datetime="${escAttr(at)}">${escText(whenDate(at))}</time><span class="cal-announcement-new" ${marked ? '' : 'hidden'}>Unread</span></header><p dir="auto">${calendarMessageHtml(message.text)}</p><div class="cal-announcement-actions"><button type="button" data-cal-edit-announcement="${escAttr(message.id)}" aria-label="${escAttr('Edit announcement from ' + whenDate(at))}" ${canEdit ? '' : 'hidden'}>Edit</button><button type="button" class="cal-announcement-delete" data-cal-delete-announcement="${escAttr(message.id)}" aria-label="${escAttr('Delete announcement from ' + whenDate(at))}" ${canDelete ? '' : 'hidden'}>Delete</button></div><span class="cal-announcement-end" data-cal-announcement-end="${escAttr(message.id)}" aria-hidden="true"></span></article>`;
     }
     const messageNode = key => [...feed.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
     function paintMessage(message) {
@@ -234,6 +252,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
         if (node && node !== before) list.insertBefore(node, before);
         previous = node;
       }
+      placeUnreadDivider();
       if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
     }
     function expire() {
@@ -307,7 +326,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       const restorePosition = rememberFeedPosition();
       for (const key of ids) {
         if (editing?.id === key) closeEditor();
-        if (permanent) deletedIds.add(key); pending.delete(key); messages.delete(key);
+        if (permanent) deletedIds.add(key); pending.delete(key); messages.delete(key); visitUnread.delete(key);
         const node = [...feed.querySelectorAll('[data-announcement-id]')].find(item => item.dataset.announcementId === key);
         if (!node) continue;
         const focused = node.contains(document.activeElement), neighbor = node.nextElementSibling || node.previousElementSibling;
@@ -315,6 +334,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
         if (focused) (neighbor?.querySelector('[data-cal-delete-announcement]') || feed).focus({ preventScroll: true });
       }
       if (!messages.size) list.innerHTML = '<p class="cal-empty">No announcements yet.</p>';
+      placeUnreadDivider();
       restorePosition();
     }
     async function syncDeleted() {
@@ -347,8 +367,6 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
         if (current() && messageStatus.dataset.source === 'read') { notice(''); retry.hidden = true; }
         if (current()) for (const key of ids) {
           if (messages.has(key)) messages.get(key).read = true;
-          const node = [...feed.querySelectorAll('[data-announcement-id]')].find(item => item.dataset.announcementId === key);
-          node?.classList.remove('is-unread'); if (node) node.querySelector('.cal-announcement-new').hidden = true;
         }
       } catch (error) {
         if (current() && !failed(error, id)) { ids.forEach(value => pending.add(value)); notice('Read status could not be saved. Use Try again to retry.', true, 'read'); retry.hidden = false; }
@@ -356,13 +374,13 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     }
     function observe() {
       observer?.disconnect();
-      if (previewing() || !current() || document.prerendering || document.visibilityState !== 'visible') return;
+      if (previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
       for (const node of feed.querySelectorAll('[data-cal-announcement-end]')) {
         if (!messages.get(node.dataset.calAnnouncementEnd)?.read) observer.observe(node);
       }
     }
     observer = new IntersectionObserver(entries => {
-      if (previewing() || !current() || document.prerendering || document.visibilityState !== 'visible') return;
+      if (previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
       for (const entry of entries) if (entry.isIntersecting) {
         pending.add(entry.target.dataset.calAnnouncementEnd); observer.unobserve(entry.target);
       }
@@ -372,34 +390,64 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       if (pageLoaded && !editing && !deleting && atLatest()) load(false, true);
     }
     active = { view, latest: 0, following: false, form, feed, newButton, expire, observe, cleanup, canLeave, syncDeleted, syncEdits, followNew, recordOpen }; paint();
-    async function load(append = false, follow = false, cachedPage = null) {
+    async function load(append = false, follow = false, cachedPage = null, { latest = false } = {}) {
       if (!current() || loading || posting) return;
       if (!append && editing) {
         if (editing.saving || editDirty() && !confirm('Discard your unsaved announcement changes?')) return;
         closeEditor();
       }
+      let loaded = false;
       loading = true; active.following = follow; older.disabled = retry.disabled = newButton.disabled = true; updateSend();
       try {
         const value = cachedPage || (append
           ? await request('/api/announcements' + (nextCursor ? '?cursor=' + encodeURIComponent(nextCursor) : '?before=' + nextBefore))
           : await fetchFirstPage());
         if (!current() || !append && editing || follow && !atLatest()) return;
+        const seekUnread = !initialPositioned && !document.prerendering && !append;
+        const pages = [value], found = new Map(value.messages.map(message => [message.id, message]));
+        let oldest = value;
+        const cursors = new Set();
+        // The first unread can be older than the newest 30 messages. Fetch only
+        // the pages needed to include it, and never do this during prerendering.
+        while (seekUnread && [...found.values()].filter(message => !message.read).length < oldest.unread) {
+          const cursor = oldest.nextCursor ? '?cursor=' + encodeURIComponent(oldest.nextCursor) : oldest.nextBefore ? '?before=' + oldest.nextBefore : '';
+          if (!cursor || cursors.has(cursor)) break;
+          cursors.add(cursor);
+          oldest = await request('/api/announcements' + cursor);
+          if (!current()) return;
+          pages.push(oldest);
+          for (const message of oldest.messages) if (!found.has(message.id)) found.set(message.id, message);
+        }
+        const firstLoad = !pageLoaded;
         pageLoaded = true;
         if (messageStatus.dataset.source === 'load') notice('');
-        const restorePosition = append ? rememberFeedPosition(false) : scrollToLatest;
+        const restorePosition = append ? rememberFeedPosition(false) : follow || latest ? scrollToLatest : scrollToUnread;
         const previous = new Map(messages);
-        if (!append) { messages.clear(); list.innerHTML = ''; }
+        const oldFirst = [...previous.values()].sort(calendarAnnouncementOrder).at(-1);
+        const fetchedFirst = [...found.values()].sort(calendarAnnouncementOrder).at(-1);
+        const keepOlderCursor = !append && oldFirst && fetchedFirst && calendarAnnouncementOrder(oldFirst, fetchedFirst) >= 0;
+        if (!append) list.innerHTML = '';
         else if (!messages.size) list.innerHTML = '';
-        for (const item of value.messages) if (!messages.has(item.id) && !deletedIds.has(item.id)) {
-          const old = previous.get(item.id), next = old && (old.revision || 1) > (item.revision || 1) ? old : item;
-          messages.set(item.id, next); list.insertAdjacentHTML('beforeend', card(next));
+        for (const item of pages.flatMap(page => page.messages)) if ((!append || !messages.has(item.id)) && !deletedIds.has(item.id)) {
+          const old = previous.get(item.id), chosen = old && (old.revision || 1) > (item.revision || 1) ? old : item;
+          const next = { ...chosen, read: !!(old?.read || item.read) };
+          messages.set(item.id, next);
+          if (append) list.insertAdjacentHTML('beforeend', card(next));
         }
+        if (!append) for (const message of messages.values()) list.insertAdjacentHTML('beforeend', card(message));
         if (!messages.size) list.innerHTML = '<p class="cal-empty">No announcements yet.</p>';
-        if (!append) { active.latest = Math.max(active.latest, value.total); knownEditCount = value.editCount || 0; knownDeletedCount = value.deletedCount || 0; }
+        if (!append) {
+          active.latest = Math.max(active.latest, value.total);
+          knownEditCount = firstLoad ? value.editCount || 0 : Math.min(knownEditCount, value.editCount || 0);
+          if (firstLoad) knownDeletedCount = value.deletedCount || 0;
+        }
         else knownEditCount = Math.min(knownEditCount, value.editCount || 0);
-        nextBefore = value.nextBefore; nextCursor = value.nextCursor || null; older.hidden = !nextCursor && !nextBefore; retry.hidden = true; status(value); sortMessages();
+        if (!keepOlderCursor) { nextBefore = oldest.nextBefore; nextCursor = oldest.nextCursor || null; }
+        older.hidden = !nextCursor && !nextBefore; retry.hidden = true; status(oldest); sortMessages();
+        if (seekUnread) initialPositioned = true;
         restorePosition();
         await syncDeleted(); await syncEdits(); observe();
+        loaded = true;
       } catch (error) {
         if (current() && !failed(error, id)) {
           notice(error.message, true, 'load'); retry.hidden = false;
@@ -410,6 +458,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
         if (current()) {
           active.following = false; older.disabled = retry.disabled = newButton.disabled = false; updateSend();
           paint();
+          if (loaded && !initialPositioned && !document.prerendering) load(false, false, currentFirstPage());
         }
       }
     }
@@ -447,7 +496,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     older.addEventListener('click', () => load(true));
     newButton.addEventListener('click', () => load());
     view.el.querySelector('[data-cal-latest]')?.addEventListener('click', () => {
-      if (total > active.latest) load(); else { scrollToLatest(); observe(); }
+      if (total > active.latest) load(false, false, null, { latest: true }); else { scrollToLatest(); observe(); }
     });
     retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
     let openRecorded = false;
@@ -460,9 +509,10 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
         if (matches(id)) await applyStatus(value);
       } catch (error) { failed(error, id); }
     }
-    function activate() {
+    async function activate() {
       if (!current()) return;
-      scrollToLatest(); observe(); recordOpen();
+      await load(false, false, currentFirstPage());
+      await recordOpen();
     }
     if (document.prerendering) document.addEventListener('prerenderingchange', activate, { once: true });
     await load(false, false, cached);

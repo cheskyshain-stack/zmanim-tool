@@ -65,9 +65,11 @@ const settle = page => page.evaluate(async () => {
       assert.equal(await page.locator('.chart-print-dialog[open]').count(), 1);
       assert.equal(await page.evaluate(() => printRequests.length), 0, 'Choosing a layout does not start native print');
       assert(await page.locator('#public-chart-layout-separate').isChecked());
-      assert(await page.locator('[data-print-letterhead]').isHidden());
+      assert.equal(await page.locator('[data-print-letterhead], [name=public-chart-letterhead]').count(), 0, 'Only one layout choice');
+      assert.equal(await page.locator('.chart-print-dialog .page-header').count(), 2);
       await page.locator('label[for=public-chart-layout-stacked]').click();
-      await page.locator('label[for=public-chart-letterhead-shared]').click();
+      assert.equal(await page.locator('.chart-print-dialog .page-header').count(), 1, 'Preview changes immediately to a shared header');
+      assert.equal(await page.locator('.chart-print-dialog .page-footer').count(), 1);
       await page.locator('[data-print-cancel]').click();
       assert.deepEqual(await sources(), initial, 'Cancel leaves the chart alone');
       assert.equal(await page.evaluate(() => localStorage.getItem('zmanim-public-chart-print')), null);
@@ -80,12 +82,17 @@ const settle = page => page.evaluate(async () => {
       await page.getByRole('switch', {name:'Show short Molad'}).click(); await settle(page);
       const original = await sources();
       assert(await page.locator('.is-molad').count() > 0);
-      for (const previous of [false, true]) for (const [layout, letterhead] of [['separate','each'], ['stacked','each'], ['stacked','shared']]) {
+      for (const previous of [false, true]) for (const [layout, letterhead] of [['separate','each'], ['stacked','shared']]) {
         const id = previous ? 'chart-previous-print' : 'print-btn';
         const beforePrint = await page.evaluate(() => printRequests.length);
         await page.locator('#' + id).click();
         await page.locator('label[for=public-chart-layout-' + layout + ']').click();
-        if (layout === 'stacked') await page.locator('label[for=public-chart-letterhead-' + letterhead + ']').click();
+        const preview=await page.locator('.chart-print-dialog .pages .page').evaluateAll(pages=>pages.map(p=>({times:(p.innerText.match(/\b\d{1,2}:\d{2}\b/g)||[]).sort(),underlines:p.querySelectorAll('u').length,cells:[...p.querySelectorAll('td')].map(td=>td.textContent),dates:[...p.querySelectorAll('tr[data-week-serial]')].map(tr=>tr.dataset.weekSerial)})));
+        assert.deepEqual(preview,original[previous?1:0],'Live preview uses the exact selected announced cells and Molad');
+        assert.equal(await page.locator('.chart-print-dialog .page-header').count(),layout==='stacked'?1:2);
+        assert.equal(await page.locator('.chart-print-dialog .page-footer').count(),layout==='stacked'?1:2);
+        if(layout==='stacked')assert(await page.locator('.chart-print-dialog .chart-stacked-sheet').evaluate(frame=>frame.scrollHeight<=frame.clientHeight+1),'The preview keeps both halves inside the same physical sheet');
+        assert(await page.locator('[data-print-confirm]').evaluate(n=>{const r=n.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),'Print action stays visible beside the scrolling preview');
         if (!previous && layout === 'stacked' && letterhead === 'shared') await page.locator('.chart-print-dialog').screenshot({path:path.join(output, width + '-options.png')});
         await page.locator('[data-print-confirm]').click(); await settle(page);
         assert.equal(await page.locator('.chart-print-dialog').count(), 0);
@@ -114,7 +121,7 @@ const settle = page => page.evaluate(async () => {
       assert.equal(await page.locator('.chart-stacked-sheet').count(), 2, 'The accepted layout survives reload');
       await page.locator('#print-btn').click();
       assert(await page.locator('#public-chart-layout-stacked').isChecked());
-      assert(await page.locator('#public-chart-letterhead-shared').isChecked());
+      assert.equal(await page.locator('[name=public-chart-letterhead]').count(),0);
       for (const small of [320,393,768]) {
         await page.setViewportSize({width:small, height:950}); await settle(page);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -133,14 +140,14 @@ const settle = page => page.evaluate(async () => {
         try {
           Storage.prototype.getItem=function(key){if(key==='zmanim-public-chart-print')throw Error('blocked');return get.call(this,key);};
           Storage.prototype.setItem=function(key,value){if(key==='zmanim-public-chart-print')throw Error('blocked');return set.call(this,key,value);};
-          rememberPublicChartPrint({layout:'stacked',letterhead:'shared'});
-          if(JSON.stringify(publicChartPrintChoice())!==JSON.stringify({layout:'stacked',letterhead:'shared'}))throw Error('Blocked storage lost the in-memory preference');
+          rememberPublicChartPrint({layout:'stacked'});
+          if(JSON.stringify(publicChartPrintChoice())!==JSON.stringify({layout:'stacked'}))throw Error('Blocked storage lost the in-memory preference');
         } finally {Storage.prototype.getItem=get;Storage.prototype.setItem=set;}
       });
       await context.close();
     }
     assert.deepEqual(errors, []);
     fs.writeFileSync(path.join(output, 'checks.json'), JSON.stringify({checks,errors}, null, 2));
-    console.log('PASS public print choices, both paper layouts, optional shared letterhead, exact current/previous contents and names, Molad, dismissal, persistence and responsive controls. ' + output);
+    console.log('PASS public One page / Two pages toggle, live previews, one header/footer per sheet, exact current/previous contents and names, Molad, dismissal, persistence and responsive controls. ' + output);
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });

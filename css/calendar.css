@@ -34,6 +34,9 @@
 .cal-announcement-message time { color:#63717b; font-size:.7rem; }
 .cal-announcement-message p { margin:.65rem 0 0; white-space:pre-wrap; font-size:.95rem; line-height:1.6; }
 .cal-announcement-new { color:#806223; font-size:.7rem; font-weight:700; }
+.cal-unread-divider { display:flex; align-items:center; gap:12px; margin:14px 0; color:#73591f; font:700 .8rem/1.5 system-ui,sans-serif; }
+.cal-unread-divider::before,.cal-unread-divider::after { content:''; flex:1; height:1px; background:#b39754; }
+.cal-unread-divider span { padding:3px 12px; border:1px solid #b39754; border-radius:999px; background:#fffaf0; }
 .cal-announcement-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:.5rem; margin-top:.65rem; }
 .cal-announcement-actions button { font-size:.75rem; }
 .cal-dialog .cal-announcement-delete { color:#953b32; font-size:.75rem; }
