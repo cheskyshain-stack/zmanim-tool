@@ -6,7 +6,8 @@ export function isCombinedChartLayout(value) {
 }
 
 export function chartPrintSize(value) {
-  return value === 'combined' ? { width: 17, height: 11, css: '17in 11in' }
+  return value === 'stacked' ? { width: 8.5, height: 11, css: 'letter portrait' }
+    : value === 'combined' ? { width: 17, height: 11, css: '17in 11in' }
     : { width: 11, height: 8.5, css: 'letter landscape' };
 }
 
@@ -20,6 +21,20 @@ export function rememberChartPrintLayout(value) {
   catch { chartPrintLayoutFallback = choice; }
 }
 
-export function chartPrintLayoutHtml(value, canCombine = true) {
+export function chartPrintLayoutHtml(value, canCombine = true, { allowStacked = false } = {}) {
+  if (canCombine && allowStacked) return `<label class="chart-print-layout">Print layout
+    <select id="chart-print-layout"><option value="separate"${value !== 'stacked' ? ' selected' : ''}>Separate pages</option>
+      <option value="stacked"${value === 'stacked' ? ' selected' : ''}>Shabbos + Weekday on one page</option></select></label>`;
   return '<input id="chart-print-layout" class="chart-print-layout no-print" type="hidden" value="separate">';
+}
+
+/** A physical portrait sheet per matching pair, retaining each chart's original cells. */
+export function stackChartPages(shabbosPages, weekdayPages) {
+  return Array.from({ length: Math.max(shabbosPages.length, weekdayPages.length) }, (_, index) => {
+    const frame = document.createElement('div');
+    frame.className = 'chart-stacked-sheet'; frame.dataset.chartPrintLayout = 'stacked';
+    frame.dataset.pageIndex = index;
+    for (const page of [shabbosPages[index], weekdayPages[index]]) if (page) frame.append(page);
+    return frame;
+  });
 }

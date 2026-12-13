@@ -51,6 +51,9 @@
     break-after: page;
   }
   .page:last-child { page-break-after: auto; }
+  .chart-stacked-sheet { margin:0; box-shadow:none; break-after:page; break-inside:avoid; }
+  .chart-stacked-sheet:last-child { break-after:auto; }
+  .chart-stacked-sheet > .page { width:8.5in; height:auto; min-height:5.5in; zoom:1 !important; break-after:auto; page-break-after:auto; }
   .page.is-combined-chart { width: 17in; height: 11in; min-height: 0; zoom: 1 !important; }
   .page.is-combined-chart.is-combined-letter { width: 11in; height: 8.5in; }
   .cell { outline: none; }

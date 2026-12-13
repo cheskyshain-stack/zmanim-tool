@@ -11,7 +11,7 @@ export function clearCombinedChartPrint() {
 
 function prepareCombinedChartPrint() {
   clearCombinedChartPrint();
-  const pages = [...document.querySelectorAll('.pages > .page.is-combined-chart')]
+  const pages = [...document.querySelectorAll('.pages > .page.is-combined-chart, .pages > .chart-stacked-sheet')]
     .filter(page => !page.classList.contains('page-excluded') && page.getClientRects().length);
   if (!pages.length) return;
   const run = document.createElement('div');
