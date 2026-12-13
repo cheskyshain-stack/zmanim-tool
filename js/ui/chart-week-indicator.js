@@ -70,7 +70,9 @@ export function wireChartCurrentWeek(container, state, settings, onWeekChange) {
   }
   function schedule() { if (!disposed) { cancelAnimationFrame(frame); frame = requestAnimationFrame(update); } }
   function wake() { if (document.visibilityState !== 'hidden') schedule(); }
+  function layoutChanged() { cancelAnimationFrame(frame); update(); }
   const observer = new ResizeObserver(schedule); observer.observe(fit); observer.observe(pages);
+  pages.addEventListener('zmanim-chart-layout', layoutChanged);
   window.addEventListener('resize', schedule); window.addEventListener('focus', wake);
   window.addEventListener('pageshow', wake); window.addEventListener('afterprint', schedule);
   document.addEventListener('visibilitychange', wake);
@@ -78,6 +80,7 @@ export function wireChartCurrentWeek(container, state, settings, onWeekChange) {
   document.fonts?.ready?.then(schedule); schedule();
   return () => {
     disposed = true; cancelAnimationFrame(frame); clearInterval(timer); observer.disconnect();
+    pages.removeEventListener('zmanim-chart-layout', layoutChanged);
     window.removeEventListener('resize', schedule); window.removeEventListener('focus', wake);
     window.removeEventListener('pageshow', wake); window.removeEventListener('afterprint', schedule);
     document.removeEventListener('visibilitychange', wake);

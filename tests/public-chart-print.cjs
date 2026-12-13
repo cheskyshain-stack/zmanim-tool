@@ -43,6 +43,26 @@ const settle = page => page.evaluate(async () => {
   const browser = await chromium.launch({ executablePath:'/usr/bin/chromium' });
   const errors = [], checks = [];
   try {
+    const adminContext=await browser.newContext({viewport:{width:1440,height:1100}});
+    await adminContext.addInitScript(()=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.parse('2026-12-11T18:00:00Z')}));});
+    await adminContext.route('**/*',r=>r.request().url().startsWith(origin+'/')||r.request().url().startsWith('data:')?r.continue():r.abort());
+    const admin=await adminContext.newPage();await admin.clock.setFixedTime(new Date('2026-12-11T18:00:00Z'));await admin.goto(origin+'/admin/#saved');
+    const adminId=await admin.evaluate(async()=>{
+      const {buildAutomaticCharts}=await import('/js/publish.js'),{loadTables}=await import('/js/data-loader.js');
+      const state=buildAutomaticCharts(await(await fetch('/data/published.json')).json(),await loadTables(),new Date('2026-12-11T18:00:00Z'));
+      const shabbos=state.sheets.find(s=>s.id==='auto-choref-5787'),weekday=state.sheets.find(s=>s.linkedSheetId===shabbos.id);
+      state.sheets=[shabbos,weekday];state.settings.showMolad=true;state.settings.moladFormat='compact';
+      localStorage.setItem('zmanim-app-state-v1',JSON.stringify(state));return shabbos.id;
+    });
+    await admin.reload();await admin.locator('.saved-list tr[data-id="'+adminId+'"] .open-btn').click();await settle(admin);
+    const adminFonts={};
+    for(const layout of ['separate','stacked']){
+      await admin.locator('label[for=chart-print-layout-'+layout+']').click();
+      if(layout==='stacked')await admin.locator('label[for=chart-letterhead-shared]').click();
+      await settle(admin);adminFonts[layout]=await admin.locator('#pages .page').evaluateAll(ps=>ps.map(p=>parseFloat(getComputedStyle(p).getPropertyValue('--sheet-font-size'))));
+      assert(adminFonts[layout].every(font=>Math.abs(font-adminFonts[layout][0])<.01),'Admin uses one size for the season');
+    }
+    await adminContext.close();
     for (const width of [375, 1440]) {
       const context = await browser.newContext({ viewport:{width, height:950} });
       await context.addInitScript(() => localStorage.setItem('zmanim-nocount', '1'));
@@ -89,6 +109,8 @@ const settle = page => page.evaluate(async () => {
         await page.locator('label[for=public-chart-layout-' + layout + ']').click();
         const preview=await page.locator('.chart-print-dialog .pages .page').evaluateAll(pages=>pages.map(p=>({times:(p.innerText.match(/\b\d{1,2}:\d{2}\b/g)||[]).sort(),underlines:p.querySelectorAll('u').length,cells:[...p.querySelectorAll('td')].map(td=>td.textContent),dates:[...p.querySelectorAll('tr[data-week-serial]')].map(tr=>tr.dataset.weekSerial)})));
         assert.deepEqual(preview,original[previous?1:0],'Live preview uses the exact selected announced cells and Molad');
+        const previewFonts=await page.locator('.chart-print-dialog .pages .page').evaluateAll(ps=>ps.map(p=>parseFloat(getComputedStyle(p).getPropertyValue('--sheet-font-size'))));
+        assert(previewFonts.every(font=>Math.abs(font-adminFonts[layout][0])<.01),'Preview matches admin season typography: '+JSON.stringify({previewFonts,admin:adminFonts[layout]}));
         assert.equal(await page.locator('.chart-print-dialog .page-header').count(),layout==='stacked'?1:2);
         assert.equal(await page.locator('.chart-print-dialog .page-footer').count(),layout==='stacked'?1:2);
         if(layout==='stacked')assert(await page.locator('.chart-print-dialog .chart-stacked-sheet').evaluate(frame=>frame.scrollHeight<=frame.clientHeight+1),'The preview keeps both halves inside the same physical sheet');
@@ -97,6 +119,9 @@ const settle = page => page.evaluate(async () => {
         await page.locator('[data-print-confirm]').click(); await settle(page);
         assert.equal(await page.locator('.chart-print-dialog').count(), 0);
         assert.deepEqual(await sources(), original, 'Announced cells, room marks, dates and Molad stay unchanged');
+        const publicFonts=await page.locator('.chart-spread .pages .page').evaluateAll(ps=>ps.map(p=>parseFloat(getComputedStyle(p).getPropertyValue('--sheet-font-size'))));
+        assert(publicFonts.every(font=>Math.abs(font-adminFonts[layout][0])<.01),'Current and previous charts keep admin spacing');
+        assert.equal(await page.locator('.chart-fit-reference').count(),2,'Only the two active measuring jobs remain after closing preview');
         const requests = await page.evaluate(() => printRequests);
         assert.equal(requests.length, beforePrint + 1);
         assert.equal(requests.at(-1).copiedSheets, layout === 'stacked' ? 1 : 0, 'Android print copy contains only the chosen pair');
@@ -118,7 +143,7 @@ const settle = page => page.evaluate(async () => {
         checks.push({width, previous, layout, letterhead, pdf});
       }
       await page.reload(); await settle(page);
-      assert.equal(await page.locator('.chart-stacked-sheet').count(), 2, 'The accepted layout survives reload');
+      assert.equal(await page.locator('.pages > .chart-stacked-sheet').count(), 2, 'The accepted layout survives reload');
       await page.locator('#print-btn').click();
       assert(await page.locator('#public-chart-layout-stacked').isChecked());
       assert.equal(await page.locator('[name=public-chart-letterhead]').count(),0);
@@ -144,10 +169,13 @@ const settle = page => page.evaluate(async () => {
           if(JSON.stringify(publicChartPrintChoice())!==JSON.stringify({layout:'stacked'}))throw Error('Blocked storage lost the in-memory preference');
         } finally {Storage.prototype.getItem=get;Storage.prototype.setItem=set;}
       });
+      await page.locator('.luach-back').click();
+      await page.waitForURL('**/week/');
+      assert.equal(await page.locator('.chart-fit-reference').count(),0,'Leaving charts removes the measuring jobs');
       await context.close();
     }
     assert.deepEqual(errors, []);
-    fs.writeFileSync(path.join(output, 'checks.json'), JSON.stringify({checks,errors}, null, 2));
+    fs.writeFileSync(path.join(output, 'checks.json'), JSON.stringify({checks,errors,adminFonts}, null, 2));
     console.log('PASS public One page / Two pages toggle, live previews, one header/footer per sheet, exact current/previous contents and names, Molad, dismissal, persistence and responsive controls. ' + output);
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); server.close(); process.exitCode = 1; });
