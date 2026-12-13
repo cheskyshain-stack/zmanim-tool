@@ -729,6 +729,8 @@ Round the displayed Asara sunset up to the later whole minute on weekdays and Fr
 On weekday Asara posters, put sunset directly below the Maariv heading and above
 its minyan times, in the public handout and the admin's original, compact and detailed
 print versions. Keep the Friday candle-lighting/sunset block below Mincha.
+Set the Asara sunset time and label in regular weight in every poster design,
+including Friday. The minyan times retain their bold weight.
 For weekday Maariv, add 35 or 50 minutes to true sunset first, then round up, so the
 full interval has elapsed. Keep before-sunset Mincha and candle lighting on their
 earlier rules; do not calculate those deadlines from the rounded sunset display.

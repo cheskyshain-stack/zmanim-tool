@@ -21036,11 +21036,12 @@ function renderAfterYomKippurPoster(poster, settings) {
  *  One block is a note rather than a תפילה: the שקיעה, which stands between מנחה and מעריב
  *  with no heading of its own. */
 function fastDayBody(poster, title) {
+  const asara = title === ASARA_TEXT.title || title === ASARA_TEXT.fridayTitle;
   const timeLine = (times) =>
     `<p class="poster-set-line" lang="he"><bdi dir="ltr">${times.map(timeHtml).join(', ')}</bdi></p>`;
-  const sunset = title === ASARA_TEXT.title && poster.sets.some(s => s.calc === 'maariv')
+  const sunset = asara && poster.sets.some(s => s.calc === 'maariv')
     ? poster.sets.find(s => s.calc === 'shkia') : null;
-  const note = s => `<p class="poster-set-note" lang="he">${escAttr(s.note.label)}
+  const note = s => `<p class="poster-set-note${asara && s.calc === 'shkia' ? ' is-asara-shkia' : ''}" lang="he">${escAttr(s.note.label)}
         <bdi>${timeHtml({ text: s.note.text, trace: s.note.trace })}</bdi></p>`;
   const section = (s) => (s.note
     ? `<div class="poster-set">${note(s)}</div>`
@@ -21226,17 +21227,18 @@ function renderHalfChanukahPoster(poster, settings, options = {}) {
 
 function renderHalfAsaraBTevesPoster(poster, settings, options = {}) {
   const detailed = options.asaraShacharis === 'locations';
+  const asara = poster.title === ASARA_TEXT.title || poster.title === ASARA_TEXT.fridayTitle;
   const sections = [];
   let notes = [];
   for (const s of poster.sets) {
     if (s.note) {
-      notes.push(`<div class="halfpage-zman" lang="he"><span>${escAttr(s.note.label)}</span>
+      notes.push(`<div class="halfpage-zman${asara && s.calc === 'shkia' ? ' is-asara-shkia' : ''}" lang="he"><span>${escAttr(s.note.label)}</span>
         <bdi dir="ltr">${timeHtml({ text: s.note.text, trace: s.note.trace })}</bdi></div>`);
     } else {
       const rows = detailed && s.calc === 'shacharis'
         ? shacharisRowsHtml(shacharisRoomRows(s.lines.flat()))
         : s.lines.map(times => onePageRows({ label: '', times })).join('');
-      const sunsetUnderMaariv = poster.title === ASARA_TEXT.title && s.calc === 'maariv' && notes.length;
+      const sunsetUnderMaariv = asara && s.calc === 'maariv' && notes.length;
       const section = halfPageSection(s.head, sunsetUnderMaariv
         ? `<div class="asara-maariv-times">${notes.join('')}${rows}</div>` : rows);
       // Asara's sunset belongs below the Maariv heading, followed by its minyan times.

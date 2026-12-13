@@ -4483,6 +4483,8 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
   font-size: calc(9.5pt * var(--op-scale));
 }
 .halfpage-zman > bdi { font-weight: 700; }
+.poster .is-asara-shkia,
+.poster .is-asara-shkia > bdi { font-weight: 400; }
 .halfpage-netz {
   display: flex; justify-content: center; align-items: center; gap: 0.12in;
   padding: 0.04in 0.08in 0.065in;
