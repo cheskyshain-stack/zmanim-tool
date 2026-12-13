@@ -726,6 +726,9 @@ opening rules. The remaining list is 1:15 Ezras Nashim, 1:35 downstairs, 1:50 ma
 rounded down to the earlier five-minute mark. Maariv is 35 minutes after sunset in
 the main Bais Medrash, 50 minutes after downstairs, and 10:30 in the main Bais Medrash.
 Round the displayed Asara sunset up to the later whole minute on weekdays and Friday.
+On weekday Asara posters, put sunset directly below the Maariv heading and above
+its minyan times, in the public handout and the admin's original, compact and detailed
+print versions. Keep the Friday candle-lighting/sunset block below Mincha.
 For weekday Maariv, add 35 or 50 minutes to true sunset first, then round up, so the
 full interval has elapsed. Keep before-sunset Mincha and candle lighting on their
 earlier rules; do not calculate those deadlines from the rounded sunset display.
