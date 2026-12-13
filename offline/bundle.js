@@ -7769,7 +7769,9 @@ function buildChanukahPoster(year, settings, tables) {
 
   return {
     hebrewYear: year,
-    span: { from: erevShabbosPairs.some((p) => p.fridaySerial < kislev25) ? kislev25 - 1 : kislev25, to: kislev25 + 7 },
+    // This regular schedule has no Shabbos times. Its window ends on the last
+    // covered weekday, even when Chanukah itself continues through Shabbos.
+    span: { from: erevShabbosPairs.some((p) => p.fridaySerial < kislev25) ? kislev25 - 1 : kislev25, to: days.at(-1).serial },
     days,
     shacharisRows: chanukahPostedShacharisRows(year, settings, days),
     weekdayMincha,

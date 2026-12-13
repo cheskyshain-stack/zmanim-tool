@@ -15,9 +15,9 @@ const server=http.createServer((req,res)=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true}),errors=[],checks=[];
- async function newPage(width,timezone='America/New_York'){
+ async function newPage(width,timezone='America/New_York',unlockedAt=null){
   const context=await browser.newContext({viewport:{width,height:width<600?740:950},timezoneId:timezone,serviceWorkers:'block'});
-  await context.addInitScript(()=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()}));if(navigator.connection)Object.defineProperty(navigator.connection,'saveData',{get:()=>true});});
+  await context.addInitScript(at=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:at??Date.now()}));if(navigator.connection)Object.defineProperty(navigator.connection,'saveData',{get:()=>true});},unlockedAt);
   await context.route('**/*',route=>route.request().url().startsWith(origin+'/')||route.request().url().startsWith('data:')?route.continue():route.abort());
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));return {context,page};
  }
@@ -68,6 +68,31 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await page.waitForFunction(()=>!document.querySelector('.is-rain-notice'));
    checks.push({printingDefersExpiry:true});await context.close();
   }
+  // Chanukah stops after its last covered weekday, including future calendar patterns.
+  for(const width of [375,1440])for(const [label,boundary,intermediateShabbos]of [
+   ['chanukah-final-shabbos','2026-12-12T05:00:00Z',null],
+   ['chanukah-future-final-shabbos','2028-01-01T05:00:00Z',null],
+   ['chanukah-final-weekday','2028-12-21T05:00:00Z',null],
+   ['chanukah-final-sunday','2029-12-10T05:00:00Z','2029-12-08T17:00:00Z'],
+  ]){
+   const {context,page}=await newPage(width,width===375?'Pacific/Honolulu':'Asia/Jerusalem');
+   const end=new Date(boundary),chanukah=page.locator('.luach-sheet').filter({has:page.locator('.luach-sheet-name').filter({hasText:/^חנוכה$/})});
+   if(intermediateShabbos){
+    await page.clock.setFixedTime(new Date(intermediateShabbos));await page.goto(origin+'/schedules/');await chanukah.waitFor();
+    assert.equal(await chanukah.count(),1,'Keep the schedule over an intermediate Shabbos when Sunday still needs it');
+   }
+   await page.clock.setFixedTime(new Date(end.getTime()-60000));await page.goto(origin+'/schedules/');await chanukah.waitFor();
+   const otherNames=(await page.locator('.luach-sheet-name').allTextContents()).filter(name=>name!=='חנוכה');
+   if(label==='chanukah-final-shabbos')assert.match(await chanukah.locator('.luach-sheet-when').innerText(),/Friday, December 11, 2026$/,'Advertise the last applicable day');
+   if(label==='chanukah-final-shabbos'&&width===375)await page.screenshot({path:path.join(output,'chanukah-friday-visible.png')});
+   await page.clock.setFixedTime(end);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await page.waitForFunction(()=>![...document.querySelectorAll('.luach-sheet-name')].some(el=>el.textContent==='חנוכה'));
+   assert.deepEqual(await page.locator('.luach-sheet-name').allTextContents(),otherNames,'Only the regular Chanukah poster expires');
+   if(label==='chanukah-final-shabbos'&&width===375)await page.screenshot({path:path.join(output,'chanukah-shabbos-removed.png')});
+   await page.reload();await page.locator(otherNames.length?'.luach-sheet':'.luach-menu').first().waitFor();
+   assert.equal(await chanukah.count(),0,'A fresh visit cannot show the expired Chanukah schedule');
+   checks.push({label,width,chanukahExpiredAfterLastApplicableDay:true,otherPostersRemain:true});await context.close();
+  }
   // A lone notice and the last full-day poster both return to Home after their day.
   for(const [label,before,after,notice]of [
    ['future-weeknight','2027-12-06T04:59:00Z','2027-12-06T05:00:00Z',true],
@@ -84,12 +109,19 @@ const server=http.createServer((req,res)=>{
   }
   // The expired document remains available to the admin, with unchanged paper wording.
   {
-   const {context,page}=await newPage(375);await page.clock.setFixedTime(new Date('2026-12-06T13:00:00Z'));
+   const {context,page}=await newPage(375,'America/New_York',Date.parse('2026-12-06T13:00:00Z'));await page.clock.setFixedTime(new Date('2026-12-06T13:00:00Z'));
    await page.goto(origin+'/admin/#posters/talumatar');await page.locator('.is-rain-notice').waitFor();
    await page.locator('#poster-year').selectOption('5787');
    const text=await page.locator('.rain-start, .rain-night, .rain-words').allTextContents();assert.deepEqual(text.map(value=>value.trim()),['Starting','מוצאי שבת','ותן טל ומטר']);
    await page.pdf({path:path.join(output,'admin-notice-still-available.pdf'),preferCSSPageSize:true,printBackground:true});
    checks.push({adminReprintingUnchanged:true});await context.close();
+  }
+  {
+   const {context,page}=await newPage(375,'America/New_York',Date.parse('2026-12-13T13:00:00Z'));await page.clock.setFixedTime(new Date('2026-12-13T13:00:00Z'));
+   await page.goto(origin+'/admin/#posters/chanukah');await page.locator('.is-chanukah').first().waitFor();
+   await page.locator('#poster-year').selectOption('5787');assert(await page.locator('.is-chanukah').count()>0,'Expired regular Chanukah posters remain available for admin reprinting');
+   await page.pdf({path:path.join(output,'admin-chanukah-still-available.pdf'),preferCSSPageSize:true,printBackground:true});
+   checks.push({chanukahAdminReprintingAvailable:true});await context.close();
   }
   assert.deepEqual(errors,[]);console.log(JSON.stringify({checks,errors,output}));
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

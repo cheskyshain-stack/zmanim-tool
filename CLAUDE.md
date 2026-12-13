@@ -1661,6 +1661,10 @@ Keep an active schedule on its page, preserving printing and the current date ru
 Check expiry every minute and on returning to the tab. Date previews follow the same
 fallback while retaining their preview date. Back/Forward must not loop on an empty page.
 Each public poster expires after its last advertised date, using New York dates.
+The regular Chanukah poster ends on its last covered weekday, excluding Shabbos.
+When the eighth day is Shabbos, remove it at New York midnight after Friday;
+keep it through an intermediate Shabbos if later covered days remain. Derive
+the end from the generated schedule each year. Admin reprinting stays available.
 The ותן טל ומטר notice advertises the starting evening only, so a מוצאי שבת notice
 comes off at the start of Sunday, rather than remaining for Sunday's daytime.
 Its first recitation date and printed wording are unchanged. Check the full set of

@@ -31,6 +31,10 @@ test('51 years retain every covered date, complete menu, room mark and calculati
   let sawSplitSundays = false;
   for (let year = 5784; year <= 5834; year++) {
     const poster = buildChanukahPoster(year, settings, tables), start = dateFromHebrew(25, 9, year);
+    assert.equal(poster.span.to, start + (excelWeekday(start + 7) === 7 ? 6 : 7),
+      'The regular schedule ends on its last applicable weekday, excluding a final Shabbos');
+    assert.equal(poster.span.to, Math.max(...poster.minyanim.map(event => event.serial)),
+      'Do not expire while a later scheduled minyan remains');
     const dates = Array.from({ length: 8 }, (_, i) => start + i).filter(serial => excelWeekday(serial) !== 7);
     if (excelWeekday(start) === 7) dates.unshift(start - 1);
     assert.deepEqual(poster.minchaRows.flatMap(row => row.serials).sort((a, b) => a - b), dates,
