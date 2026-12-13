@@ -134,6 +134,7 @@ const settle = page => page.evaluate(async () => {
         const file = path.join(output, [width, previous ? 'previous' : 'current', layout, letterhead].join('-') + '.pdf');
         await page.pdf({path:file, preferCSSPageSize:true, printBackground:true});
         const pdf = JSON.parse(execFileSync('python', ['-c', inspectPdf, file, JSON.stringify(original[previous ? 1 : 0]), layout, letterhead, requests.at(-1).title], {encoding:'utf8'}));
+        const margins = JSON.parse(execFileSync('python', [path.join(__dirname, 'chart-print-margins.py'), file], {encoding:'utf8'}));
         await settle(page);
         assert.equal(await page.title(), tabTitle);
         if(layout==='stacked')assert.equal(await page.locator('#combined-chart-print-run').isVisible(),false,'The print copy stays hidden after returning');
@@ -143,7 +144,7 @@ const settle = page => page.evaluate(async () => {
           return first.left>=box.left-1&&first.right<=box.right+1&&last.bottom<=box.bottom+1&&box.bottom-last.bottom<40;
         }), 'Screen preview returns to its fitted size after native print');
         if (!previous && layout === 'stacked' && letterhead === 'shared') await scope.locator('.pages-fit').screenshot({path:path.join(output, width + '-paired.png')});
-        checks.push({width, previous, layout, letterhead, pdf});
+        checks.push({width, previous, layout, letterhead, pdf, margins});
       }
       await page.reload(); await settle(page);
       assert.equal(await page.locator('.pages > .chart-stacked-sheet').count(), 2, 'The accepted layout survives reload');

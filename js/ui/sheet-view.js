@@ -33,18 +33,18 @@ import { wireCombinedChartPrint } from './combined-chart-print.js';
 import { keepPosition } from './keep-position.js';
 
 const chartInk = state => state.settings.chartInk ?? state.settings.sheetStyle?.ink ?? 'colour';
-const CHART_PAD_MIN = 0.15, CHART_PAD_MAX = 0.75;
+const CHART_PAD_MIN = 0.15, CHART_SIDE_PAD_MIN = 0.25, CHART_PAD_MAX = 0.75;
 const COMBINED_CHART_FONT_SCALE = 1.2;
 // Fractional screen placement can make an 816px DOMRect read 816.00024px.
 // Ignore floating-point noise, while still detecting a real 1/64px layout excess.
 const PAGE_HEIGHT_EPSILON = 1 / 256;
-const chartPad = (value, fallback) => Number.isFinite(Number(value)) && value != null
-  ? Math.max(CHART_PAD_MIN, Math.min(CHART_PAD_MAX, Number(value))) : fallback;
-function chartMarginControl(key, label, value, original, atOriginal = Math.abs(value-original)<0.001) {
-  const steps = Array.from({ length: 13 }, (_, i) => (15 + i * 5) / 100);
+const chartPad = (value, fallback, minimum = CHART_PAD_MIN) => Math.max(minimum,
+  Math.min(CHART_PAD_MAX, Number.isFinite(Number(value)) && value != null ? Number(value) : fallback));
+function chartMarginControl(key, label, value, original, atOriginal = Math.abs(value-original)<0.001, minimum = CHART_PAD_MIN) {
+  const steps = Array.from({ length: 13 }, (_, i) => (15 + i * 5) / 100).filter(value => value >= minimum);
   return `<div class="poster-year"><span class="poster-year-label" id="${key}-label">${label}</span>
     <div class="poster-year-step">
-      <button type="button" id="${key}-less" aria-label="Decrease ${label}" ${value <= CHART_PAD_MIN ? 'disabled' : ''}>&minus;</button>
+      <button type="button" id="${key}-less" aria-label="Decrease ${label}" ${value <= minimum ? 'disabled' : ''}>&minus;</button>
       <select id="${key}" aria-labelledby="${key}-label">${steps.map(v => `<option value="${v}" ${Math.abs(v-value)<0.001?'selected':''}>${v.toFixed(2)}in</option>`).join('')}</select>
       <button type="button" id="${key}-more" aria-label="Increase ${label}" ${value >= CHART_PAD_MAX ? 'disabled' : ''}>+</button>
       <button type="button" id="${key}-original" class="poster-year-reset" ${atOriginal?'disabled':''}>Original</button>
@@ -528,9 +528,10 @@ export function renderSheet(container, state, sheet, onChange) {
   const stackedPrint = printLayout === 'stacked';
   const sharedLetterhead = stackedPrint && sheet.style.stackedLetterhead === 'shared';
   const padY = stackedPrint ? 'stackedPaddingY' : 'paddingY', padX = stackedPrint ? 'stackedPaddingX' : 'paddingX';
-  const originalY = stackedPrint ? 0.15 : 0.35, originalX = stackedPrint ? 0.15 : 0.5;
+  const originalY = stackedPrint ? 0.15 : 0.35, originalX = stackedPrint ? CHART_SIDE_PAD_MIN : 0.5;
   const originalPadding = (field, original) => paddingSheets.every(target =>
-    Math.abs(chartPad((target.style || state.settings.sheetStyle)?.[field], original) - original) < 0.001);
+    Math.abs(chartPad((target.style || state.settings.sheetStyle)?.[field], original,
+      field === padX ? CHART_SIDE_PAD_MIN : CHART_PAD_MIN) - original) < 0.001);
   const combinedPrint = isCombinedChartLayout(printLayout);
   const printSize = chartPrintSize(printLayout);
 
@@ -551,7 +552,7 @@ export function renderSheet(container, state, sheet, onChange) {
             { value: 'shared', label: 'One per sheet', on: sharedLetterhead },
           ])}</div>` : ''}
           ${chartMarginControl('chart-pad-y', 'Top and bottom padding', chartPad(sheet.style[padY], originalY), originalY, originalPadding(padY, originalY))}
-          ${chartMarginControl('chart-pad-x', 'Left and right padding', chartPad(sheet.style[padX], originalX), originalX, originalPadding(padX, originalX))}
+          ${chartMarginControl('chart-pad-x', 'Left and right padding', chartPad(sheet.style[padX], originalX, CHART_SIDE_PAD_MIN), originalX, originalPadding(padX, originalX), CHART_SIDE_PAD_MIN)}
           ${winterSheet ? `<div class="poster-bar-switch">${switchHtml('chart-dst-headers', 'Spring clock change', [
             { value: 'one', label: 'One header', on: !winterSheet.style.splitSpringDst },
             { value: 'separate', label: 'Separate headers', on: Boolean(winterSheet.style.splitSpringDst) },
@@ -572,7 +573,7 @@ export function renderSheet(container, state, sheet, onChange) {
             <summary>Explain settings</summary>
             ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. One per sheet puts a single header at the top and footer at the bottom, keeping both charts\' room explanations and saved notes. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
-            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
+            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Side padding starts at 0.25in for printer clearance. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
             <p id="page-fit-notice" class="hint" hidden></p>
           </details>
@@ -735,14 +736,17 @@ export function renderSheet(container, state, sheet, onChange) {
     };
     onChange({ save: true });
   };
-  for (const [key, field, original] of [['chart-pad-y', padY, originalY], ['chart-pad-x', padX, originalX]]) {
+  for (const [key, field, original, minimum] of [
+    ['chart-pad-y', padY, originalY, CHART_PAD_MIN],
+    ['chart-pad-x', padX, originalX, CHART_SIDE_PAD_MIN],
+  ]) {
     const select = container.querySelector('#' + key);
     const change = value => {
       // The charts share their top and bottom edges. Changing only one left the
       // companion's older padding in control of the printable area.
       for (const target of paddingSheets) {
         if (!target.style) target.style = { ...state.settings.sheetStyle };
-        target.style[field] = Math.round(chartPad(value, original) * 100) / 100;
+        target.style[field] = Math.round(chartPad(value, original, minimum) * 100) / 100;
       }
       restylePages(paddingSheets);
       if (stackedPrint) onChange({ save: true });
@@ -857,8 +861,10 @@ function grayChartAccent(color) {
 
 function applyStyle(target, style, ink = style.ink) {
   const stacked = target.classList.contains('is-stacked-chart-half');
+  // Keep chart rules and images clear of ordinary printers' unprintable side strips,
+  // including older saved copies. Apply the same inset before preview and paper fitting.
   target.style.padding = chartPad(stacked ? style.stackedPaddingY : style.paddingY, stacked ? 0.15 : 0.35) + 'in '
-    + chartPad(stacked ? style.stackedPaddingX : style.paddingX, stacked ? 0.15 : 0.5) + 'in';
+    + chartPad(stacked ? style.stackedPaddingX : style.paddingX, stacked ? CHART_SIDE_PAD_MIN : 0.5, CHART_SIDE_PAD_MIN) + 'in';
   // CSS filters rasterize chart text in PDFs. Set neutral colours directly instead.
   target.style.filter = '';
   target.classList.toggle('is-mono', ink === 'mono');
