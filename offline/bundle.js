@@ -6404,7 +6404,8 @@ function isCombinedChartLayout(value) {
 }
 
 function chartPrintSize(value) {
-  return value === 'combined' ? { width: 17, height: 11, css: '17in 11in' }
+  return value === 'stacked' ? { width: 8.5, height: 11, css: 'letter portrait' }
+    : value === 'combined' ? { width: 17, height: 11, css: '17in 11in' }
     : { width: 11, height: 8.5, css: 'letter landscape' };
 }
 
@@ -6418,8 +6419,22 @@ function rememberChartPrintLayout(value) {
   catch { chartPrintLayoutFallback = choice; }
 }
 
-function chartPrintLayoutHtml(value, canCombine = true) {
+function chartPrintLayoutHtml(value, canCombine = true, { allowStacked = false } = {}) {
+  if (canCombine && allowStacked) return `<label class="chart-print-layout">Print layout
+    <select id="chart-print-layout"><option value="separate"${value !== 'stacked' ? ' selected' : ''}>Separate pages</option>
+      <option value="stacked"${value === 'stacked' ? ' selected' : ''}>Shabbos + Weekday on one page</option></select></label>`;
   return '<input id="chart-print-layout" class="chart-print-layout no-print" type="hidden" value="separate">';
+}
+
+/** A physical portrait sheet per matching pair, retaining each chart's original cells. */
+function stackChartPages(shabbosPages, weekdayPages) {
+  return Array.from({ length: Math.max(shabbosPages.length, weekdayPages.length) }, (_, index) => {
+    const frame = document.createElement('div');
+    frame.className = 'chart-stacked-sheet'; frame.dataset.chartPrintLayout = 'stacked';
+    frame.dataset.pageIndex = index;
+    for (const page of [shabbosPages[index], weekdayPages[index]]) if (page) frame.append(page);
+    return frame;
+  });
 }
 
 // ==== ui/nav-helpers.js ====
@@ -12579,7 +12594,7 @@ function clearCombinedChartPrint() {
 
 function prepareCombinedChartPrint() {
   clearCombinedChartPrint();
-  const pages = [...document.querySelectorAll('.pages > .page.is-combined-chart')]
+  const pages = [...document.querySelectorAll('.pages > .page.is-combined-chart, .pages > .chart-stacked-sheet')]
     .filter(page => !page.classList.contains('page-excluded') && page.getClientRects().length);
   if (!pages.length) return;
   const run = document.createElement('div');
@@ -14178,7 +14193,7 @@ function fontStackFor(fontFamily) {
  *
  *  Row heights still need syncPageHeights() once the pages are in the document, since
  *  nothing can be measured before then. */
-function buildSheetPages(sheet, state, { readOnly = false, showMolad = false, splitSpringDst = false, compactFullSeason = true } = {}) {
+function buildSheetPages(sheet, state, { readOnly = false, showMolad = false, splitSpringDst = false, compactFullSeason = true, stacked = false } = {}) {
   if (!sheet) return [];
   const settings = resolveSettings(state.settings);
   if (!sheet.style) sheet.style = { ...state.settings.sheetStyle };
@@ -14210,6 +14225,7 @@ function buildSheetPages(sheet, state, { readOnly = false, showMolad = false, sp
       sections.append(winterTable, summerPage.querySelector('table'));
     }
     fillChartLocationLegend(el);
+    if (stacked) el.classList.add('is-stacked-chart-half');
     el.dataset.sheetLabel = sheetLabel(sheet);
     el.dataset.pageIndex = i;
     attachZmanimReference(el, { title: `${sheetLabel(sheet)} · Page ${i + 1}`,
@@ -14501,7 +14517,7 @@ function chartPaperFitter(pagesEl, { height = 8.5, combined = false } = {}) {
   };
   const overflowing = () => pageEls.filter(el => {
     if (el.getBoundingClientRect().height > paperHeight + PAGE_HEIGHT_EPSILON) return true;
-    if (el.classList.contains('is-full-season')) {
+    if (el.classList.contains('is-full-season') || el.classList.contains('is-stacked-chart-half')) {
       const page = el.getBoundingClientRect(), style = getComputedStyle(el);
       const left = page.left + parseFloat(style.paddingLeft), right = page.right - parseFloat(style.paddingRight);
       if ([...el.querySelectorAll('table')].some(table => {
@@ -14515,7 +14531,7 @@ function chartPaperFitter(pagesEl, { height = 8.5, combined = false } = {}) {
           && (ink.left < box.left - 0.5 || ink.right > box.right + 0.5));
       })) return true;
     }
-    if (!el.classList.contains('is-flexible-chart') && !el.classList.contains('is-full-season')) return false;
+    if (!el.classList.contains('is-flexible-chart') && !el.classList.contains('is-full-season') && !el.classList.contains('is-stacked-chart-half')) return false;
     return [...el.querySelectorAll('.shacharis-panel')].some(panel => {
       const box = panel.getBoundingClientRect(), content = panel.firstElementChild.getBoundingClientRect();
       const style = getComputedStyle(panel);
@@ -14579,9 +14595,12 @@ function renderSheet(container, state, sheet, onChange) {
   const winterSheet = sheet.season === 'choref' ? sheet : companion?.season === 'choref' ? companion : null;
   if (winterSheet && !winterSheet.style) winterSheet.style = { ...state.settings.sheetStyle };
   const paddingSheets = [sheet, companion].filter(Boolean);
+  const printLayout = companion && sheet.style.chartPrintLayout === 'stacked' ? 'stacked' : 'separate';
+  const stackedPrint = printLayout === 'stacked';
+  const padY = stackedPrint ? 'stackedPaddingY' : 'paddingY', padX = stackedPrint ? 'stackedPaddingX' : 'paddingX';
+  const originalY = stackedPrint ? 0.15 : 0.35, originalX = stackedPrint ? 0.15 : 0.5;
   const originalPadding = (field, original) => paddingSheets.every(target =>
     Math.abs(chartPad((target.style || state.settings.sheetStyle)?.[field], original) - original) < 0.001);
-  const printLayout = chartPrintLayout(Boolean(companion));
   const combinedPrint = isCombinedChartLayout(printLayout);
   const printSize = chartPrintSize(printLayout);
 
@@ -14591,14 +14610,14 @@ function renderSheet(container, state, sheet, onChange) {
   container.innerHTML = `
     <div class="sheet-toolbar no-print">
       <button id="back-btn">&larr; Back</button>
-      ${chartPrintLayoutHtml(printLayout, Boolean(companion))}
+      ${chartPrintLayoutHtml(printLayout, Boolean(companion), { allowStacked: true })}
       <button id="print-btn" class="btn-primary" title="Opens the print dialog, where the destination can be a printer or Save as PDF">Print / Save as PDF</button>
     </div>
     <div id="chart-layout-panel" class="panel no-print">
       <div class="panel-body">
         <div class="poster-bar">
-          ${chartMarginControl('chart-pad-y', 'Top and bottom padding', chartPad(sheet.style.paddingY, 0.35), 0.35, originalPadding('paddingY', 0.35))}
-          ${chartMarginControl('chart-pad-x', 'Left and right padding', chartPad(sheet.style.paddingX, 0.5), 0.5, originalPadding('paddingX', 0.5))}
+          ${chartMarginControl('chart-pad-y', 'Top and bottom padding', chartPad(sheet.style[padY], originalY), originalY, originalPadding(padY, originalY))}
+          ${chartMarginControl('chart-pad-x', 'Left and right padding', chartPad(sheet.style[padX], originalX), originalX, originalPadding(padX, originalX))}
           ${winterSheet ? `<div class="poster-bar-switch">${switchHtml('chart-dst-headers', 'Spring clock change', [
             { value: 'one', label: 'One header', on: !winterSheet.style.splitSpringDst },
             { value: 'separate', label: 'Separate headers', on: Boolean(winterSheet.style.splitSpringDst) },
@@ -14617,6 +14636,7 @@ function renderSheet(container, state, sheet, onChange) {
           ])}</div>` : ''}
           <details id="chart-settings-help" class="chart-settings-help">
             <summary>Explain settings</summary>
+            ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
             <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
@@ -14634,8 +14654,11 @@ function renderSheet(container, state, sheet, onChange) {
   container.querySelector('#back-btn').addEventListener('click', () => onChange({ back: true }));
   wirePrintButton(container);
   container.querySelector('#chart-print-layout').addEventListener('change', event => {
-    rememberChartPrintLayout(event.target.value);
-    keepPosition(container, () => renderSheet(container, state, sheet, onChange));
+    for (const target of paddingSheets) {
+      if (!target.style) target.style = { ...state.settings.sheetStyle };
+      target.style.chartPrintLayout = event.target.value === 'stacked' ? 'stacked' : 'separate';
+    }
+    onChange({ save: true });
   });
 
 
@@ -14648,7 +14671,7 @@ function renderSheet(container, state, sheet, onChange) {
   // carry their own font/size/colour and they now share a parent.
   const pagesEl = container.querySelector('#pages');
   const buildPagesFor = (sh) => buildSheetPages(sh, state, {
-    showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst),
+    showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint,
   });
   const shabbosFirst = sheet.season === 'weekday' && companion;
   const primarySheet = shabbosFirst ? companion : sheet;
@@ -14657,7 +14680,8 @@ function renderSheet(container, state, sheet, onChange) {
     showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(primarySheet?.style?.splitSpringDst), printLayout,
   }) : buildPagesFor(primarySheet);
   const companionPages = combinedPrint ? [] : buildPagesFor(weekdaySheet);
-  for (let i = 0; i < Math.max(primaryPages.length, companionPages.length); i++) {
+  if (stackedPrint) pagesEl.append(...stackChartPages(primaryPages, companionPages));
+  else for (let i = 0; i < Math.max(primaryPages.length, companionPages.length); i++) {
     if (primaryPages[i]) pagesEl.appendChild(primaryPages[i]);
     if (companionPages[i]) pagesEl.appendChild(companionPages[i]);
   }
@@ -14701,8 +14725,9 @@ function renderSheet(container, state, sheet, onChange) {
   // - shrinking the text buys room, not an unconditional guarantee for any combination of
   // weeks on any page count.
   const pageEls = [...pagesEl.querySelectorAll('.page')];
-  const FIT_TOLERANCE = printSize.height * 96;
-  const fitPages = chartPaperFitter(pagesEl, { height: printSize.height, combined: combinedPrint });
+  const chartHeight = stackedPrint ? 5.5 : printSize.height;
+  const FIT_TOLERANCE = chartHeight * 96;
+  const fitPages = chartPaperFitter(pagesEl, { height: chartHeight, combined: combinedPrint });
   const fitPaper = () => {
     if (!document.body.contains(pagesEl)) return;
     atPaperSize(pagesEl, () => {
@@ -14761,12 +14786,13 @@ function renderSheet(container, state, sheet, onChange) {
   // Persists sheet.style as the app's "last used" style too, so the next *newly
   // generated* sheet starts from it (see generate-view.js / settings.js sheetStyle).
   const commit = () => {
-    state.settings.sheetStyle = { ...sheet.style,
+    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, ...sharedStyle } = sheet.style;
+    state.settings.sheetStyle = { ...sharedStyle,
       splitSpringDst: winterSheet ? Boolean(winterSheet.style.splitSpringDst) : Boolean(state.settings.sheetStyle.splitSpringDst),
     };
     onChange({ save: true });
   };
-  for (const [key, field, original] of [['chart-pad-y', 'paddingY', 0.35], ['chart-pad-x', 'paddingX', 0.5]]) {
+  for (const [key, field, original] of [['chart-pad-y', padY, originalY], ['chart-pad-x', padX, originalX]]) {
     const select = container.querySelector('#' + key);
     const change = value => {
       // The charts share their top and bottom edges. Changing only one left the
@@ -14776,7 +14802,8 @@ function renderSheet(container, state, sheet, onChange) {
         target.style[field] = Math.round(chartPad(value, original) * 100) / 100;
       }
       restylePages(paddingSheets);
-      commit();
+      if (stackedPrint) onChange({ save: true });
+      else commit();
     };
     select.addEventListener('change', () => change(select.value));
     container.querySelector('#' + key + '-less').addEventListener('click', () => change(Number(select.value) - 0.05));
@@ -14886,7 +14913,9 @@ function grayChartAccent(color) {
 }
 
 function applyStyle(target, style, ink = style.ink) {
-  target.style.padding = chartPad(style.paddingY, 0.35) + 'in ' + chartPad(style.paddingX, 0.5) + 'in';
+  const stacked = target.classList.contains('is-stacked-chart-half');
+  target.style.padding = chartPad(stacked ? style.stackedPaddingY : style.paddingY, stacked ? 0.15 : 0.35) + 'in '
+    + chartPad(stacked ? style.stackedPaddingX : style.paddingX, stacked ? 0.15 : 0.5) + 'in';
   // CSS filters rasterize chart text in PDFs. Set neutral colours directly instead.
   target.style.filter = '';
   target.classList.toggle('is-mono', ink === 'mono');
@@ -14913,7 +14942,7 @@ function atPaperSize(pagesEl, measure) {
     [pagesEl, 'zoom', '1'], [pagesEl, 'transform', 'none'],
     ...pages.flatMap(page => [
       [page, 'zoom', '1'], [page, 'height', 'auto'], [page, 'min-height', page.classList.contains('is-combined-chart')
-        ? `${chartPrintSize(page.dataset.chartPrintLayout).height}in` : '8.5in'],
+        ? `${chartPrintSize(page.dataset.chartPrintLayout).height}in` : page.classList.contains('is-stacked-chart-half') ? '5.5in' : '8.5in'],
     ]),
   ].map(([el, name, temporary]) => ({ el, name, temporary,
     value: el.style.getPropertyValue(name), priority: el.style.getPropertyPriority(name) }));
@@ -14988,15 +15017,16 @@ function syncHeaderRowHeight(pagesEl) {
       const footerGap = footer.getBoundingClientRect().top - tables.at(-1).getBoundingClientRect().bottom;
       return { page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap,
         top: paddingTop + header.getBoundingClientRect().height + headerGap,
-        bottom: 8.5 * 96 - paddingBottom - footer.getBoundingClientRect().height - footerGap };
+        height: page.classList.contains('is-stacked-chart-half') ? 5.5 * 96 : 8.5 * 96,
+        bottom: (page.classList.contains('is-stacked-chart-half') ? 5.5 : 8.5) * 96 - paddingBottom - footer.getBoundingClientRect().height - footerGap };
     });
     // Whole CSS pixels keep the shared frame stable through table border rounding.
     const top = Math.ceil(Math.max(...layouts.map(layout => layout.top)));
     const bottom = Math.floor(Math.min(...layouts.map(layout => layout.bottom)));
     const chartHeight = Math.max(0, bottom - top);
-    layouts.forEach(({ page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap }) => {
+    layouts.forEach(({ page, header, footer, sections, tables, paddingTop, paddingBottom, headerGap, footerGap, height: paperHeight }) => {
       header.style.height = (top - paddingTop - headerGap) + 'px';
-      footer.style.height = (8.5 * 96 - bottom - paddingBottom - footerGap) + 'px';
+      footer.style.height = (paperHeight - bottom - paddingBottom - footerGap) + 'px';
       const borders = tables.map(table => table.getBoundingClientRect().height
         - [...table.rows].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0));
       if (page.classList.contains('is-flexible-chart')) {
