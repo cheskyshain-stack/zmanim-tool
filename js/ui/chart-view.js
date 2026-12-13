@@ -178,10 +178,10 @@ export function spreadLabel(spread) {
  *  then a frame too early and stayed wrong. Re-fit when the fonts land, and once more on
  *  the next frame for anything else that settles late. Every pass starts by clearing what
  *  the last one set, so re-running it is not cumulative. */
-function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = false) {
+function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = false, seasonFit = null) {
   let disposed = false, frame;
   const fit = pagesEl.parentElement;
-  const fitPaper = chartPaperFitter(pagesEl, { height: stackedPrint ? 5.5 : printSize.height, combined: combinedPrint });
+  const fitPaper = seasonFit || chartPaperFitter(pagesEl, { height: stackedPrint ? 5.5 : printSize.height, combined: combinedPrint });
   const apply = () => keepPosition(pagesEl.parentElement, () => {
     if (disposed || !document.body.contains(pagesEl)) return;
     pagesEl.style.transform = '';
@@ -190,17 +190,19 @@ function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = fals
     fitPaper();
     const available = fit ? fit.clientWidth : pagesEl.clientWidth;
     const content = pagesEl.scrollWidth;
-    if (!available || content <= available) return;
-    const scale = available / content;
-    // Held at its natural width, or the transform would scale a box that had already
-    // shrunk to the window and the page would come out at the square of the scale.
-    pagesEl.style.width = `${content}px`;
-    pagesEl.style.transformOrigin = 'top left';
-    pagesEl.style.transform = `scale(${scale.toFixed(4)})`;
-    if (fit) {
-      fit.style.height = `${Math.ceil(pagesEl.scrollHeight * scale)}px`;
-      fit.style.overflow = 'hidden';
+    if (available && content > available) {
+      const scale = available / content;
+      // Held at its natural width, or the transform would scale a box that had already
+      // shrunk to the window and the page would come out at the square of the scale.
+      pagesEl.style.width = `${content}px`;
+      pagesEl.style.transformOrigin = 'top left';
+      pagesEl.style.transform = `scale(${scale.toFixed(4)})`;
+      if (fit) {
+        fit.style.height = `${Math.ceil(pagesEl.scrollHeight * scale)}px`;
+        fit.style.overflow = 'hidden';
+      }
     }
+    pagesEl.dispatchEvent(new Event('zmanim-chart-layout'));
   }, { panels: false, focus: false });
   apply();
   frame = requestAnimationFrame(apply);
@@ -214,6 +216,42 @@ function fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint = fals
     window.removeEventListener('resize', apply);
     window.removeEventListener('beforeprint', beforePrint);
     window.removeEventListener('afterprint', apply);
+  };
+}
+
+/** Fit the same season job as Saved copies, while showing only the selected pair.
+ *  The other parts are measured off screen and never enter the printable .pages.
+ *  Moving the original selected nodes preserves their cells and explanation data. */
+function fillChartPages(pagesEl, entry, state, { layout, showMolad, sharedLetterhead, fitSeason = false }) {
+  const stacked = layout === 'stacked', combined = isCombinedChartLayout(layout), size = chartPrintSize(layout);
+  const shabbos = combined ? buildCombinedChartPages(entry.sheet, entry.weekday, state, { readOnly: true, showMolad, printLayout: layout })
+    : buildSheetPages(entry.sheet, state, { readOnly: true, showMolad, stacked });
+  const weekday = combined ? [] : buildSheetPages(entry.weekday, state, { readOnly: true, stacked });
+  const groups = stacked ? stackSheetPages(shabbos, weekday, { sharedLetterhead }).map(page => [page])
+    : Array.from({ length: Math.max(shabbos.length, weekday.length) }, (_, index) => [shabbos[index], weekday[index]].filter(Boolean));
+  const selected = groups[entry.index] || [];
+  if (!fitSeason) { pagesEl.append(...selected); return { fit: null, dispose() {} }; }
+  const reference = document.createElement('div');
+  reference.className = 'chart-fit-reference no-print'; reference.setAttribute('aria-hidden', 'true'); reference.inert = true;
+  reference.style.width = `${size.width}in`;
+  const all = groups.flat(); reference.append(...all); document.body.append(reference);
+  const fit = chartPaperFitter(reference, { height: stacked ? 5.5 : size.height, combined });
+  pagesEl.append(...selected);
+  return {
+    fit() {
+      // Native print hides .no-print. Temporarily measure the whole job before
+      // returning the selected paper and hiding the other parts again.
+      const display = reference.style.getPropertyValue('display'), priority = reference.style.getPropertyPriority('display');
+      reference.style.setProperty('display', 'block', 'important');
+      reference.append(...all);
+      try { return fit(); }
+      finally {
+        pagesEl.append(...selected);
+        if (display) reference.style.setProperty('display', display, priority);
+        else reference.style.removeProperty('display');
+      }
+    },
+    dispose() { reference.remove(); },
   };
 }
 
@@ -303,12 +341,8 @@ export function renderChartBrowser(container, state, opts = {}) {
     };
     function fill(scope, entry, printId, pdfId, watch) {
       const pagesEl = scope.querySelector('.pages');
-      const shabbos = combinedPrint ? buildCombinedChartPages(entry.sheet, entry.weekday, chartState, { readOnly: true, showMolad, printLayout: activeLayout })
-        : buildSheetPages(entry.sheet, chartState, { readOnly: true, showMolad, stacked: stackedPrint });
-      const chol = combinedPrint ? [] : buildSheetPages(entry.weekday, chartState, { readOnly: true, stacked: stackedPrint });
-      if (stackedPrint) pagesEl.append(...stackSheetPages([shabbos[entry.index]], [chol[entry.index]], { sharedLetterhead }));
-      else for (const page of [shabbos[entry.index], chol[entry.index]]) if (page) pagesEl.appendChild(page);
-      disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint));
+      const job = fillChartPages(pagesEl, entry, chartState, { layout: activeLayout, showMolad, sharedLetterhead, fitSeason: printOptions });
+      disposers.push(fitChartToWindow(pagesEl, printSize, combinedPrint, stackedPrint, job.fit), job.dispose);
       if (highlightCurrentWeek) disposers.push(wireChartCurrentWeek(scope, state, settings, watch));
       const printName = () => printDocumentName(pdfName(spreadLabel(entry).english), entry.sheet.hebrewYear);
       if (printOptions) scope.querySelector(`#${printId}`)?.addEventListener('click', () => {
@@ -317,12 +351,10 @@ export function renderChartBrowser(container, state, opts = {}) {
         closePrintOptions = openChartPrintOptions(container, { layout: activeLayout,
           canStack: Boolean(entry.weekday), buttonId: printId, preview: (pages, layout) => {
             const stacked = layout === 'stacked';
-            const shabbos = buildSheetPages(entry.sheet, chartState, { readOnly: true, showMolad, stacked });
-            const weekday = buildSheetPages(entry.weekday, chartState, { readOnly: true, stacked });
             pages.replaceChildren();
-            if (stacked) pages.append(...stackSheetPages([shabbos[entry.index]], [weekday[entry.index]], { sharedLetterhead: true }));
-            else for (const page of [shabbos[entry.index], weekday[entry.index]]) if (page) pages.append(page);
-            return fitChartToWindow(pages, chartPrintSize(layout), false, stacked);
+            const job = fillChartPages(pages, entry, chartState, { layout, showMolad, sharedLetterhead: true, fitSeason: true });
+            const stop = fitChartToWindow(pages, chartPrintSize(layout), false, stacked, job.fit);
+            return () => { stop(); job.dispose(); };
           }, onPrint: choice => {
             printLayout = choice.layout;
             rememberPublicChartPrint(choice);

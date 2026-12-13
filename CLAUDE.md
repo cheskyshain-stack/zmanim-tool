@@ -549,6 +549,12 @@ and backdrop dismissal keep the chart unchanged. Remember the accepted choice in
 Use the same stacking, room keys, paper fitting and SVG print viewport as Saved copies.
 Keep compact Molad, current-week decoration and printing the previous released pair
 working in both layouts. Print only the selected pair, with its own date/year filename.
+Fit congregation charts and the chooser preview against all matching season parts,
+using the Saved copies paper fitter, before showing only the selected pair. Fitting
+each pair alone enlarged its text (9.7pt versus admin's 8.6pt in winter 5787) and
+crowded the rows. Keep the off-screen measuring job inert, inaccessible and outside
+every printable `.pages` container; remove it and its listeners on redraw/close.
+Always preserve the congregation's announced values and independent compact Molad.
 The congregation's `/chart/` enables `highlightCurrentWeek` on the chart browser.
 Show a gold This week badge, light row bands and a pointer in each page's right
 margin. Draw them outside `.pages`, as a screen-only sibling, without modifying
