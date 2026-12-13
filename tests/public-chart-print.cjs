@@ -64,7 +64,7 @@ const settle = page => page.evaluate(async () => {
     }
     await adminContext.close();
     for (const width of [375, 1440]) {
-      const context = await browser.newContext({ viewport:{width, height:950} });
+      const context = await browser.newContext({ viewport:{width, height:950}, isMobile:width===375, hasTouch:width===375 });
       await context.addInitScript(() => localStorage.setItem('zmanim-nocount', '1'));
       await context.route('**/*', route => route.request().url().startsWith(origin + '/') || route.request().url().startsWith('data:') ? route.continue() : route.abort());
       const page = await context.newPage();
@@ -125,6 +125,8 @@ const settle = page => page.evaluate(async () => {
         const requests = await page.evaluate(() => printRequests);
         assert.equal(requests.length, beforePrint + 1);
         assert.equal(requests.at(-1).copiedSheets, layout === 'stacked' ? 1 : 0, 'Android print copy contains only the chosen pair');
+        assert(await page.evaluate(expected=>document.documentElement.scrollWidth<=expected+1&&innerWidth===expected,width),'Prepared print copy does not enlarge the screen');
+        if(layout==='stacked')assert.equal(await page.locator('#combined-chart-print-run').isVisible(),false,'The native print copy is hidden on screen');
         assert.match(requests.at(-1).title, /^Zmanim .*2026.*תשפ״ז$/);
         const scope = page.locator(previous ? '[data-chart-previous]' : '[data-chart-current]');
         assert.equal(await scope.locator('.page-header').count(), layout === 'stacked' && letterhead === 'shared' ? 1 : 2);
@@ -134,6 +136,7 @@ const settle = page => page.evaluate(async () => {
         const pdf = JSON.parse(execFileSync('python', ['-c', inspectPdf, file, JSON.stringify(original[previous ? 1 : 0]), layout, letterhead, requests.at(-1).title], {encoding:'utf8'}));
         await settle(page);
         assert.equal(await page.title(), tabTitle);
+        if(layout==='stacked')assert.equal(await page.locator('#combined-chart-print-run').isVisible(),false,'The print copy stays hidden after returning');
         assert(await scope.locator('.pages-fit').evaluate(fit => {
           const box=fit.getBoundingClientRect(),pages=[...fit.querySelector('.pages').children];
           const first=pages[0].getBoundingClientRect(),last=pages.at(-1).getBoundingClientRect();
