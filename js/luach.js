@@ -816,7 +816,7 @@ function renderChartPage(published) {
   openTheDoor();
   // Put the newly released part above the previous chart. Three taps open
   // browsing the remaining parts without changing either chart’s release dates.
-  chartViewCleanup = renderChartBrowser(main.querySelector('#chart-host'), state, { confine: true, highlightCurrentWeek: true, showUpcoming: true });
+  chartViewCleanup = renderChartBrowser(main.querySelector('#chart-host'), state, { confine: true, highlightCurrentWeek: true, showUpcoming: true, moladToggle: true });
 }
 
 /** Campaigns come first; each owns its payment choices and recipient details. */

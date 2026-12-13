@@ -5845,6 +5845,18 @@ body.is-luach #main .print-btn:hover:not(:disabled) { background:#e9ddbd; color:
 body.is-luach #main .print-btn:active:not(:disabled) { background:#e2d3ad; color:#15283f; box-shadow:none; transform:none; }
 body.is-luach #main .print-btn:focus-visible { outline:2px solid #15283f; outline-offset:3px; }
 
+body.is-luach #main .chart-molad-toggle {
+  flex:0 0 auto; align-self:center; min-height:44px; max-width:none; padding:5px 6px;
+  border:0; border-radius:8px; background:transparent; box-shadow:none; color:#596773;
+  font:500 12px/1.3 Arial,sans-serif; gap:6px;
+}
+body.is-luach #main .chart-molad-toggle:hover { background:#f0ece1; }
+body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b43; outline-offset:2px; }
+.chart-molad-track { position:relative; width:26px; height:14px; flex:none; border-radius:8px; background:#cbd0d2; }
+.chart-molad-track::before { content:''; position:absolute; width:10px; height:10px; top:2px; left:2px; border-radius:50%; background:#fff; }
+.chart-molad-toggle[aria-checked=true] .chart-molad-track { background:#a88b43; }
+.chart-molad-toggle[aria-checked=true] .chart-molad-track::before { transform:translateX(12px); }
+
 /* All public pages share the homepage's straight navy cap and thin gold edge. */
 @media screen {
  body.is-luach { --luach-cap-height:calc(64px + var(--luach-safe-top, 0px)); --luach-arc:0px; }

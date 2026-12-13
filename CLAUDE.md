@@ -972,6 +972,12 @@ charts before fitting the preview to the window, after fonts load, and before pr
 Screen scaling alone can hide a footer that spills over the next printed header.
 `tests/chart-browser-fit.cjs` checks crowded and roomy winter/summer pairs at phone and
 desktop widths, retaining every time and exactly two physical sheets with aligned footers.
+The congregation's `/chart/` has a small Molad switch beside Print. Default off,
+remember its choice only in that browser under `zmanim-public-chart-molad`, independently
+of admin settings. On shows only compact Hebrew Molad notes under the appropriate
+Shabbos Mevarchim parsha and includes them in the same chart's printout. Off omits them
+from both. Apply the choice to newly released and previous charts; keep the switch off
+paper, preserve focus/scroll on toggling and retain all times and printed page counts.
 Only charts whose entire season is assigned to one page use one-line time menus,
 tighter spacing and a separate Friday שקיעה column between מנחה מעריב and מעריב,
 following the Friday reading order in both languages and DST sections. Measure every
