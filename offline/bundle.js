@@ -3629,7 +3629,7 @@ const ADMIN_TAB_LABELS = {
   home: 'Admin home', week: 'Weekly schedules', charts: 'Seasonal charts',
   generate: 'Print layouts', saved: 'Saved copies', posters: 'Special schedules',
   status: 'Website schedule status', traffic: 'Site statistics',
-  preview: 'Website preview', calendar: 'Shul Messages',
+  preview: 'Website preview', calendar: 'Shul Updates',
   donations: 'Donation checkout preview',
   settings: 'Schedule settings',
   guide: 'Help & instructions', program: 'Offline program',
@@ -4458,7 +4458,7 @@ function calendarEventHtml(value) {
 }
 
 // ==== ui/calendar-announcements.js ====
-function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messageAlertsAvailable, openMessageAlerts }) {
+function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messageAlertsAvailable, openMessageAlerts, isActive = () => true, onUnreadChange, eventLink, openEvent }) {
   let actor = null, timer = null, button = null, active = null;
   let firstPage = null, firstPageRequest = null;
   let total = 0, readCount = 0, deletedCount = 0, editCount = 0, canPost = false, canDelete = false, canEdit = false, unavailable = false;
@@ -4482,6 +4482,7 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
     return age === 0 ? timeFormat.format(date) : age === 1 ? 'Yesterday' : dateFormat.format(date);
   }
   function paint() {
+    onUnreadChange?.({ unread: unread(), unavailable });
     if (button?.isConnected) {
       const count = unread(), badge = button.querySelector('[data-cal-announcement-count]');
       badge.textContent = unavailable ? '!' : count;
@@ -4689,7 +4690,7 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
       // A saved receipt changes the account's count, while this visit keeps its landmark.
       if (!message.read) visitUnread.add(message.id);
       const marked = visitUnread.has(message.id);
-      return `<article class="cal-announcement-message${marked ? ' is-unread' : ''}" data-announcement-id="${escAttr(message.id)}"><header><strong>Shul</strong><time datetime="${escAttr(at)}">${escText(whenDate(at))}</time><span class="cal-announcement-new" ${marked ? '' : 'hidden'}>Unread</span></header><p dir="auto">${calendarMessageHtml(message.text)}</p><div class="cal-announcement-actions"><button type="button" data-cal-edit-announcement="${escAttr(message.id)}" aria-label="${escAttr('Edit announcement from ' + whenDate(at))}" ${canEdit ? '' : 'hidden'}>Edit</button><button type="button" class="cal-announcement-delete" data-cal-delete-announcement="${escAttr(message.id)}" aria-label="${escAttr('Delete announcement from ' + whenDate(at))}" ${canDelete ? '' : 'hidden'}>Delete</button></div><span class="cal-announcement-end" data-cal-announcement-end="${escAttr(message.id)}" aria-hidden="true"></span></article>`;
+      return `<article class="cal-announcement-message${marked ? ' is-unread' : ''}" data-announcement-id="${escAttr(message.id)}"><header><strong>Shul</strong><time datetime="${escAttr(at)}">${escText(whenDate(at))}</time><span class="cal-announcement-new" ${marked ? '' : 'hidden'}>Unread</span></header><p dir="auto">${calendarMessageHtml(message.text)}</p>${eventLink?.(message) || ''}<div class="cal-announcement-actions"><button type="button" data-cal-edit-announcement="${escAttr(message.id)}" aria-label="${escAttr('Edit announcement from ' + whenDate(at))}" ${canEdit ? '' : 'hidden'}>Edit</button><button type="button" class="cal-announcement-delete" data-cal-delete-announcement="${escAttr(message.id)}" aria-label="${escAttr('Delete announcement from ' + whenDate(at))}" ${canDelete ? '' : 'hidden'}>Delete</button></div><span class="cal-announcement-end" data-cal-announcement-end="${escAttr(message.id)}" aria-hidden="true"></span></article>`;
     }
     const messageNode = key => [...feed.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
     function paintMessage(message) {
@@ -4806,7 +4807,7 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
       try { await syncing; } finally { syncing = null; }
     }
     async function markRead() {
-      if (previewing() || !current() || document.prerendering || reading || !pending.size || document.visibilityState !== 'visible') return;
+      if (!isActive() || previewing() || !current() || document.prerendering || reading || !pending.size || document.visibilityState !== 'visible') return;
       if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
       reading = true; let saved = false;
       const ids = [...pending].slice(0, 100); ids.forEach(value => pending.delete(value));
@@ -4829,13 +4830,13 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
     }
     function observe() {
       observer?.disconnect();
-      if (previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
+      if (!isActive() || previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
       for (const node of feed.querySelectorAll('[data-cal-announcement-end]')) {
         if (!messages.get(node.dataset.calAnnouncementEnd)?.read) observer.observe(node);
       }
     }
     observer = new IntersectionObserver(entries => {
-      if (previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
+      if (!isActive() || previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
       for (const entry of entries) if (entry.isIntersecting) {
         pending.add(entry.target.dataset.calAnnouncementEnd); observer.unobserve(entry.target);
       }
@@ -4936,6 +4937,8 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
       finally { posting = false; if (current()) { textarea.disabled = false; form.elements.addedAt.disabled = !dateEditing; updateSend(); } }
     });
     feed.addEventListener('click', async event => {
+      const calendar = event.target.closest('[data-cal-message-event]');
+      if (calendar) { const message = messages.get(calendar.dataset.calMessageEvent); if (message) openEvent?.(message); return; }
       const edit = event.target.closest('[data-cal-edit-announcement]'); if (edit) { editMessage(edit.dataset.calEditAnnouncement); return; }
       const control = event.target.closest('[data-cal-delete-announcement]');
       if (previewing() || !control || !canDelete || posting || deleting || editing?.saving || !current() || !confirm('Delete this announcement for everyone?')) return;
@@ -4956,7 +4959,7 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
     retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
     let openRecorded = false;
     async function recordOpen() {
-      if (openRecorded || !current() || previewing() || document.prerendering || document.visibilityState !== 'visible') return;
+      if (!isActive() || openRecorded || !current() || previewing() || document.prerendering || document.visibilityState !== 'visible') return;
       if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
       openRecorded = true;
       try {
@@ -4970,10 +4973,19 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
       await recordOpen();
     }
     if (document.prerendering) document.addEventListener('prerenderingchange', activate, { once: true });
-    await load(false, false, cached);
+    active.ready = load(false, false, cached);
+    active.reveal = async key => {
+      await active?.ready;
+      for (let page = 0; current() && !messages.has(key) && (nextCursor || nextBefore) && page < 50; page++) await load(true);
+      if (!current()) return;
+      const node = [...list.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
+      if (node) { feed.scrollTop += node.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8; observe(); }
+      else notice('The original message is no longer in the available message history.');
+    };
+    await active.ready;
     await recordOpen();
   }
-  return { start, stop, bind, markup, open, canLeave: () => active?.canLeave() ?? true, dispose: stop };
+  return { start, stop, bind, markup, open, reveal: key => active?.reveal?.(key), resume: () => { active?.observe(); active?.recordOpen(); }, canLeave: () => active?.canLeave() ?? true, dispose: stop };
 }
 
 // ==== ui/calendar-day-facts.js ====
@@ -5389,7 +5401,7 @@ async function openCalendarPhoneReminders(dialog, publicKey, schedules = false, 
   const status = view.el.querySelector('[role=status]'), button = view.el.querySelector('.cal-primary');
   const test = view.el.querySelector('[data-reminder-test]'), delivery = view.el.querySelector('[data-reminder-delivery]');
   if (!supported()) {
-    status.textContent = 'On iPhone or iPad, add Shul Messages to your Home Screen and open it from its icon. On Android, open it in Chrome.';
+    status.textContent = 'On iPhone or iPad, add Shul Updates to your Home Screen and open it from its icon. On Android, open it in Chrome.';
     return;
   }
   try {
@@ -5617,12 +5629,19 @@ const calFullDate = iso => new Intl.DateTimeFormat('en-US', { weekday: 'long', m
 
 // The same view is used by the main admin and the restricted calendar account page.
 // With no service configured, only the main admin gets a clearly labelled device preview.
-function renderCalendar(container, settings, tables, { standalone = false, setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true } = {}) {
+function renderCalendar(host, settings, tables, { standalone = false, setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true, updates = false, initialTab = 'messages' } = {}) {
+  let container = host, updatesShell = null, unreadStatus = { unread: 0, unavailable: false };
+  let tablesRequest = null;
+  const calendarTables = () => tables ? Promise.resolve(tables) : tablesRequest || (tablesRequest = loadTables().then(value => tables = value).finally(() => { tablesRequest = null; }));
+  if (updates) messagesOnly = openMessages || !(initialTab === 'calendar' || reminderDate || googleReturnState);
   // The homepage shortcut opens the actual congregation experience, even for an
   // owner/editor. Admin View as remains a separate preview with no read writes.
   const congregation = standalone && congregationPreview;
+  const areaName = updates ? 'Shul Updates' : 'Shul Messages';
   let messageEvents = [], simchaReview = [], messageEventError = '';
-  const googleButton = () => endpoint && user && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
+  const eventMessages = new Map();
+  let googleAvailable = true;
+  const googleButton = () => endpoint && user && googleAvailable && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
   async function loadMessageEvents(number) {
     if(!endpoint || !user) return;
     const messages = [], seen = new Set(); let cursor = null;
@@ -5638,6 +5657,13 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
       }
       const result=simchaMessagePreview(messages,events);
       messageEvents=result.events;simchaReview=result.review;messageEventError='';
+      eventMessages.clear();
+      for (const message of messages) {
+        const proposal = simchaFromMessage(message)?.event;
+        if (!proposal) continue;
+        const event = [...events, ...messageEvents].find(event => simchaRelation(event, proposal) === 'same');
+        if (event) eventMessages.set(event.id, message.id);
+      }
     }catch(error){if(disposed||number!==requestNumber)return;messageEvents=[];simchaReview=[];if(error.status===401)throw error;messageEventError=error.message;}
   }
   let today = calendarISO(shulNow(new Date(), settings).serial);
@@ -5652,12 +5678,83 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
   const wheel = { last: 0, distance: 0, moved: false };
   const dialogs = new Set();
   const announcements = createCalendarAnnouncements({ dialog, timeZone: settings.timezone.id,
+    isActive: () => !updates || messagesOnly,
+    onUnreadChange: value => { unreadStatus = value; paintUpdatesUnread(); },
+    eventLink: updates ? message => {
+      const event = simchaFromMessage(message)?.event;
+      if (!event || !dateAllowed(event.date)) return '';
+      const label = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(event.date + 'T12:00:00Z'));
+      return `<button type="button" class="cal-message-event" data-cal-message-event="${escAttr(message.id)}"><span aria-hidden="true">▦</span>${calEscape(label)} <span aria-hidden="true">↗</span></button>`;
+    } : null,
+    openEvent: async message => {
+      const event = simchaFromMessage(message)?.event;
+      if (!event || !dateAllowed(event.date)) return;
+      selected = event.date; month = selected.slice(0, 7); preferredDay = Number(selected.slice(8));
+      await switchUpdatesTab('calendar');
+      if (!disposed && user && !messagesOnly && selected === event.date) openDay(event.date);
+    },
     messageAlertsAvailable: () => phoneRemindersAvailable() && messageAlerts && !previewing(),
     openMessageAlerts: () => openCalendarPhoneReminders(dialog, reminderPublicKey, false, 'messages'),
     onSessionExpired: message => {
       calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(message);
     },
   });
+
+  function paintUpdatesUnread() {
+    const badge = updatesShell?.querySelector('[data-updates-unread]');
+    if (!badge) return;
+    badge.textContent = unreadStatus.unavailable ? '!' : unreadStatus.unread;
+    badge.hidden = !unreadStatus.unavailable && !unreadStatus.unread;
+    updatesShell.querySelector('[data-updates-tab="messages"]').setAttribute('aria-label', unreadStatus.unavailable ? 'Messages, unread count unavailable' : unreadStatus.unread ? `Messages, ${unreadStatus.unread} unread` : 'Messages');
+  }
+  function ensureUpdatesShell() {
+    if (!updates || !user) return;
+    if (!updatesShell?.isConnected) {
+      host.classList.add('cal-updates');
+      host.innerHTML = `<section class="cal-updates-shell"><header class="cal-updates-heading"><h2>Shul Updates</h2><p>Messages &amp; community events</p></header>
+        <div class="cal-updates-tabs" role="tablist" aria-label="Shul Updates">
+          <button type="button" role="tab" id="updates-messages-tab" aria-controls="updates-messages-panel" data-updates-tab="messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/></svg><span>Messages</span><span class="cal-unread-count" data-updates-unread hidden aria-hidden="true"></span></button>
+          <button type="button" role="tab" id="updates-calendar-tab" aria-controls="updates-calendar-panel" data-updates-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/></svg><span>Calendar</span></button>
+        </div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
+      updatesShell = host.querySelector('.cal-updates-shell');
+      updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => button.addEventListener('click', () => switchUpdatesTab(button.dataset.updatesTab)));
+      updatesShell.querySelector('[role="tablist"]').addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        switchUpdatesTab(event.key === 'Home' ? 'messages' : event.key === 'End' ? 'calendar' : messagesOnly ? 'calendar' : 'messages');
+        updatesShell.querySelector(`[data-updates-tab="${messagesOnly ? 'messages' : 'calendar'}"]`).focus();
+      });
+    }
+    const tab = messagesOnly ? 'messages' : 'calendar';
+    updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => {
+      const active = button.dataset.updatesTab === tab;
+      button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
+    });
+    for (const name of ['messages', 'calendar']) updatesShell.querySelector(`#updates-${name}-panel`).hidden = name !== tab;
+    container = updatesShell.querySelector(`#updates-${tab}-panel`);
+    if (standalone) {
+      document.body.classList.toggle('cal-messages-body', messagesOnly);
+      document.body.classList.toggle('cal-reader-page', !messagesOnly);
+    }
+    paintUpdatesUnread();
+  }
+  function switchUpdatesTab(tab) {
+    if (!user || !updates || !['messages', 'calendar'].includes(tab) || messagesOnly === (tab === 'messages')) return;
+    const feed = updatesShell.querySelector('.cal-announcement-feed');
+    if (messagesOnly && feed) feed.dataset.updatesScroll = feed.scrollTop;
+    requestNumber++; busy = false;
+    messagesOnly = tab === 'messages'; ensureUpdatesShell();
+    if (standalone) {
+      const url = new URL(location.href);
+      if (messagesOnly) url.searchParams.delete('tab'); else url.searchParams.set('tab', 'calendar');
+      url.searchParams.delete('messages'); history.replaceState(history.state, '', url);
+    }
+    if (messagesOnly) {
+      draw();
+      if (feed) feed.scrollTop = Number(feed.dataset.updatesScroll) || 0;
+      announcements.resume();
+    } else return loadEvents();
+  }
 
   function previewBackupMarkup() {
     return standalone || messagesOnly ? '' : '<details><summary>Previous device preview</summary><p>Earlier test events stay in the browser that created them. Download a backup from that device to keep a copy. They are not uploaded to the shared calendar.</p><button type="button" data-cal-preview-backup>Download device preview backup</button><p class="cal-error" role="status" data-cal-preview-status></p></details>';
@@ -5747,6 +5844,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
       ${admin ? `${shared ? '<h4>Admin information</h4>' : ''}<p class="cal-event-description" dir="auto">${calEscape(admin)}</p>` : ''}
       ${clock ? `<p class="cal-event-clock">${calEscape(clock)}</p>` : ''}
       ${event.date !== event.endDate ? `<p class="cal-event-meta">${calEscape(calFullDate(event.date))} to ${calEscape(calFullDate(event.endDate))}</p>` : ''}
+      ${updates && eventMessages.has(event.id) ? `<button type="button" class="cal-message-event" data-cal-read-message="${escAttr(eventMessages.get(event.id))}">Read announcement</button>` : ''}
       ${admin || editable ? `<div class="cal-event-actions">${admin ? `<button type="button" data-cal-copy-event="${escAttr(event.id)}" title="Copy admin information">Copy</button>` : ''}${editable ? `<button type="button" data-cal-edit="${escAttr(event.id)}">Edit</button><button type="button" data-cal-delete="${escAttr(event.id)}" ${previewing() ? 'disabled' : ''}>Delete</button>` : ''}</div>` : ''}</article>`;
   }
   function dayHtml(date) {
@@ -5758,6 +5856,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
       <p class="cal-error cal-day-status" role="status"></p>${canAdd() ? `<button type="button" class="cal-primary cal-day-add" data-cal-add="${date}" ${busy || storageError || loadError ? 'disabled' : ''}>+ Add an event</button>` : ''}`;
   }
   function wireDay(scope, close = () => {}) {
+    scope.querySelectorAll('[data-cal-read-message]').forEach(button => button.addEventListener('click', () => { close(); switchUpdatesTab('messages'); announcements.reveal(button.dataset.calReadMessage); }));
     scope.querySelectorAll('[data-cal-copy-event]').forEach(button => {
       const item = events.find(event => event.id === button.dataset.calCopyEvent);
       if (item) wireCopyButton(button, () => calendarAdminDetails(item));
@@ -5778,11 +5877,11 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     keepPosition(container, draw);
   }
   function viewChoice() {
-    return `<label class="cal-view-choice">View as<select data-cal-view aria-label="View messages as"><option value="owner" ${previewRole === 'owner' ? 'selected' : ''}>Main admin</option><option value="editor" ${previewRole === 'editor' ? 'selected' : ''}>Message editor</option><option value="viewer" ${previewRole === 'viewer' ? 'selected' : ''}>Congregation</option></select></label>`;
+    return `<label class="cal-view-choice">View as<select data-cal-view aria-label="View Shul Updates as"><option value="owner" ${previewRole === 'owner' ? 'selected' : ''}>Main admin</option><option value="editor" ${previewRole === 'editor' ? 'selected' : ''}>Editor</option><option value="viewer" ${previewRole === 'viewer' ? 'selected' : ''}>Congregation</option></select></label>`;
   }
   function bindViewChoice(scope, close = () => {}) {
     scope.querySelector('[data-cal-view]')?.addEventListener('change', event => {
-      if (messagesOnly && !announcements.canLeave()) { event.target.value = previewRole; return; }
+      if ((messagesOnly || updates) && !announcements.canLeave()) { event.target.value = previewRole; return; }
       const next = event.target.value; close(); previewRole = next;
       clearReaderCache();
       if (!monthAllowed(month)) { month = today.slice(0, 7); selected = today; preferredDay = Number(today.slice(8)); }
@@ -5790,7 +5889,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     });
   }
   async function signOut() {
-    if (messagesOnly && !announcements.canLeave()) return;
+    if ((messagesOnly || updates) && !announcements.canLeave()) return;
     try { await turnOffCalendarPhoneReminders(); } catch { /* Sign-out still ends the session. */ }
     try { await calendarRequest('/api/session', { method: 'DELETE' }); } catch { /* The local session is always removed. */ }
     calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn();
@@ -5824,7 +5923,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
       ${!reader() ? '<button type="button" data-cal-choose-month>Go to month</button>' : ''}
       ${role() === 'owner' ? '<button type="button" data-cal-access>Calendar access</button>' : ''}
       ${user.role === 'owner' && !congregation && !previewing() && simchaReview.length ? `<button type="button" data-cal-simcha-unclear>Review unclear messages (${simchaReview.length})</button>` : ''}
-      ${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
+      ${updates && !reader() ? '<a href="/texts/">Schedule messages</a>' : ''}${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
       <details class="cal-extra"><summary>Event colors</summary><div class="cal-legend">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div></details>`);
     view.title('Calendar options'); bindViewChoice(view.el, view.close);
     wireDay(view.el, view.close);
@@ -5851,7 +5950,8 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
   }
   async function openCalendarSession(session) {
     sessionToken = calendarSession()?.token || '';
-    if (messagesOnly) {
+    googleAvailable = session.googleCalendar !== false;
+    if (messagesOnly && !updates) {
       user = session.user; reminderPublicKey = session.reminderPublicKey || '';
       messageAlerts = session.messageAlerts === true;
       openMessages = false; googleReturnState = ''; reminderDate = reminderEventId = '';
@@ -5868,6 +5968,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     reminderSchedules = session.reminderSchedules === true;
     eventAudienceDetails = session.eventAudienceDetails === true;
     messageAlerts = session.messageAlerts === true;
+    if (updates && messagesOnly && !navigator.connection?.saveData) calendarTables().catch(() => {});
     const { calendarRefresh, ...historyState } = history.state || {};
     if (calendarRefresh) {
       history.replaceState(historyState, '');
@@ -5894,6 +5995,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     if (openMessages && !disposed && user === session.user) {
       openMessages = false;
       const url = new URL(location.href);
+      if (updates) url.searchParams.delete('tab');
       url.searchParams.delete('messages'); history.replaceState(history.state, '', url);
       announcements.open();
       return;
@@ -5940,10 +6042,12 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     return `<span class="cal-mobile-events" aria-hidden="true"><span class="cal-event-total">${calEscape(text)}</span><span class="cal-event-colors">${types.map(type => `<i class="cal-type-${type}"></i>`).join('')}</span></span>`;
   }
   function draw() {
+    ensureUpdatesShell();
     if (messagesOnly) {
       container.classList.remove('is-cal-congregation');
       container.classList.add('is-messages-host');
       if (standalone) document.body.classList.add('cal-messages-body');
+      if (updates && container.querySelector('.cal-messages-page')) { fitReader(); return; }
       container.innerHTML = '<section class="cal-messages-shell"><h2>Shul Messages</h2><div data-cal-message-page></div></section>';
       fitReader();
       announcements.open({ host: container.querySelector('[data-cal-message-page]'), onOptions: calendarOptions });
@@ -5953,8 +6057,8 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     const weeks = Array.from({ length: info.days.length / 7 }, (_, i) => info.days.slice(i * 7, i * 7 + 7));
     const isReader = reader();
     const shared = sharedLayout();
-    const messages = announcements.markup({ label: 'Messages', icon: isReader });
-    const messageControls = !isReader ? `<div class="cal-message-links">${messages}<a href="/texts/" class="cal-scheduled-messages" title="Open Scheduled messages">Scheduled messages</a></div>` : messages;
+    const messages = updates ? '' : announcements.markup({ label: 'Messages', icon: isReader });
+    const messageControls = updates ? '' : !isReader ? `<div class="cal-message-links">${messages}<a href="/texts/" class="cal-scheduled-messages" title="Open Scheduled messages">Scheduled messages</a></div>` : messages;
     container.classList.toggle('is-cal-congregation', shared);
     document.body.classList.toggle('cal-reader-page', standalone && shared);
     container.style.setProperty('--cal-weeks', weeks.length);
@@ -6107,9 +6211,22 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     if (!endpoint) { redraw(); return; }
     if (document.prerendering) document.addEventListener('prerenderingchange', announceCalendarOpen, { once: true });
     else announceCalendarOpen();
-    if (messagesOnly) announcements.stop();
+    if (messagesOnly && !updates) announcements.stop();
     announcements.start(user, { previewRole: previewing() ? previewRole : '', readOnly: congregation });
     if (messagesOnly) { draw(); return; }
+    if (!tables) {
+      ensureUpdatesShell();
+      container.innerHTML = '<p class="hint" role="status">Opening calendar…</p>';
+      try { await calendarTables(); }
+      catch {
+        if (!disposed && number === requestNumber) {
+          container.innerHTML = '<p class="cal-error" role="status">The calendar could not be loaded.</p><button type="button" data-cal-reload>Try again</button>';
+          container.querySelector('[data-cal-reload]').addEventListener('click', loadEvents);
+        }
+        return;
+      }
+      if (disposed || number !== requestNumber) return;
+    }
     const isReader = reader(), saved = isReader ? readerCache.get(month) : null;
     busy = !saved; loadError = ''; events = saved ? saved.events : []; redraw();
     try {
@@ -6242,11 +6359,11 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
       return;
     }
     if (user.role !== 'owner') {
-      const view = dialog(user.role === 'viewer' ? '<p>Your account can read private Shul Messages. Message editors manage posts. Your name, email and successful sign-in times are visible to the shul administrator.</p>' : '<p>Your account can post and manage messages. Account management stays with the main admin.</p>'); view.title('Your message access'); return;
+      const view = dialog(user.role === 'viewer' ? '<p>Your account can read private messages and view the community calendar. Editors manage posts and calendar events. Your name, email and successful sign-in times are visible to the shul administrator.</p>' : '<p>Your account can post messages and manage your calendar entries. Account management stays with the main admin.</p>'); view.title(updates ? 'Your Shul Updates access' : 'Your message access'); return;
     }
-    const view = dialog('<p>Editors choose their own password from a private invitation. Message permissions stay tied to their account.</p><div data-cal-users>Loading accounts…</div><form class="cal-form cal-invite-form"><h3>Invite a message editor</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label><button class="cal-primary" type="submit">Create invitation</button></form><p role="status" class="cal-error"></p><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>' + previewBackupMarkup());
+    const view = dialog('<p>Editors choose their own password from a private invitation. Message and calendar permissions stay tied to their account.</p><div data-cal-users>Loading accounts…</div><form class="cal-form cal-invite-form"><h3>Invite an editor</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label><button class="cal-primary" type="submit">Create invitation</button></form><p role="status" class="cal-error"></p><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>' + previewBackupMarkup());
     bindPreviewBackup(view.el);
-    view.title('Message accounts');
+    view.title(updates ? 'Shul Updates accounts' : 'Message accounts');
     const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'Sign-in history';
     view.el.querySelector('header').after(historyButton);
     historyButton.addEventListener('click', () => { view.close(); openCalendarActivity({ dialog, timeZone: settings.timezone.id }); });
@@ -6272,9 +6389,9 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     };
     const list = async () => {
       const result = await calendarRequest('/api/access'); if (!view.el.isConnected) return;
-      view.el.querySelector('[data-cal-users]').innerHTML = result.users.map(account => `<div class="cal-account"><div><strong>${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin' : account.pending ? 'Invitation pending' : account.role === 'editor' ? 'Message editor' : 'Viewer'}</small></div>${account.role !== 'owner' ? `<div>${!account.pending ? `<button type="button" data-cal-role="${escAttr(account.id)}" data-role="${account.role === 'editor' ? 'viewer' : 'editor'}">${account.role === 'editor' ? 'Make viewer' : 'Allow message editing'}</button>` : ''}<button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</div>`).join('');
+      view.el.querySelector('[data-cal-users]').innerHTML = result.users.map(account => `<div class="cal-account"><div><strong>${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin' : account.pending ? 'Invitation pending' : account.role === 'editor' ? 'Message editor' : 'Viewer'}</small></div>${account.role !== 'owner' ? `<div>${!account.pending ? `<button type="button" data-cal-role="${escAttr(account.id)}" data-role="${account.role === 'editor' ? 'viewer' : 'editor'}">${account.role === 'editor' ? 'Make viewer' : 'Allow editing'}</button>` : ''}<button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</div>`).join('');
       view.el.querySelectorAll('[data-cal-role]').forEach(button => button.addEventListener('click', async () => {
-        if (!confirm(button.dataset.role === 'editor' ? 'Allow this viewer to post and manage messages?' : 'Change this message editor to viewing access only?')) return;
+        if (!confirm(button.dataset.role === 'editor' ? 'Allow this viewer to post messages and manage calendar events?' : 'Change this message editor to viewing access only?')) return;
         button.disabled = true;
         try { await calendarRequest('/api/access/' + button.dataset.calRole + '/role', { method: 'POST', body: { role: button.dataset.role } }); status.textContent = 'Access updated. This person must sign in again.'; await list(); }
         catch (error) { status.textContent = error.message; button.disabled = false; }
@@ -6300,6 +6417,8 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     try { await list(); } catch (error) { status.textContent = error.message; }
   }
   function signIn(error = '') {
+    eventMessages.clear();
+    if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
     sessionToken = '';
     requestNumber++; clearReaderCache(); busy = false;
     container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
@@ -6309,7 +6428,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     dialogs.forEach(el => el.calDispose());
     document.body.classList.remove('cal-messages-body'); container.classList.remove('is-messages-host');
     const creating = setupToken || inviteToken || registering;
-    container.innerHTML = `<section class="cal-login"><h2>${setupToken ? 'Set up message access' : inviteToken ? 'Choose your password' : registering ? 'Create a Shul Messages account' : 'Shul Messages sign in'}</h2><p>${setupToken ? 'Create your main admin account to manage messages and account access.' : inviteToken ? 'Choose a password for your Shul Messages account.' : registering ? 'Enter your name and email, then choose a password. You can read Shul Messages as soon as you register.' : 'Sign in to read messages from the shul.'}</p><form class="cal-form">
+    container.innerHTML = `<section class="cal-login"><h2>${setupToken ? 'Set up message access' : inviteToken ? 'Choose your password' : registering ? 'Create a ' + areaName + ' account' : areaName + ' sign in'}</h2><p>${setupToken ? 'Create your main admin account to manage messages and account access.' : inviteToken ? 'Choose a password for your Shul Messages account.' : registering ? 'Enter your name and email, then choose a password. You can read messages and view the calendar as soon as you register.' : updates ? 'Sign in once for messages and the community calendar.' : 'Sign in to read messages from the shul.'}</p><form class="cal-form">
       ${setupToken || registering ? '<label>Your name<input name="name" maxlength="60" required autocomplete="name"></label>' : ''}${!inviteToken ? '<label>Email<input name="email" type="email" required autocomplete="username"></label>' : ''}
       <label>Password<input name="password" type="password" minlength="12" maxlength="200" required autocomplete="${creating ? 'new-password' : 'current-password'}"></label>
       ${creating ? '<label>Confirm password<input name="confirmation" type="password" minlength="12" maxlength="200" required autocomplete="new-password"></label><p class="cal-form-note">Use at least 12 characters. Save your password for future sign-ins.</p>' : ''}
@@ -6388,9 +6507,10 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     if (container.querySelector('[data-cal-connection-retry]')) startCalendar();
   };
   async function startCalendar() {
+    if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
     const opening = ++requestNumber;
     const current = () => !disposed && opening === requestNumber;
-    container.innerHTML = '<p class="hint" role="status">Opening Shul Messages…</p>';
+    container.innerHTML = `<p class="hint" role="status">Opening ${areaName}…</p>`;
     try {
       endpoint = await calendarConfig(); if (!current()) return;
       if (endpoint) {
@@ -6425,7 +6545,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
       if (!current()) return;
       if (error.status === 401) { signIn(error.message); return; }
       const message = endpoint ? 'Couldn’t check your saved sign-in. Try again in a moment.' : error.message;
-      container.innerHTML = `<section class="cal-login"><h2>Shul Messages connection</h2><p class="cal-error" role="alert">${calEscape(message)}</p><button type="button" data-cal-connection-retry>Try again</button></section>`;
+      container.innerHTML = `<section class="cal-login"><h2>${areaName} connection</h2><p class="cal-error" role="alert">${calEscape(message)}</p><button type="button" data-cal-connection-retry>Try again</button></section>`;
       container.querySelector('[data-cal-connection-retry]').addEventListener('click', retryConnection);
     }
   }
@@ -6441,7 +6561,7 @@ function renderCalendar(container, settings, tables, { standalone = false, setup
     window.removeEventListener('resize', fitReader); window.visualViewport?.removeEventListener('resize', fitReader);
     container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
     container.classList.remove('is-messages-host');
-    container.style.removeProperty('--cal-reader-height'); dialogs.forEach(el => el.calDispose());
+    container.style.removeProperty('--cal-reader-height'); host.classList.remove('cal-updates'); dialogs.forEach(el => el.calDispose());
   };
 }
 
@@ -13189,7 +13309,7 @@ function wirePdfButton(root, opts = {}) {
 const PRINT_STATISTICS_PAGES = {
   '/': 'Home', '/week/': 'Weekly zmanim', '/chart/': 'Zmanim chart',
   '/schedules/': 'Special schedules', '/texts/': 'Schedule messages',
-  '/messages/': 'Shul Messages', '/donate/': 'Donate',
+  '/messages/': 'Shul Updates', '/donate/': 'Donate',
 };
 function publicPrintPage(pathname) {
   const path = String(pathname || '').replace(/\/index\.html$/i, '/');
@@ -27023,7 +27143,7 @@ function trafficAudienceSummary(value) {
   const note = !valid ? 'Separate visitor counts are not available yet. Use Refresh data to check again.'
     : audience.coverage === 'complete' ? ''
     : `Visitor tracking started ${audienceStamp(audience.startedAt)} New York time. Earlier opens included your activity and cannot be separated.${known ? ' Visitor totals cover only the recorded part of these dates.' : ''}`;
-  return `<h3>Shul Messages</h3><p class="traffic-small">Your accounts are excluded from visitor and open counts.</p>
+  return `<h3>Shul Updates</h3><p class="traffic-small">Your accounts are excluded from visitor and open counts.</p>
     <div class="traffic-totals traffic-audience-grid">
       ${card('Message visitors', known ? audience.visitors : null, 'Each signed-in account counts once, across devices.', true)}
       ${card('Message opens', known ? audience.opens : null, 'Includes repeat opens by those visitors.')}
@@ -27046,8 +27166,8 @@ async function renderTrafficActivity(host, range, snapshot) {
       });
     });
   };
-  const heading = '<h3>Shul Messages</h3>';
-  const signIn = heading + '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Messages</a> to see message visitors. Your saved account works here too.</p>';
+  const heading = '<h3>Shul Updates</h3>';
+  const signIn = heading + '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Updates</a> to see message visitors. Your saved account works here too.</p>';
   if (restoreCalendarSession()?.user?.role !== 'owner') { write(signIn); return; }
   write(heading + '<p class="traffic-small">Loading message visitors…</p>');
   try {
@@ -27091,7 +27211,7 @@ async function renderTrafficPrinting(host, range, snapshot) {
       }
     });
   };
-  const signIn = '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Messages</a> to see print requests.</p>';
+  const signIn = '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Updates</a> to see print requests.</p>';
   if (restoreCalendarSession()?.user?.role !== 'owner') { write(signIn); return; }
   write('<p class="traffic-small">Loading print requests…</p>');
   try {
@@ -27136,7 +27256,7 @@ const TRAFFIC_PAGES = {
   '/': 'Home', '/week/': 'Weekly zmanim', '/chart/': 'Zmanim chart',
   '/schedules/': 'Special schedules', '/donate/': 'Donate', '/tv/': 'Shul View',
   '/display/': 'Former display address', '/texts/': 'Schedule messages', '/admin/': 'Admin', '/admin/index.html': 'Admin',
-  '/seats/': 'Seats', '/seats/index.html': 'Seats', '/texts/index.html': 'Schedule messages', '/messages/': 'Shul Messages', '/messages/index.html': 'Shul Messages', '/calendar/': 'Shul Messages', '/calendar/index.html': 'Shul Messages', '/admin/calendar/': 'Shul Messages', '/admin/calendar/index.html': 'Shul Messages',
+  '/seats/': 'Seats', '/seats/index.html': 'Seats', '/texts/index.html': 'Schedule messages', '/messages/': 'Shul Updates', '/messages/index.html': 'Shul Updates', '/calendar/': 'Shul Updates', '/calendar/index.html': 'Shul Updates', '/admin/calendar/': 'Shul Updates', '/admin/calendar/index.html': 'Shul Updates',
 };
 const TRAFFIC_DEVICES = { mobile: 'Phone', desktop: 'Desktop', tablet: 'Tablet' };
 let trafficSelection = { preset: '7', start: '', end: '' };
@@ -27478,7 +27598,7 @@ function trafficMethodology(data, range) {
   const retryAt = trafficCooldown(data);
   return `<details class="traffic-panel traffic-method"><summary>How these numbers work and collection status</summary><div class="traffic-method-content">
     <h3>What is counted</h3><dl class="traffic-definition-list">
-      <div><dt>Pages included</dt><dd>This report counts Home, Weekly Zmanim, Zmanim Chart, Special Schedules, Donate, Schedule messages, unlocked Seats and signed-in Shul Messages page opens. Seats, Schedule messages and the former calendar tracking began with the November 5, 2026 update; earlier opens were not recorded. Admin tracking began October 1, 2026. Shul View uses a separate service and is not tracked here. Historical records can include the site's former address.</dd></div>
+      <div><dt>Pages included</dt><dd>This report counts Home, Weekly Zmanim, Zmanim Chart, Special Schedules, Donate, Schedule messages, unlocked Seats and signed-in Shul Updates page opens. Seats, Schedule messages and the former calendar tracking began with the November 5, 2026 update; earlier opens were not recorded. Admin tracking began October 1, 2026. Shul View uses a separate service and is not tracked here. Historical records can include the site's former address.</dd></div>
       <div><dt>Admin page opens</dt><dd>Page views of /admin/ or /admin/index.html after the admin is unlocked or its remembered access is accepted. Reloads can count again; changing tabs within the admin does not. The existing browser exclusion also applies. Counts can be delayed and do not reveal names, identities, or individual actions. Earlier admin activity was not recorded.</dd></div>
       <div><dt>Page views</dt><dd>Views reported by the website's Cloudflare Web Analytics beacon, including repeated views. This is the primary count used in every chart and percentage.</dd></div>
       <div><dt>Entry visits</dt><dd>Cloudflare counts a visit when a page view arrives from another site or without a referrer. This is not a unique-person count or a count of everyone in the shul. Repeat entries can count again.</dd></div>
@@ -27521,7 +27641,7 @@ function trafficContent(data, range) {
     'This selected period was collected successfully and reported zero views. Analytics blockers and device opt-outs can prevent visits from being counted.', 'quiet'));
   return `${trafficNotice('Page views are not people', 'Opening pages again adds more views. Cloudflare may estimate these counts and revise recent days as delayed data arrives. Complete coverage means all requested hours were collected, not that every number is an exact headcount.')}${trafficSummary(data, daily)}${trafficAdminActivity(data)}${notices.join('')}${trafficDaily(data, daily)}
     <div class="traffic-breakdowns">
-      ${trafficBreakdown(data, 'page', 'Pages viewed', 'Which pages were opened. Entry visits show where a visit began. Former Calendar addresses are grouped under Shul Messages.', { wide: true, visits: true, paths: true, name: trafficPageName, label: 'Page' })}
+      ${trafficBreakdown(data, 'page', 'Pages viewed', 'Which pages were opened. Entry visits show where a visit began. Former Calendar addresses are grouped under Shul Updates.', { wide: true, visits: true, paths: true, name: trafficPageName, label: 'Page' })}
       ${trafficBreakdown(data, 'device', 'Devices', 'Page views by device type.', { name: (key) => TRAFFIC_DEVICES[key.toLowerCase()] || key || 'Not supplied', label: 'Device' })}
       ${trafficBreakdown(data, 'referer', 'Referrers', 'The source attached to each page view, including internal links.', { name: trafficReferrer, label: 'Source' })}
     </div>${trafficPatterns(data, daily)}
@@ -27556,7 +27676,7 @@ function drawTraffic(container, options) {
         <form id="traffic-range-form" class="traffic-range-form"><label>From<input type="date" name="start" value="${range.start}" max="${trafficToday()}" required></label><label>Through<input type="date" name="end" value="${range.end}" max="${trafficToday()}" required></label><button type="submit" class="traffic-apply">Apply dates</button><p class="traffic-range-error" id="traffic-range-error" role="alert"></p></form>
       </details><div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time</span></div></div>
       <p class="traffic-small" id="traffic-freshness">Report held at ${trafficEsc(trafficStamp(trafficSnapshot))} New York time. Use Refresh data for updated figures.</p>
-    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section>
+    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Updates activity"></section>
     <section class="traffic-panel" id="traffic-print-statistics" aria-label="Printing activity"></section>
     <details class="traffic-panel traffic-website-details" id="traffic-website-details"><summary>Website activity</summary>
       <p class="traffic-small">Recorded website visits and page views. Earlier totals may include your devices.</p>
@@ -28046,7 +28166,7 @@ function paint() {
   } else if (currentTab === 'preview') {
     disposeWebsitePreview = renderWebsitePreview(main);
   } else if (currentTab === 'calendar') {
-    disposeCalendar = renderCalendar(main, resolveSettings(state.settings), tables);
+    disposeCalendar = renderCalendar(main, resolveSettings(state.settings), tables, { updates: true });
   } else if (currentTab === 'settings') {
     renderSettings(
       main,

@@ -294,7 +294,7 @@ function paint() {
   } else if (currentTab === 'preview') {
     disposeWebsitePreview = renderWebsitePreview(main);
   } else if (currentTab === 'calendar') {
-    disposeCalendar = renderCalendar(main, resolveSettings(state.settings), tables);
+    disposeCalendar = renderCalendar(main, resolveSettings(state.settings), tables, { updates: true });
   } else if (currentTab === 'settings') {
     renderSettings(
       main,

@@ -22,6 +22,7 @@ test('saved calendar addresses preserve event, message and account destinations'
       assert.equal(destination.hash, old.hash);
       const expected = new URLSearchParams(old.search);
       if (expected.get('view') === 'congregation') expected.delete('view');
+      if (expected.get('messages') !== '1' && !expected.has('tab') && !old.hash) expected.set('tab', 'calendar');
       assert.deepEqual([...destination.searchParams], [...expected]);
     }
   }

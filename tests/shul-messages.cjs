@@ -61,8 +61,8 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
     assert.ok(await page.locator('.cal-announcement-feed').evaluate(feed=>feed.scrollHeight-feed.clientHeight-feed.scrollTop<20));
    }
    await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-signout]').click();await page.locator('.cal-login form').waitFor();
-   assert.match(await page.locator('.cal-login').innerText(),/Shul Messages sign in/);
-   await page.locator('[data-cal-switch-login]').click();assert.match(await page.locator('.cal-login').innerText(),/Create a Shul Messages account/);
+   assert.match(await page.locator('.cal-login').innerText(),/Shul Updates sign in/);
+   await page.locator('[data-cal-switch-login]').click();assert.match(await page.locator('.cal-login').innerText(),/Create a Shul Updates account/);
    await context.close();
   }
   const context=await browser.newContext({viewport:{width:375,height:740},serviceWorkers:'block'});
@@ -70,15 +70,15 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/messages/');
   const field=page.locator('textarea[name="message"]');await field.waitFor();await field.fill('Synthetic new page message');await page.locator('.cal-announcement-compose button[type="submit"]').click();
   await page.getByText('Synthetic new page message',{exact:true}).waitFor();await page.screenshot({path:path.join(screens,'owner-375.png')});
-  await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-access]').click();assert.equal(await page.locator('[data-cal-simcha-import]').count(),0);assert.match(await page.locator('dialog[open]').innerText(),/Message accounts/);
+  await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-access]').click();assert.equal(await page.locator('[data-cal-simcha-import]').count(),0);assert.match(await page.locator('dialog[open]').innerText(),/Shul Updates accounts/);
   await page.locator('dialog[open] [data-cal-close]').click();
   await page.evaluate(()=>localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()})));
   await page.goto(origin+'/admin/#calendar');await page.locator('[data-announcement-id="synthetic-message-033"]').waitFor();
-  assert.equal(await page.locator('.shul-calendar').count(),0);assert.match(await page.locator('main').innerText(),/Shul Messages/);
+  assert.equal(await page.locator('.shul-calendar').count(),0);assert.match(await page.locator('main').innerText(),/Shul Updates/);
   const adminBounds=await page.locator('.cal-messages-toolbar').evaluate(el=>({box:el.getBoundingClientRect().toJSON(),height:innerHeight}));
   assert.ok(adminBounds.box.bottom<=adminBounds.height+1,JSON.stringify(adminBounds));
   await page.screenshot({path:path.join(screens,'main-admin-375.png')});
-  await page.goto(origin+'/');await page.locator('[data-community-calendar]').waitFor();assert.equal(await page.locator('[data-community-calendar]').getAttribute('href'),'/messages/');assert.match(await page.locator('[data-community-calendar]').innerText(),/Shul Messages/);
+  await page.goto(origin+'/');await page.locator('[data-community-calendar]').waitFor();assert.equal(await page.locator('[data-community-calendar]').getAttribute('href'),'/messages/');assert.match(await page.locator('[data-community-calendar]').innerText(),/Shul Updates/);
   await page.screenshot({path:path.join(screens,'home-375.png'),fullPage:true});
   await context.close();assert.deepEqual(errors,[]);console.log('Shul Messages browser passed: phone/desktop, legacy links, saved sign-in, page layout, chronological feed, older/latest, short viewport, registration and posting. Screenshots: '+screens);
  }finally{await browser.close();await fixture.backend.dispose();await new Promise(resolve=>server.close(resolve));}

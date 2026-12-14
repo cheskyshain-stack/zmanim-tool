@@ -3,7 +3,7 @@ export const ADMIN_TAB_LABELS = {
   home: 'Admin home', week: 'Weekly schedules', charts: 'Seasonal charts',
   generate: 'Print layouts', saved: 'Saved copies', posters: 'Special schedules',
   status: 'Website schedule status', traffic: 'Site statistics',
-  preview: 'Website preview', calendar: 'Shul Messages',
+  preview: 'Website preview', calendar: 'Shul Updates',
   donations: 'Donation checkout preview',
   settings: 'Schedule settings',
   guide: 'Help & instructions', program: 'Offline program',

@@ -2,7 +2,7 @@
 export const PRINT_STATISTICS_PAGES = {
   '/': 'Home', '/week/': 'Weekly zmanim', '/chart/': 'Zmanim chart',
   '/schedules/': 'Special schedules', '/texts/': 'Schedule messages',
-  '/messages/': 'Shul Messages', '/donate/': 'Donate',
+  '/messages/': 'Shul Updates', '/donate/': 'Donate',
 };
 export function publicPrintPage(pathname) {
   const path = String(pathname || '').replace(/\/index\.html$/i, '/');

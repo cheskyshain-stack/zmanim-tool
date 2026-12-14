@@ -22,7 +22,7 @@ export async function renderTrafficPrinting(host, range, snapshot) {
       }
     });
   };
-  const signIn = '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Messages</a> to see print requests.</p>';
+  const signIn = '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Updates</a> to see print requests.</p>';
   if (restoreCalendarSession()?.user?.role !== 'owner') { write(signIn); return; }
   write('<p class="traffic-small">Loading print requests…</p>');
   try {
