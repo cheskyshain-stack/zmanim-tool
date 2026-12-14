@@ -16,7 +16,7 @@ if (document.prerendering) document.addEventListener('prerenderingchange', event
   // A registration/reset link must use its own token, never the prepared signed-in feed.
   if (!location.hash) return;
   reopening = true; disposeCalendar?.();
-  calendarHost.textContent = 'Opening Shul Messages…';
+  calendarHost.textContent = 'Opening Shul Updates…';
   event.stopImmediatePropagation(); location.reload();
 }, { once: true });
 // A one-time account token belongs only in the registration request body.
@@ -33,6 +33,6 @@ else refreshReminders();
     if (reopening) return;
     disposeCalendar = renderCalendar(calendarHost, resolveSettings(config.settings), null, { standalone: true, setupToken: calendarSetupToken, inviteToken: calendarInviteToken, googleReturnState: calendarLink.get('google-calendar') || '', congregationPreview: calendarCongregationPreview,
       reminderDate: calendarQuery.get('simcha') || '', reminderEventId: calendarQuery.get('event') || '', reminderPost: calendarQuery.get('post') === '1',
-      openMessages: calendarQuery.get('messages') === '1' });
-  } catch (error) { calendarHost.textContent = error.message || 'Shul Messages could not be loaded. Reload to try again.'; }
+      openMessages: calendarQuery.get('messages') === '1', updates: true, initialTab: calendarQuery.get('tab') === 'calendar' ? 'calendar' : 'messages' });
+  } catch (error) { calendarHost.textContent = error.message || 'Shul Updates could not be loaded. Reload to try again.'; }
 })();

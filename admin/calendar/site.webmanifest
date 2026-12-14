@@ -1,7 +1,7 @@
 {
-  "name": "Shul Messages",
-  "short_name": "Messages",
-  "description": "Private messages and phone alerts from Bais Medrash of Lakewood Commons. Use your existing shul account.",
+  "name": "Shul Updates",
+  "short_name": "Shul Updates",
+  "description": "Private messages, community calendar and phone alerts from Bais Medrash of Lakewood Commons. Use your existing shul account.",
   "id": "/admin/calendar/",
   "start_url": "/messages/",
   "scope": "/messages/",

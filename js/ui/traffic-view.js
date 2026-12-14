@@ -18,7 +18,7 @@ const TRAFFIC_PAGES = {
   '/': 'Home', '/week/': 'Weekly zmanim', '/chart/': 'Zmanim chart',
   '/schedules/': 'Special schedules', '/donate/': 'Donate', '/tv/': 'Shul View',
   '/display/': 'Former display address', '/texts/': 'Schedule messages', '/admin/': 'Admin', '/admin/index.html': 'Admin',
-  '/seats/': 'Seats', '/seats/index.html': 'Seats', '/texts/index.html': 'Schedule messages', '/messages/': 'Shul Messages', '/messages/index.html': 'Shul Messages', '/calendar/': 'Shul Messages', '/calendar/index.html': 'Shul Messages', '/admin/calendar/': 'Shul Messages', '/admin/calendar/index.html': 'Shul Messages',
+  '/seats/': 'Seats', '/seats/index.html': 'Seats', '/texts/index.html': 'Schedule messages', '/messages/': 'Shul Updates', '/messages/index.html': 'Shul Updates', '/calendar/': 'Shul Updates', '/calendar/index.html': 'Shul Updates', '/admin/calendar/': 'Shul Updates', '/admin/calendar/index.html': 'Shul Updates',
 };
 const TRAFFIC_DEVICES = { mobile: 'Phone', desktop: 'Desktop', tablet: 'Tablet' };
 let trafficSelection = { preset: '7', start: '', end: '' };
@@ -360,7 +360,7 @@ function trafficMethodology(data, range) {
   const retryAt = trafficCooldown(data);
   return `<details class="traffic-panel traffic-method"><summary>How these numbers work and collection status</summary><div class="traffic-method-content">
     <h3>What is counted</h3><dl class="traffic-definition-list">
-      <div><dt>Pages included</dt><dd>This report counts Home, Weekly Zmanim, Zmanim Chart, Special Schedules, Donate, Schedule messages, unlocked Seats and signed-in Shul Messages page opens. Seats, Schedule messages and the former calendar tracking began with the November 5, 2026 update; earlier opens were not recorded. Admin tracking began October 1, 2026. Shul View uses a separate service and is not tracked here. Historical records can include the site's former address.</dd></div>
+      <div><dt>Pages included</dt><dd>This report counts Home, Weekly Zmanim, Zmanim Chart, Special Schedules, Donate, Schedule messages, unlocked Seats and signed-in Shul Updates page opens. Seats, Schedule messages and the former calendar tracking began with the November 5, 2026 update; earlier opens were not recorded. Admin tracking began October 1, 2026. Shul View uses a separate service and is not tracked here. Historical records can include the site's former address.</dd></div>
       <div><dt>Admin page opens</dt><dd>Page views of /admin/ or /admin/index.html after the admin is unlocked or its remembered access is accepted. Reloads can count again; changing tabs within the admin does not. The existing browser exclusion also applies. Counts can be delayed and do not reveal names, identities, or individual actions. Earlier admin activity was not recorded.</dd></div>
       <div><dt>Page views</dt><dd>Views reported by the website's Cloudflare Web Analytics beacon, including repeated views. This is the primary count used in every chart and percentage.</dd></div>
       <div><dt>Entry visits</dt><dd>Cloudflare counts a visit when a page view arrives from another site or without a referrer. This is not a unique-person count or a count of everyone in the shul. Repeat entries can count again.</dd></div>
@@ -403,7 +403,7 @@ function trafficContent(data, range) {
     'This selected period was collected successfully and reported zero views. Analytics blockers and device opt-outs can prevent visits from being counted.', 'quiet'));
   return `${trafficNotice('Page views are not people', 'Opening pages again adds more views. Cloudflare may estimate these counts and revise recent days as delayed data arrives. Complete coverage means all requested hours were collected, not that every number is an exact headcount.')}${trafficSummary(data, daily)}${trafficAdminActivity(data)}${notices.join('')}${trafficDaily(data, daily)}
     <div class="traffic-breakdowns">
-      ${trafficBreakdown(data, 'page', 'Pages viewed', 'Which pages were opened. Entry visits show where a visit began. Former Calendar addresses are grouped under Shul Messages.', { wide: true, visits: true, paths: true, name: trafficPageName, label: 'Page' })}
+      ${trafficBreakdown(data, 'page', 'Pages viewed', 'Which pages were opened. Entry visits show where a visit began. Former Calendar addresses are grouped under Shul Updates.', { wide: true, visits: true, paths: true, name: trafficPageName, label: 'Page' })}
       ${trafficBreakdown(data, 'device', 'Devices', 'Page views by device type.', { name: (key) => TRAFFIC_DEVICES[key.toLowerCase()] || key || 'Not supplied', label: 'Device' })}
       ${trafficBreakdown(data, 'referer', 'Referrers', 'The source attached to each page view, including internal links.', { name: trafficReferrer, label: 'Source' })}
     </div>${trafficPatterns(data, daily)}
@@ -438,7 +438,7 @@ function drawTraffic(container, options) {
         <form id="traffic-range-form" class="traffic-range-form"><label>From<input type="date" name="start" value="${range.start}" max="${trafficToday()}" required></label><label>Through<input type="date" name="end" value="${range.end}" max="${trafficToday()}" required></label><button type="submit" class="traffic-apply">Apply dates</button><p class="traffic-range-error" id="traffic-range-error" role="alert"></p></form>
       </details><div class="traffic-range-summary"><div><strong>${trafficEsc(rangeLabel)}</strong><span>New York time</span></div></div>
       <p class="traffic-small" id="traffic-freshness">Report held at ${trafficEsc(trafficStamp(trafficSnapshot))} New York time. Use Refresh data for updated figures.</p>
-    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Messages activity"></section>
+    </section><section class="traffic-panel" id="traffic-calendar-activity" aria-label="Shul Updates activity"></section>
     <section class="traffic-panel" id="traffic-print-statistics" aria-label="Printing activity"></section>
     <details class="traffic-panel traffic-website-details" id="traffic-website-details"><summary>Website activity</summary>
       <p class="traffic-small">Recorded website visits and page views. Earlier totals may include your devices.</p>

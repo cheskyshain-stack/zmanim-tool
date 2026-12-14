@@ -1,5 +1,5 @@
 import { openCalendarGoogle } from './calendar-google.js';
-import { simchaMessagePreview, simchaEventPresentation } from '../calendar/simcha-message.js';
+import { simchaMessagePreview, simchaEventPresentation, simchaFromMessage, simchaRelation } from '../calendar/simcha-message.js';
 import { calendarMessageWording } from '../calendar/message-wording.js';
 import { calendarEventHtml } from './calendar-message-wording.js';
 import { openCalendarSimchaImport } from './calendar-simcha-import.js';
@@ -12,6 +12,7 @@ import { shulNow } from '../zmanim/solar.js';
 import { jewishDateString } from '../hebrew-calendar.js';
 import { escText, escAttr } from '../util.js';
 import { keepPosition } from './keep-position.js';
+import { loadTables } from '../data-loader.js';
 import { wireCopyButton } from './copy.js';
 import { createCalendarAnnouncements } from './calendar-announcements.js';
 import { openCalendarActivity } from './calendar-activity.js';
@@ -28,12 +29,19 @@ const calFullDate = iso => new Intl.DateTimeFormat('en-US', { weekday: 'long', m
 
 // The same view is used by the main admin and the restricted calendar account page.
 // With no service configured, only the main admin gets a clearly labelled device preview.
-export function renderCalendar(container, settings, tables, { standalone = false, setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true } = {}) {
+export function renderCalendar(host, settings, tables, { standalone = false, setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true, updates = false, initialTab = 'messages' } = {}) {
+  let container = host, updatesShell = null, unreadStatus = { unread: 0, unavailable: false };
+  let tablesRequest = null;
+  const calendarTables = () => tables ? Promise.resolve(tables) : tablesRequest || (tablesRequest = loadTables().then(value => tables = value).finally(() => { tablesRequest = null; }));
+  if (updates) messagesOnly = openMessages || !(initialTab === 'calendar' || reminderDate || googleReturnState);
   // The homepage shortcut opens the actual congregation experience, even for an
   // owner/editor. Admin View as remains a separate preview with no read writes.
   const congregation = standalone && congregationPreview;
+  const areaName = updates ? 'Shul Updates' : 'Shul Messages';
   let messageEvents = [], simchaReview = [], messageEventError = '';
-  const googleButton = () => endpoint && user && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
+  const eventMessages = new Map();
+  let googleAvailable = true;
+  const googleButton = () => endpoint && user && googleAvailable && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
   async function loadMessageEvents(number) {
     if(!endpoint || !user) return;
     const messages = [], seen = new Set(); let cursor = null;
@@ -49,6 +57,13 @@ export function renderCalendar(container, settings, tables, { standalone = false
       }
       const result=simchaMessagePreview(messages,events);
       messageEvents=result.events;simchaReview=result.review;messageEventError='';
+      eventMessages.clear();
+      for (const message of messages) {
+        const proposal = simchaFromMessage(message)?.event;
+        if (!proposal) continue;
+        const event = [...events, ...messageEvents].find(event => simchaRelation(event, proposal) === 'same');
+        if (event) eventMessages.set(event.id, message.id);
+      }
     }catch(error){if(disposed||number!==requestNumber)return;messageEvents=[];simchaReview=[];if(error.status===401)throw error;messageEventError=error.message;}
   }
   let today = calendarISO(shulNow(new Date(), settings).serial);
@@ -63,12 +78,83 @@ export function renderCalendar(container, settings, tables, { standalone = false
   const wheel = { last: 0, distance: 0, moved: false };
   const dialogs = new Set();
   const announcements = createCalendarAnnouncements({ dialog, timeZone: settings.timezone.id,
+    isActive: () => !updates || messagesOnly,
+    onUnreadChange: value => { unreadStatus = value; paintUpdatesUnread(); },
+    eventLink: updates ? message => {
+      const event = simchaFromMessage(message)?.event;
+      if (!event || !dateAllowed(event.date)) return '';
+      const label = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(event.date + 'T12:00:00Z'));
+      return `<button type="button" class="cal-message-event" data-cal-message-event="${escAttr(message.id)}"><span aria-hidden="true">▦</span>${calEscape(label)} <span aria-hidden="true">↗</span></button>`;
+    } : null,
+    openEvent: async message => {
+      const event = simchaFromMessage(message)?.event;
+      if (!event || !dateAllowed(event.date)) return;
+      selected = event.date; month = selected.slice(0, 7); preferredDay = Number(selected.slice(8));
+      await switchUpdatesTab('calendar');
+      if (!disposed && user && !messagesOnly && selected === event.date) openDay(event.date);
+    },
     messageAlertsAvailable: () => phoneRemindersAvailable() && messageAlerts && !previewing(),
     openMessageAlerts: () => openCalendarPhoneReminders(dialog, reminderPublicKey, false, 'messages'),
     onSessionExpired: message => {
       calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(message);
     },
   });
+
+  function paintUpdatesUnread() {
+    const badge = updatesShell?.querySelector('[data-updates-unread]');
+    if (!badge) return;
+    badge.textContent = unreadStatus.unavailable ? '!' : unreadStatus.unread;
+    badge.hidden = !unreadStatus.unavailable && !unreadStatus.unread;
+    updatesShell.querySelector('[data-updates-tab="messages"]').setAttribute('aria-label', unreadStatus.unavailable ? 'Messages, unread count unavailable' : unreadStatus.unread ? `Messages, ${unreadStatus.unread} unread` : 'Messages');
+  }
+  function ensureUpdatesShell() {
+    if (!updates || !user) return;
+    if (!updatesShell?.isConnected) {
+      host.classList.add('cal-updates');
+      host.innerHTML = `<section class="cal-updates-shell"><header class="cal-updates-heading"><h2>Shul Updates</h2><p>Messages &amp; community events</p></header>
+        <div class="cal-updates-tabs" role="tablist" aria-label="Shul Updates">
+          <button type="button" role="tab" id="updates-messages-tab" aria-controls="updates-messages-panel" data-updates-tab="messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/></svg><span>Messages</span><span class="cal-unread-count" data-updates-unread hidden aria-hidden="true"></span></button>
+          <button type="button" role="tab" id="updates-calendar-tab" aria-controls="updates-calendar-panel" data-updates-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/></svg><span>Calendar</span></button>
+        </div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
+      updatesShell = host.querySelector('.cal-updates-shell');
+      updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => button.addEventListener('click', () => switchUpdatesTab(button.dataset.updatesTab)));
+      updatesShell.querySelector('[role="tablist"]').addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        switchUpdatesTab(event.key === 'Home' ? 'messages' : event.key === 'End' ? 'calendar' : messagesOnly ? 'calendar' : 'messages');
+        updatesShell.querySelector(`[data-updates-tab="${messagesOnly ? 'messages' : 'calendar'}"]`).focus();
+      });
+    }
+    const tab = messagesOnly ? 'messages' : 'calendar';
+    updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => {
+      const active = button.dataset.updatesTab === tab;
+      button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
+    });
+    for (const name of ['messages', 'calendar']) updatesShell.querySelector(`#updates-${name}-panel`).hidden = name !== tab;
+    container = updatesShell.querySelector(`#updates-${tab}-panel`);
+    if (standalone) {
+      document.body.classList.toggle('cal-messages-body', messagesOnly);
+      document.body.classList.toggle('cal-reader-page', !messagesOnly);
+    }
+    paintUpdatesUnread();
+  }
+  function switchUpdatesTab(tab) {
+    if (!user || !updates || !['messages', 'calendar'].includes(tab) || messagesOnly === (tab === 'messages')) return;
+    const feed = updatesShell.querySelector('.cal-announcement-feed');
+    if (messagesOnly && feed) feed.dataset.updatesScroll = feed.scrollTop;
+    requestNumber++; busy = false;
+    messagesOnly = tab === 'messages'; ensureUpdatesShell();
+    if (standalone) {
+      const url = new URL(location.href);
+      if (messagesOnly) url.searchParams.delete('tab'); else url.searchParams.set('tab', 'calendar');
+      url.searchParams.delete('messages'); history.replaceState(history.state, '', url);
+    }
+    if (messagesOnly) {
+      draw();
+      if (feed) feed.scrollTop = Number(feed.dataset.updatesScroll) || 0;
+      announcements.resume();
+    } else return loadEvents();
+  }
 
   function previewBackupMarkup() {
     return standalone || messagesOnly ? '' : '<details><summary>Previous device preview</summary><p>Earlier test events stay in the browser that created them. Download a backup from that device to keep a copy. They are not uploaded to the shared calendar.</p><button type="button" data-cal-preview-backup>Download device preview backup</button><p class="cal-error" role="status" data-cal-preview-status></p></details>';
@@ -158,6 +244,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
       ${admin ? `${shared ? '<h4>Admin information</h4>' : ''}<p class="cal-event-description" dir="auto">${calEscape(admin)}</p>` : ''}
       ${clock ? `<p class="cal-event-clock">${calEscape(clock)}</p>` : ''}
       ${event.date !== event.endDate ? `<p class="cal-event-meta">${calEscape(calFullDate(event.date))} to ${calEscape(calFullDate(event.endDate))}</p>` : ''}
+      ${updates && eventMessages.has(event.id) ? `<button type="button" class="cal-message-event" data-cal-read-message="${escAttr(eventMessages.get(event.id))}">Read announcement</button>` : ''}
       ${admin || editable ? `<div class="cal-event-actions">${admin ? `<button type="button" data-cal-copy-event="${escAttr(event.id)}" title="Copy admin information">Copy</button>` : ''}${editable ? `<button type="button" data-cal-edit="${escAttr(event.id)}">Edit</button><button type="button" data-cal-delete="${escAttr(event.id)}" ${previewing() ? 'disabled' : ''}>Delete</button>` : ''}</div>` : ''}</article>`;
   }
   function dayHtml(date) {
@@ -169,6 +256,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
       <p class="cal-error cal-day-status" role="status"></p>${canAdd() ? `<button type="button" class="cal-primary cal-day-add" data-cal-add="${date}" ${busy || storageError || loadError ? 'disabled' : ''}>+ Add an event</button>` : ''}`;
   }
   function wireDay(scope, close = () => {}) {
+    scope.querySelectorAll('[data-cal-read-message]').forEach(button => button.addEventListener('click', () => { close(); switchUpdatesTab('messages'); announcements.reveal(button.dataset.calReadMessage); }));
     scope.querySelectorAll('[data-cal-copy-event]').forEach(button => {
       const item = events.find(event => event.id === button.dataset.calCopyEvent);
       if (item) wireCopyButton(button, () => calendarAdminDetails(item));
@@ -189,11 +277,11 @@ export function renderCalendar(container, settings, tables, { standalone = false
     keepPosition(container, draw);
   }
   function viewChoice() {
-    return `<label class="cal-view-choice">View as<select data-cal-view aria-label="View messages as"><option value="owner" ${previewRole === 'owner' ? 'selected' : ''}>Main admin</option><option value="editor" ${previewRole === 'editor' ? 'selected' : ''}>Message editor</option><option value="viewer" ${previewRole === 'viewer' ? 'selected' : ''}>Congregation</option></select></label>`;
+    return `<label class="cal-view-choice">View as<select data-cal-view aria-label="View Shul Updates as"><option value="owner" ${previewRole === 'owner' ? 'selected' : ''}>Main admin</option><option value="editor" ${previewRole === 'editor' ? 'selected' : ''}>Editor</option><option value="viewer" ${previewRole === 'viewer' ? 'selected' : ''}>Congregation</option></select></label>`;
   }
   function bindViewChoice(scope, close = () => {}) {
     scope.querySelector('[data-cal-view]')?.addEventListener('change', event => {
-      if (messagesOnly && !announcements.canLeave()) { event.target.value = previewRole; return; }
+      if ((messagesOnly || updates) && !announcements.canLeave()) { event.target.value = previewRole; return; }
       const next = event.target.value; close(); previewRole = next;
       clearReaderCache();
       if (!monthAllowed(month)) { month = today.slice(0, 7); selected = today; preferredDay = Number(today.slice(8)); }
@@ -201,7 +289,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
     });
   }
   async function signOut() {
-    if (messagesOnly && !announcements.canLeave()) return;
+    if ((messagesOnly || updates) && !announcements.canLeave()) return;
     try { await turnOffCalendarPhoneReminders(); } catch { /* Sign-out still ends the session. */ }
     try { await calendarRequest('/api/session', { method: 'DELETE' }); } catch { /* The local session is always removed. */ }
     calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn();
@@ -235,7 +323,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
       ${!reader() ? '<button type="button" data-cal-choose-month>Go to month</button>' : ''}
       ${role() === 'owner' ? '<button type="button" data-cal-access>Calendar access</button>' : ''}
       ${user.role === 'owner' && !congregation && !previewing() && simchaReview.length ? `<button type="button" data-cal-simcha-unclear>Review unclear messages (${simchaReview.length})</button>` : ''}
-      ${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
+      ${updates && !reader() ? '<a href="/texts/">Schedule messages</a>' : ''}${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
       <details class="cal-extra"><summary>Event colors</summary><div class="cal-legend">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div></details>`);
     view.title('Calendar options'); bindViewChoice(view.el, view.close);
     wireDay(view.el, view.close);
@@ -262,7 +350,8 @@ export function renderCalendar(container, settings, tables, { standalone = false
   }
   async function openCalendarSession(session) {
     sessionToken = calendarSession()?.token || '';
-    if (messagesOnly) {
+    googleAvailable = session.googleCalendar !== false;
+    if (messagesOnly && !updates) {
       user = session.user; reminderPublicKey = session.reminderPublicKey || '';
       messageAlerts = session.messageAlerts === true;
       openMessages = false; googleReturnState = ''; reminderDate = reminderEventId = '';
@@ -279,6 +368,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
     reminderSchedules = session.reminderSchedules === true;
     eventAudienceDetails = session.eventAudienceDetails === true;
     messageAlerts = session.messageAlerts === true;
+    if (updates && messagesOnly && !navigator.connection?.saveData) calendarTables().catch(() => {});
     const { calendarRefresh, ...historyState } = history.state || {};
     if (calendarRefresh) {
       history.replaceState(historyState, '');
@@ -305,6 +395,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
     if (openMessages && !disposed && user === session.user) {
       openMessages = false;
       const url = new URL(location.href);
+      if (updates) url.searchParams.delete('tab');
       url.searchParams.delete('messages'); history.replaceState(history.state, '', url);
       announcements.open();
       return;
@@ -351,10 +442,12 @@ export function renderCalendar(container, settings, tables, { standalone = false
     return `<span class="cal-mobile-events" aria-hidden="true"><span class="cal-event-total">${calEscape(text)}</span><span class="cal-event-colors">${types.map(type => `<i class="cal-type-${type}"></i>`).join('')}</span></span>`;
   }
   function draw() {
+    ensureUpdatesShell();
     if (messagesOnly) {
       container.classList.remove('is-cal-congregation');
       container.classList.add('is-messages-host');
       if (standalone) document.body.classList.add('cal-messages-body');
+      if (updates && container.querySelector('.cal-messages-page')) { fitReader(); return; }
       container.innerHTML = '<section class="cal-messages-shell"><h2>Shul Messages</h2><div data-cal-message-page></div></section>';
       fitReader();
       announcements.open({ host: container.querySelector('[data-cal-message-page]'), onOptions: calendarOptions });
@@ -364,8 +457,8 @@ export function renderCalendar(container, settings, tables, { standalone = false
     const weeks = Array.from({ length: info.days.length / 7 }, (_, i) => info.days.slice(i * 7, i * 7 + 7));
     const isReader = reader();
     const shared = sharedLayout();
-    const messages = announcements.markup({ label: 'Messages', icon: isReader });
-    const messageControls = !isReader ? `<div class="cal-message-links">${messages}<a href="/texts/" class="cal-scheduled-messages" title="Open Scheduled messages">Scheduled messages</a></div>` : messages;
+    const messages = updates ? '' : announcements.markup({ label: 'Messages', icon: isReader });
+    const messageControls = updates ? '' : !isReader ? `<div class="cal-message-links">${messages}<a href="/texts/" class="cal-scheduled-messages" title="Open Scheduled messages">Scheduled messages</a></div>` : messages;
     container.classList.toggle('is-cal-congregation', shared);
     document.body.classList.toggle('cal-reader-page', standalone && shared);
     container.style.setProperty('--cal-weeks', weeks.length);
@@ -518,9 +611,22 @@ export function renderCalendar(container, settings, tables, { standalone = false
     if (!endpoint) { redraw(); return; }
     if (document.prerendering) document.addEventListener('prerenderingchange', announceCalendarOpen, { once: true });
     else announceCalendarOpen();
-    if (messagesOnly) announcements.stop();
+    if (messagesOnly && !updates) announcements.stop();
     announcements.start(user, { previewRole: previewing() ? previewRole : '', readOnly: congregation });
     if (messagesOnly) { draw(); return; }
+    if (!tables) {
+      ensureUpdatesShell();
+      container.innerHTML = '<p class="hint" role="status">Opening calendar…</p>';
+      try { await calendarTables(); }
+      catch {
+        if (!disposed && number === requestNumber) {
+          container.innerHTML = '<p class="cal-error" role="status">The calendar could not be loaded.</p><button type="button" data-cal-reload>Try again</button>';
+          container.querySelector('[data-cal-reload]').addEventListener('click', loadEvents);
+        }
+        return;
+      }
+      if (disposed || number !== requestNumber) return;
+    }
     const isReader = reader(), saved = isReader ? readerCache.get(month) : null;
     busy = !saved; loadError = ''; events = saved ? saved.events : []; redraw();
     try {
@@ -653,11 +759,11 @@ export function renderCalendar(container, settings, tables, { standalone = false
       return;
     }
     if (user.role !== 'owner') {
-      const view = dialog(user.role === 'viewer' ? '<p>Your account can read private Shul Messages. Message editors manage posts. Your name, email and successful sign-in times are visible to the shul administrator.</p>' : '<p>Your account can post and manage messages. Account management stays with the main admin.</p>'); view.title('Your message access'); return;
+      const view = dialog(user.role === 'viewer' ? '<p>Your account can read private messages and view the community calendar. Editors manage posts and calendar events. Your name, email and successful sign-in times are visible to the shul administrator.</p>' : '<p>Your account can post messages and manage your calendar entries. Account management stays with the main admin.</p>'); view.title(updates ? 'Your Shul Updates access' : 'Your message access'); return;
     }
-    const view = dialog('<p>Editors choose their own password from a private invitation. Message permissions stay tied to their account.</p><div data-cal-users>Loading accounts…</div><form class="cal-form cal-invite-form"><h3>Invite a message editor</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label><button class="cal-primary" type="submit">Create invitation</button></form><p role="status" class="cal-error"></p><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>' + previewBackupMarkup());
+    const view = dialog('<p>Editors choose their own password from a private invitation. Message and calendar permissions stay tied to their account.</p><div data-cal-users>Loading accounts…</div><form class="cal-form cal-invite-form"><h3>Invite an editor</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label><button class="cal-primary" type="submit">Create invitation</button></form><p role="status" class="cal-error"></p><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>' + previewBackupMarkup());
     bindPreviewBackup(view.el);
-    view.title('Message accounts');
+    view.title(updates ? 'Shul Updates accounts' : 'Message accounts');
     const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'Sign-in history';
     view.el.querySelector('header').after(historyButton);
     historyButton.addEventListener('click', () => { view.close(); openCalendarActivity({ dialog, timeZone: settings.timezone.id }); });
@@ -683,9 +789,9 @@ export function renderCalendar(container, settings, tables, { standalone = false
     };
     const list = async () => {
       const result = await calendarRequest('/api/access'); if (!view.el.isConnected) return;
-      view.el.querySelector('[data-cal-users]').innerHTML = result.users.map(account => `<div class="cal-account"><div><strong>${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin' : account.pending ? 'Invitation pending' : account.role === 'editor' ? 'Message editor' : 'Viewer'}</small></div>${account.role !== 'owner' ? `<div>${!account.pending ? `<button type="button" data-cal-role="${escAttr(account.id)}" data-role="${account.role === 'editor' ? 'viewer' : 'editor'}">${account.role === 'editor' ? 'Make viewer' : 'Allow message editing'}</button>` : ''}<button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</div>`).join('');
+      view.el.querySelector('[data-cal-users]').innerHTML = result.users.map(account => `<div class="cal-account"><div><strong>${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin' : account.pending ? 'Invitation pending' : account.role === 'editor' ? 'Message editor' : 'Viewer'}</small></div>${account.role !== 'owner' ? `<div>${!account.pending ? `<button type="button" data-cal-role="${escAttr(account.id)}" data-role="${account.role === 'editor' ? 'viewer' : 'editor'}">${account.role === 'editor' ? 'Make viewer' : 'Allow editing'}</button>` : ''}<button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</div>`).join('');
       view.el.querySelectorAll('[data-cal-role]').forEach(button => button.addEventListener('click', async () => {
-        if (!confirm(button.dataset.role === 'editor' ? 'Allow this viewer to post and manage messages?' : 'Change this message editor to viewing access only?')) return;
+        if (!confirm(button.dataset.role === 'editor' ? 'Allow this viewer to post messages and manage calendar events?' : 'Change this message editor to viewing access only?')) return;
         button.disabled = true;
         try { await calendarRequest('/api/access/' + button.dataset.calRole + '/role', { method: 'POST', body: { role: button.dataset.role } }); status.textContent = 'Access updated. This person must sign in again.'; await list(); }
         catch (error) { status.textContent = error.message; button.disabled = false; }
@@ -711,6 +817,8 @@ export function renderCalendar(container, settings, tables, { standalone = false
     try { await list(); } catch (error) { status.textContent = error.message; }
   }
   function signIn(error = '') {
+    eventMessages.clear();
+    if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
     sessionToken = '';
     requestNumber++; clearReaderCache(); busy = false;
     container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
@@ -720,7 +828,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
     dialogs.forEach(el => el.calDispose());
     document.body.classList.remove('cal-messages-body'); container.classList.remove('is-messages-host');
     const creating = setupToken || inviteToken || registering;
-    container.innerHTML = `<section class="cal-login"><h2>${setupToken ? 'Set up message access' : inviteToken ? 'Choose your password' : registering ? 'Create a Shul Messages account' : 'Shul Messages sign in'}</h2><p>${setupToken ? 'Create your main admin account to manage messages and account access.' : inviteToken ? 'Choose a password for your Shul Messages account.' : registering ? 'Enter your name and email, then choose a password. You can read Shul Messages as soon as you register.' : 'Sign in to read messages from the shul.'}</p><form class="cal-form">
+    container.innerHTML = `<section class="cal-login"><h2>${setupToken ? 'Set up message access' : inviteToken ? 'Choose your password' : registering ? 'Create a ' + areaName + ' account' : areaName + ' sign in'}</h2><p>${setupToken ? 'Create your main admin account to manage messages and account access.' : inviteToken ? 'Choose a password for your Shul Messages account.' : registering ? 'Enter your name and email, then choose a password. You can read messages and view the calendar as soon as you register.' : updates ? 'Sign in once for messages and the community calendar.' : 'Sign in to read messages from the shul.'}</p><form class="cal-form">
       ${setupToken || registering ? '<label>Your name<input name="name" maxlength="60" required autocomplete="name"></label>' : ''}${!inviteToken ? '<label>Email<input name="email" type="email" required autocomplete="username"></label>' : ''}
       <label>Password<input name="password" type="password" minlength="12" maxlength="200" required autocomplete="${creating ? 'new-password' : 'current-password'}"></label>
       ${creating ? '<label>Confirm password<input name="confirmation" type="password" minlength="12" maxlength="200" required autocomplete="new-password"></label><p class="cal-form-note">Use at least 12 characters. Save your password for future sign-ins.</p>' : ''}
@@ -799,9 +907,10 @@ export function renderCalendar(container, settings, tables, { standalone = false
     if (container.querySelector('[data-cal-connection-retry]')) startCalendar();
   };
   async function startCalendar() {
+    if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
     const opening = ++requestNumber;
     const current = () => !disposed && opening === requestNumber;
-    container.innerHTML = '<p class="hint" role="status">Opening Shul Messages…</p>';
+    container.innerHTML = `<p class="hint" role="status">Opening ${areaName}…</p>`;
     try {
       endpoint = await calendarConfig(); if (!current()) return;
       if (endpoint) {
@@ -836,7 +945,7 @@ export function renderCalendar(container, settings, tables, { standalone = false
       if (!current()) return;
       if (error.status === 401) { signIn(error.message); return; }
       const message = endpoint ? 'Couldn’t check your saved sign-in. Try again in a moment.' : error.message;
-      container.innerHTML = `<section class="cal-login"><h2>Shul Messages connection</h2><p class="cal-error" role="alert">${calEscape(message)}</p><button type="button" data-cal-connection-retry>Try again</button></section>`;
+      container.innerHTML = `<section class="cal-login"><h2>${areaName} connection</h2><p class="cal-error" role="alert">${calEscape(message)}</p><button type="button" data-cal-connection-retry>Try again</button></section>`;
       container.querySelector('[data-cal-connection-retry]').addEventListener('click', retryConnection);
     }
   }
@@ -852,6 +961,6 @@ export function renderCalendar(container, settings, tables, { standalone = false
     window.removeEventListener('resize', fitReader); window.visualViewport?.removeEventListener('resize', fitReader);
     container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
     container.classList.remove('is-messages-host');
-    container.style.removeProperty('--cal-reader-height'); dialogs.forEach(el => el.calDispose());
+    container.style.removeProperty('--cal-reader-height'); host.classList.remove('cal-updates'); dialogs.forEach(el => el.calDispose());
   };
 }

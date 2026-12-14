@@ -117,7 +117,7 @@ export async function openCalendarPhoneReminders(dialog, publicKey, schedules = 
   const status = view.el.querySelector('[role=status]'), button = view.el.querySelector('.cal-primary');
   const test = view.el.querySelector('[data-reminder-test]'), delivery = view.el.querySelector('[data-reminder-delivery]');
   if (!supported()) {
-    status.textContent = 'On iPhone or iPad, add Shul Messages to your Home Screen and open it from its icon. On Android, open it in Chrome.';
+    status.textContent = 'On iPhone or iPad, add Shul Updates to your Home Screen and open it from its icon. On Android, open it in Chrome.';
     return;
   }
   try {

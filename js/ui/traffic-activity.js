@@ -24,7 +24,7 @@ export function trafficAudienceSummary(value) {
   const note = !valid ? 'Separate visitor counts are not available yet. Use Refresh data to check again.'
     : audience.coverage === 'complete' ? ''
     : `Visitor tracking started ${audienceStamp(audience.startedAt)} New York time. Earlier opens included your activity and cannot be separated.${known ? ' Visitor totals cover only the recorded part of these dates.' : ''}`;
-  return `<h3>Shul Messages</h3><p class="traffic-small">Your accounts are excluded from visitor and open counts.</p>
+  return `<h3>Shul Updates</h3><p class="traffic-small">Your accounts are excluded from visitor and open counts.</p>
     <div class="traffic-totals traffic-audience-grid">
       ${card('Message visitors', known ? audience.visitors : null, 'Each signed-in account counts once, across devices.', true)}
       ${card('Message opens', known ? audience.opens : null, 'Includes repeat opens by those visitors.')}
@@ -47,8 +47,8 @@ export async function renderTrafficActivity(host, range, snapshot) {
       });
     });
   };
-  const heading = '<h3>Shul Messages</h3>';
-  const signIn = heading + '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Messages</a> to see message visitors. Your saved account works here too.</p>';
+  const heading = '<h3>Shul Updates</h3>';
+  const signIn = heading + '<p class="traffic-small">Sign in as the messages owner through <a href="#calendar">Admin → Shul Updates</a> to see message visitors. Your saved account works here too.</p>';
   if (restoreCalendarSession()?.user?.role !== 'owner') { write(signIn); return; }
   write(heading + '<p class="traffic-small">Loading message visitors…</p>');
   try {

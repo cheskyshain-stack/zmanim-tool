@@ -163,13 +163,13 @@ async function startChrome(profile,width) {
           assert.equal(views,0,'Background loading is not a page view');
           assert.equal(messageOpens,0);assert.equal(readWrites,0);
           assert(calls.every(call=>call.method==='GET'),'Preparing messages never writes activity or read status');
-          assert(!calls.some(call=>call.path.startsWith('/api/events')),'The paused calendar stays disabled');
+          assert(!calls.some(call=>call.path.startsWith('/api/events')),'Preparing Messages does not open the Calendar tab');
           if (scenario.lateSignIn) assert(!calls.some(call=>call.path==='/api/announcements'),'A prepared sign-in page cannot fetch private messages');
         } else if (mode === 'fallback') {
           await waitFor(() => calendarRequests.length > 0);
-          assert.equal(calls.length,0,'The fallback only warms public files');
+          assert(calls.every(call=>call.method==='GET'&&call.path==='/api/announcements/status'),'Fallback prepares public files and the visible homepage badge only');
         }
-        if(mode==='save-data'){await new Promise(resolve=>setTimeout(resolve,600));assert.equal(calendarRequests.length,0);assert.equal(calls.length,0);}
+        if(mode==='save-data'){await new Promise(resolve=>setTimeout(resolve,600));assert.equal(calendarRequests.length,0);assert(calls.every(call=>call.method==='GET'&&call.path==='/api/announcements/status'),'Save Data avoids preloading while allowing the visible homepage badge');}
         if(scenario.expires)await new Promise(resolve=>setTimeout(resolve,Math.max(0,expires-Date.now()+150)));
         if(scenario.signout)signout=true;
         if(scenario.lateSignIn || scenario.switchTo) {
@@ -201,7 +201,7 @@ async function startChrome(profile,width) {
           assert.equal(messageOpens,1,'The real opening is recorded once after activation');
           await browser.until(`(()=>{const feed=document.querySelector('.cal-announcement-feed'),marker=feed?.querySelector('.cal-unread-divider');if(!marker)return false;const box=feed.getBoundingClientRect(),line=marker.getBoundingClientRect();return line.top>=box.top&&line.bottom<=box.bottom;})()`);
         } else {
-          await browser.until(`!!document.querySelector('.cal-login h2') && document.querySelector('.cal-login h2').textContent === ${JSON.stringify(scenario.fragment ? 'Choose your password' : 'Shul Messages sign in')}`);
+          await browser.until(`!!document.querySelector('.cal-login h2') && document.querySelector('.cal-login h2').textContent === ${JSON.stringify(scenario.fragment ? 'Choose your password' : 'Shul Updates sign in')}`);
           if(!role)assert(!calls.some(c => c.path === '/api/announcements'),'No private messages without sign-in');
           assert.equal(await browser.evaluate(`document.querySelectorAll('[data-announcement-id]').length`),0,'Expired, signed-out or missing access cannot display prepared messages');
           assert.equal(views,0);

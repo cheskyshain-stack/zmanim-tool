@@ -1,0 +1,96 @@
+// Exercise the deployed pages with isolated accounts, messages and events only.
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-messages-service.cjs');
+(async()=>{
+ const root=path.resolve(__dirname,'../dist'),out=process.env.SHUL_UPDATES_SCREENSHOTS||'/tmp/shul-updates-screens';fs.mkdirSync(out,{recursive:true});
+ let fixture;
+ const server=http.createServer((req,res)=>{
+  const pathname=new URL(req.url,'http://localhost').pathname;
+  if(pathname==='/data/calendar.json'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({endpoint:fixture.endpoint}));}
+  let file=path.resolve(root,'.'+decodeURIComponent(pathname));if(file!==root&&!file.startsWith(root+path.sep))return res.writeHead(403).end();
+  if(fs.existsSync(file)&&fs.statSync(file).isDirectory())file=path.join(file,'index.html');if(!fs.existsSync(file))return res.writeHead(404).end();
+  res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
+ fixture=await createMessagesFixture(origin);await fixture.configure({CALENDAR_EVENTS_ENABLED:'true',CALENDAR_REMINDERS_ENABLED:'false',GOOGLE_CALENDAR_ENABLED:'false'});fixture.endpoint=(await fixture.backend.ready).origin;
+ const {call,owner,password}=fixture;
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const day=new Date(today+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+(6-day.getUTCDay()+7)%7);const shabbos=day.toISOString().slice(0,10);
+ for(let i=0;i<12;i++)assert.equal((await call('/api/announcements','POST',{id:'updates-message-'+String(i).padStart(3,'0'),text:'Synthetic message '+i+'\nOriginal WORDING stays. שלום לכולם'},owner.token)).status,201);
+ assert.equal((await call('/api/announcements','POST',{id:'updates-linked-message',text:'Mazel tov to the Example family on their son’s bar mitzvah this Shabbos. A kiddush will follow davening.'},owner.token)).status,201);
+ const privateEvent={id:'updates-private-event',title:'Private meeting',type:'custom',customCategory:'Private',date:today,endDate:today,description:'Secret admin-only information',visibility:'admins',revision:0};
+ assert.equal((await call('/api/events/'+privateEvent.id,'PUT',privateEvent,owner.token)).status,201);
+ const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
+ try{
+  for(const width of [375,655,1280]){
+   const session=(await call('/api/register','POST',{name:'Viewer '+width,email:'viewer'+width+'@example.test',password})).body;
+   const context=await browser.newContext({viewport:{width,height:width===375?800:950},serviceWorkers:'block'});
+   await context.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));},session);
+   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+   const reads=[],opens=[],sessions=[],eventRequests=[];
+   page.on('request',request=>{const url=new URL(request.url());if(url.pathname==='/api/announcements/read')reads.push(request);if(url.pathname==='/api/announcements/open')opens.push(request);if(url.pathname==='/api/session')sessions.push(request);if(url.pathname==='/api/events')eventRequests.push(request);});
+   await page.goto(origin+'/messages/?tab=calendar');await page.locator('.shul-calendar .cal-day').first().waitFor({timeout:10000}).catch(async error=>{console.log(await page.locator('body').innerText(),errors);console.log(await page.evaluate(()=>({html:document.querySelector('main').innerHTML.slice(-5000),classes:document.body.className,main:document.querySelector('main').getBoundingClientRect().toJSON(),calendar:document.querySelector('.shul-calendar')?.getBoundingClientRect().toJSON()})));await page.screenshot({path:path.join(out,'failure.png'),fullPage:true});throw error;});
+   await page.waitForTimeout(350);assert.equal(reads.length,0);assert.equal(opens.length,0,'Calendar alone does not open or read messages');
+   assert.equal(await page.locator('.cal-updates-heading h2').innerText(),'Shul Updates');
+   assert.equal(await page.locator('.cal-updates-tabs [role=tab]').count(),2);
+   assert.equal(await page.locator('[data-updates-unread]').innerText(),'13');
+   assert(!await page.locator('body').innerText().then(text=>text.includes(privateEvent.description)),'Viewer cannot see private information');
+   await page.locator('[data-cal-options]').click();assert.equal(await page.locator('[data-cal-add]').count(),0);assert.equal(await page.locator('[data-cal-google]').count(),0);await page.locator('dialog[open] [data-cal-close]').click();
+   await page.locator('[data-updates-tab=messages]').click();await page.locator('[data-announcement-id="updates-linked-message"]').waitFor();
+   const feed=page.locator('.cal-announcement-feed');const original=await feed.elementHandle();
+   const divider=page.locator('.cal-unread-divider');await divider.waitFor();
+   const position=await feed.evaluate(el=>el.scrollTop);
+   assert.equal(await page.locator('.cal-announcement-compose').isVisible(),false);
+   if(width===375)await page.screenshot({path:path.join(out,'messages-375.png')});
+   await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();
+   if(width===375)await page.screenshot({path:path.join(out,'calendar-375.png')});
+   await page.locator('[data-updates-tab=messages]').click();assert(await original.evaluate(node=>node===document.querySelector('.cal-announcement-feed')),'Tab retains the same feed');
+   assert.equal(await divider.count(),1,'Unread divider survives switching tabs');
+   assert(Math.abs(await feed.evaluate(el=>el.scrollTop)-position)<3,'Feed scroll position retained');
+   await page.locator('[data-cal-message-event="updates-linked-message"]').click();await page.locator('dialog[open] .cal-event-card').first().waitFor();
+   assert.equal(await page.locator('[data-updates-tab=calendar]').getAttribute('aria-selected'),'true');
+   assert.equal(await page.locator('[data-cal-day="'+shabbos+'"]').getAttribute('aria-pressed'),'true');
+   await page.locator('dialog[open] [data-cal-read-message="updates-linked-message"]').click();assert.equal(await page.locator('[data-updates-tab=messages]').getAttribute('aria-selected'),'true');
+   assert.equal(sessions.length,1,'Both tabs share one validated sign-in');
+   assert(eventRequests.every(req=>req.headers().authorization==='Bearer '+session.token),'Calendar uses the same account token');
+   const geometry=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,bar:document.querySelector('.cal-messages-toolbar').getBoundingClientRect().bottom,height:innerHeight,feed:document.querySelector('.cal-announcement-feed').getBoundingClientRect().height}));
+   assert(!geometry.overflow,JSON.stringify(geometry));assert(geometry.bar<=geometry.height+1&&geometry.feed>200,JSON.stringify(geometry));
+   await page.setViewportSize({width,height:460});await page.waitForTimeout(100);assert(await page.locator('.cal-messages-toolbar').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1));
+   await page.setViewportSize({width,height:950});
+   await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-signout]').click();await page.locator('.cal-login').waitFor();
+   assert.equal(await page.locator('.cal-updates-tabs,.cal-event-card,.cal-announcement-message').count(),0,'Sign-out clears both private panels');
+   assert.match(await page.locator('.cal-login').innerText(),/Shul Updates sign in/);
+   if(width===375){
+    await page.locator('input[name=email]').fill('viewer375@example.test');await page.locator('input[name=password]').fill(password);await page.locator('.cal-login button[type=submit]').click();
+    await page.locator('[data-updates-tab=calendar]').waitFor();await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();
+    const active=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('lakewood-commons-calendar-session-v1')));
+    assert.equal((await call('/api/session','DELETE',null,active.token)).status,200);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.locator('.cal-login').waitFor();assert.equal(await page.locator('.cal-updates-tabs,.cal-event-card,.cal-announcement-message').count(),0,'Expired account clears both panels');
+   }
+   await context.close();
+  }
+  const context=await browser.newContext({viewport:{width:375,height:850},serviceWorkers:'block'});
+  await context.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()}));},owner);
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/messages/');
+  const textarea=page.locator('textarea[name=message]');await textarea.waitFor();await textarea.fill('Unsent message draft');
+  await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();await page.locator('[data-updates-tab=messages]').click();assert.equal(await textarea.inputValue(),'Unsent message draft');
+  await textarea.fill('');await page.locator('[data-updates-tab=calendar]').click();await page.locator('[data-cal-options]').click();assert(await page.locator('dialog[open] [data-cal-add]').isVisible());await page.locator('dialog[open] [data-cal-close]').click();
+  await page.goto(origin+'/admin/#calendar');await page.locator('[data-updates-tab=calendar]').waitFor();assert.match(await page.locator('main').innerText(),/Shul Updates/);
+  await page.goto(origin+'/');await page.locator('[data-community-calendar]').waitFor();assert.match(await page.locator('[data-community-calendar]').innerText(),/Shul Updates/);assert.equal(await page.locator('[data-community-calendar]').getAttribute('href'),'/messages/');
+  await context.close();
+  const homeSession=(await call('/api/register','POST',{name:'Homepage viewer',email:'homepage@example.test',password})).body;
+  const homeContext=await browser.newContext({viewport:{width:375,height:850},serviceWorkers:'block'});
+  await homeContext.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));},homeSession);
+  const homePage=await homeContext.newPage();homePage.on('pageerror',error=>errors.push(error.message));await homePage.goto(origin+'/');
+  await homePage.locator('[data-updates-home-unread]').waitFor();assert.equal(await homePage.locator('[data-updates-home-unread]').innerText(),'13');
+  assert.equal((await call('/api/announcements/status','GET',null,homeSession.token)).body.unread,13,'Homepage badge does not mark messages read');
+  assert.equal(await homePage.evaluate(()=>sessionStorage.getItem('lakewood-commons-calendar-session-v1')),null,'Passive badge does not pin the remembered account');
+  if(await homePage.locator('.luach-announce[open]').count())await homePage.locator('.luach-announce-close').click();
+  await homePage.screenshot({path:path.join(out,'home-375.png'),fullPage:true});
+  await homePage.evaluate(()=>{const key='lakewood-commons-calendar-session-v1',oldValue=localStorage.getItem(key);sessionStorage.setItem(key,oldValue);localStorage.removeItem(key);window.dispatchEvent(new StorageEvent('storage',{key,oldValue,newValue:null,storageArea:localStorage}));});
+  await homePage.locator('[data-updates-home-unread]').waitFor({state:'detached'});
+  assert.equal(await homePage.evaluate(()=>sessionStorage.getItem('lakewood-commons-calendar-session-v1')),null,'Sign-out in another tab clears the passive badge account');
+  await homeContext.close();
+  assert.deepEqual(errors,[]);console.log('Shul Updates passed: real authenticated service, one login for both tabs, no calendar-only reads, unread divider and scroll/draft retention, event links, private fields, account roles, logout cleanup, mobile/desktop/short viewports and homepage. Screenshots: '+out);
+ }finally{await browser.close();await fixture.backend.dispose();await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);process.exitCode=1;});

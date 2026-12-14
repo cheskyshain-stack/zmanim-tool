@@ -3,7 +3,7 @@ import { calendarAnnouncementText, calendarAnnouncementDate, calendarAnnouncemen
 import { calendarMessageHtml } from './calendar-message-wording.js';
 import { escText, escAttr } from '../util.js';
 
-export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messageAlertsAvailable, openMessageAlerts }) {
+export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messageAlertsAvailable, openMessageAlerts, isActive = () => true, onUnreadChange, eventLink, openEvent }) {
   let actor = null, timer = null, button = null, active = null;
   let firstPage = null, firstPageRequest = null;
   let total = 0, readCount = 0, deletedCount = 0, editCount = 0, canPost = false, canDelete = false, canEdit = false, unavailable = false;
@@ -27,6 +27,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     return age === 0 ? timeFormat.format(date) : age === 1 ? 'Yesterday' : dateFormat.format(date);
   }
   function paint() {
+    onUnreadChange?.({ unread: unread(), unavailable });
     if (button?.isConnected) {
       const count = unread(), badge = button.querySelector('[data-cal-announcement-count]');
       badge.textContent = unavailable ? '!' : count;
@@ -234,7 +235,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       // A saved receipt changes the account's count, while this visit keeps its landmark.
       if (!message.read) visitUnread.add(message.id);
       const marked = visitUnread.has(message.id);
-      return `<article class="cal-announcement-message${marked ? ' is-unread' : ''}" data-announcement-id="${escAttr(message.id)}"><header><strong>Shul</strong><time datetime="${escAttr(at)}">${escText(whenDate(at))}</time><span class="cal-announcement-new" ${marked ? '' : 'hidden'}>Unread</span></header><p dir="auto">${calendarMessageHtml(message.text)}</p><div class="cal-announcement-actions"><button type="button" data-cal-edit-announcement="${escAttr(message.id)}" aria-label="${escAttr('Edit announcement from ' + whenDate(at))}" ${canEdit ? '' : 'hidden'}>Edit</button><button type="button" class="cal-announcement-delete" data-cal-delete-announcement="${escAttr(message.id)}" aria-label="${escAttr('Delete announcement from ' + whenDate(at))}" ${canDelete ? '' : 'hidden'}>Delete</button></div><span class="cal-announcement-end" data-cal-announcement-end="${escAttr(message.id)}" aria-hidden="true"></span></article>`;
+      return `<article class="cal-announcement-message${marked ? ' is-unread' : ''}" data-announcement-id="${escAttr(message.id)}"><header><strong>Shul</strong><time datetime="${escAttr(at)}">${escText(whenDate(at))}</time><span class="cal-announcement-new" ${marked ? '' : 'hidden'}>Unread</span></header><p dir="auto">${calendarMessageHtml(message.text)}</p>${eventLink?.(message) || ''}<div class="cal-announcement-actions"><button type="button" data-cal-edit-announcement="${escAttr(message.id)}" aria-label="${escAttr('Edit announcement from ' + whenDate(at))}" ${canEdit ? '' : 'hidden'}>Edit</button><button type="button" class="cal-announcement-delete" data-cal-delete-announcement="${escAttr(message.id)}" aria-label="${escAttr('Delete announcement from ' + whenDate(at))}" ${canDelete ? '' : 'hidden'}>Delete</button></div><span class="cal-announcement-end" data-cal-announcement-end="${escAttr(message.id)}" aria-hidden="true"></span></article>`;
     }
     const messageNode = key => [...feed.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
     function paintMessage(message) {
@@ -351,7 +352,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       try { await syncing; } finally { syncing = null; }
     }
     async function markRead() {
-      if (previewing() || !current() || document.prerendering || reading || !pending.size || document.visibilityState !== 'visible') return;
+      if (!isActive() || previewing() || !current() || document.prerendering || reading || !pending.size || document.visibilityState !== 'visible') return;
       if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
       reading = true; let saved = false;
       const ids = [...pending].slice(0, 100); ids.forEach(value => pending.delete(value));
@@ -374,13 +375,13 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     }
     function observe() {
       observer?.disconnect();
-      if (previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
+      if (!isActive() || previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
       for (const node of feed.querySelectorAll('[data-cal-announcement-end]')) {
         if (!messages.get(node.dataset.calAnnouncementEnd)?.read) observer.observe(node);
       }
     }
     observer = new IntersectionObserver(entries => {
-      if (previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
+      if (!isActive() || previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
       for (const entry of entries) if (entry.isIntersecting) {
         pending.add(entry.target.dataset.calAnnouncementEnd); observer.unobserve(entry.target);
       }
@@ -481,6 +482,8 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       finally { posting = false; if (current()) { textarea.disabled = false; form.elements.addedAt.disabled = !dateEditing; updateSend(); } }
     });
     feed.addEventListener('click', async event => {
+      const calendar = event.target.closest('[data-cal-message-event]');
+      if (calendar) { const message = messages.get(calendar.dataset.calMessageEvent); if (message) openEvent?.(message); return; }
       const edit = event.target.closest('[data-cal-edit-announcement]'); if (edit) { editMessage(edit.dataset.calEditAnnouncement); return; }
       const control = event.target.closest('[data-cal-delete-announcement]');
       if (previewing() || !control || !canDelete || posting || deleting || editing?.saving || !current() || !confirm('Delete this announcement for everyone?')) return;
@@ -501,7 +504,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
     let openRecorded = false;
     async function recordOpen() {
-      if (openRecorded || !current() || previewing() || document.prerendering || document.visibilityState !== 'visible') return;
+      if (!isActive() || openRecorded || !current() || previewing() || document.prerendering || document.visibilityState !== 'visible') return;
       if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
       openRecorded = true;
       try {
@@ -515,8 +518,17 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       await recordOpen();
     }
     if (document.prerendering) document.addEventListener('prerenderingchange', activate, { once: true });
-    await load(false, false, cached);
+    active.ready = load(false, false, cached);
+    active.reveal = async key => {
+      await active?.ready;
+      for (let page = 0; current() && !messages.has(key) && (nextCursor || nextBefore) && page < 50; page++) await load(true);
+      if (!current()) return;
+      const node = [...list.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
+      if (node) { feed.scrollTop += node.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8; observe(); }
+      else notice('The original message is no longer in the available message history.');
+    };
+    await active.ready;
     await recordOpen();
   }
-  return { start, stop, bind, markup, open, canLeave: () => active?.canLeave() ?? true, dispose: stop };
+  return { start, stop, bind, markup, open, reveal: key => active?.reveal?.(key), resume: () => { active?.observe(); active?.recordOpen(); }, canLeave: () => active?.canLeave() ?? true, dispose: stop };
 }

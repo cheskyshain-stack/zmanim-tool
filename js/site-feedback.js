@@ -4,7 +4,7 @@ import { keepPosition } from './ui/keep-position.js';
 
 const stamp = value => new Date(value).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const ownerSession = () => { const session = restoreCalendarSession(); return session?.user?.role === 'owner' ? session : null; };
-const signIn = '<p class="site-feedback-note">Sign in with your owner account in <a href="/messages/">Shul Messages</a> to view the inbox.</p>';
+const signIn = '<p class="site-feedback-note">Sign in with your owner account in <a href="/messages/">Shul Updates</a> to view the inbox.</p>';
 const validEntry = value => value && typeof value.id === 'string' && /^[a-f0-9-]{36}$/.test(value.id)
   && ['message', 'name', 'contact'].every(key => typeof value[key] === 'string') && Number.isFinite(Date.parse(value.createdAt))
   && (value.readAt === null || Number.isFinite(Date.parse(value.readAt)));

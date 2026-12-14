@@ -87,26 +87,29 @@ It was on lczmanim.cjaffa.com until the shul took a domain of its own. The addre
 in `SITE_URL` in `build-offline.py` and in `CNAME`, and everything else is stamped from there.
 Read `README.md` for how a user runs it. This file is about changing it.
 
-## Shul Messages, November 27, 2026
+## Shul Updates, December 14, 2026
 
-The calendar is temporarily paused. Its public entry is now **Shul Messages** at
-`/messages/`, a full-page private feed using the existing calendar account/session
-system, roles and registration. Existing `/calendar/` and `/admin/calendar/` links
-preserve account hashes and query strings while redirecting to `/messages/`.
-Do not rename session storage keys, the Durable Object, PWA id, or the phone-alert
-service worker scope. Existing accounts and push subscriptions must keep working.
-The main admin's legacy calendar tab opens this same messages-only renderer.
-Show the matching public header, oldest messages first, latest at the bottom,
-initially scrolled to the first unread message, or Latest when there are none.
-Keep the bottom Phone alerts, Latest and account
-controls, read tracking, source wording, history cutoff, imports and shared API.
-Calendar grid/events/Google connection controls stay hidden. Archived calendar code
-and stored events remain for recovery. `CALENDAR_EVENTS_ENABLED=false` pauses event
-APIs, automatic event imports, event reminders and active Google exports while
-preserving stored data and allowing disconnection cleanup. Message alerts continue.
-This supersedes the older calendar layout/navigation instructions below while paused.
-Verify with `tests/shul-messages.cjs` and `tests/shul-messages-service.cjs` using only
-isolated synthetic accounts/messages, never production test records.
+The homepage's **Shul Updates** card opens `/messages/`. Messages is the initial tab;
+Calendar is equally visible and uses the same validated account, token and roles.
+`?tab=calendar` opens the calendar directly. Legacy calendar links preserve account
+hashes and query strings; ordinary calendar links open the Calendar tab, while
+`?messages=1` and invitation/setup links retain their message/account destination.
+Do not rename session storage keys, the Durable Object, PWA id or phone-alert worker
+scope. Existing accounts, events, messages and push subscriptions must keep working.
+The admin's Calendar route uses the same Shul Updates tabs. Retain the live Messages
+DOM across tabs so unread markers, scroll position and unsent drafts survive. Calendar
+requests, prefetch and hidden message panels never mark messages read or record feed
+opens. Message status badges can update without opening the feed. Sign-out and session
+expiry remove both private panels. Calendar viewers cannot edit or see admin-only fields.
+Load and warm the public Hebrew calendar tables independently of the message feed.
+Clear dated simcha messages link to their calendar day; matching recent events link back
+to the original message, within its account's available history. Keep raw wording,
+read tracking, history cutoff, message alerts and existing imports/API keys.
+`CALENDAR_EVENTS_ENABLED=true` restores authenticated event APIs and automatic event
+imports. `CALENDAR_REMINDERS_ENABLED=false` and `GOOGLE_CALENDAR_ENABLED=false` keep
+previously paused outbound integrations paused independently of the calendar itself.
+Verify with `tests/shul-updates.cjs`, `tests/shul-updates-service.cjs`, the existing
+message/unread/prerender browser checks and isolated synthetic records only.
 The homepage prepares `/messages/` with native browser prerendering after first
 paint, with public document/module/style warming as a fallback. Keep authenticated
 prepared messages only in the browser's memory. Do not mark messages read, record

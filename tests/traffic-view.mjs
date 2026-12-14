@@ -202,7 +202,7 @@ test('normalized and legacy referrer keys receive meaningful labels', () => {
 
 test('current page names merge address aliases without losing recorded views', () => {
   for (const path of ['/texts', '/texts/', '/texts/index.html?from=admin']) assert.equal(ui.pageName(path), 'Schedule messages');
-  for (const path of ['/messages/', '/messages/index.html', '/calendar/', '/admin/calendar/index.html']) assert.equal(ui.pageName(path), 'Shul Messages');
+  for (const path of ['/messages/', '/messages/index.html', '/calendar/', '/admin/calendar/index.html']) assert.equal(ui.pageName(path), 'Shul Updates');
   assert.equal(ui.pageName('/index.html'), 'Home');
   assert.equal(ui.pageName('/week/index.html'), 'Weekly zmanim');
   assert.equal(ui.pageName('/unknown/index.html'), '/unknown/index.html');
@@ -211,7 +211,7 @@ test('current page names merge address aliases without losing recorded views', (
   const original = JSON.stringify(rows), merged = ui.merge(rows, ui.pageName);
   assert.equal(merged.length, 2);
   assert.equal(merged.find(row => row.name === 'Schedule messages').views, 7);
-  assert.equal(merged.find(row => row.name === 'Shul Messages').views, 11);
+  assert.equal(merged.find(row => row.name === 'Shul Updates').views, 11);
   assert.equal(merged.reduce((n, row) => n + row.visits, 0), 8);
   assert.equal(JSON.stringify(rows), original);
 });
