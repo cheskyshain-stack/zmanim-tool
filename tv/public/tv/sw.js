@@ -1,32 +1,11 @@
-// Only the current /tv/ public screen owns this offline cache.
-const CACHE_PREFIX='shul-view-tv-shell-';
-const CACHE=CACHE_PREFIX+'__CACHE_VERSION__';
-const PUBLIC_ASSETS=__PUBLIC_ASSETS__;
-const allowed=new Set(PUBLIC_ASSETS);
-self.addEventListener('install',event=>event.waitUntil((async()=>{
-  const cache=await caches.open(CACHE);
-  const request=url=>new Request(url,{cache:'reload',credentials:'omit'});
-  await cache.addAll(PUBLIC_ASSETS.map(request));
-})()));
+// Retire the former public screen cache. Account-protected content stays in memory.
+self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  for(const name of await caches.keys())if(name.startsWith(CACHE_PREFIX)&&name!==CACHE)await caches.delete(name);
+  for(const name of await caches.keys())if(name.startsWith('shul-view-tv-shell-'))await caches.delete(name);
+  await new Promise(resolve=>{
+    try{const request=indexedDB.deleteDatabase('shul-view-public-cache');request.onsuccess=request.onerror=request.onblocked=resolve;}catch{resolve();}
+  });
   await self.clients.claim();
+  await self.registration.unregister();
+  for(const client of await self.clients.matchAll({type:'window'}))if(['/tv/','/tv/index.html'].includes(new URL(client.url).pathname))await client.navigate(client.url);
 })()));
-self.addEventListener('fetch',event=>{
-  const url=new URL(event.request.url);
-  // Never intercept admin pages, authentication, private previews or API calls.
-  if(event.request.method!=='GET'||url.origin!==self.location.origin||!allowed.has(url.pathname)||url.search)return;
-  event.respondWith((async()=>{
-    const cache=await caches.open(CACHE);
-    try{
-      const response=await fetch(event.request,{signal:AbortSignal.timeout(4000)});
-      // Let the browser handle redirects without substituting a cached page.
-      if(response.type==='opaqueredirect'||response.redirected)return response;
-      if(response.ok&&!response.redirected){await cache.put(url.pathname,response.clone());return response;}
-      const cached=await cache.match(url.pathname);return cached||response;
-    }catch{
-      const cached=await cache.match(url.pathname);
-      return cached||new Response('Reconnect once to load Shul View.',{status:503,headers:{'Content-Type':'text/plain'}});
-    }
-  })());
-});

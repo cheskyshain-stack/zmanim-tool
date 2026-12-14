@@ -31,7 +31,7 @@ test('slashless and index TV URLs still redirect to the canonical screen with qu
   }
 });
 
-test('TV shell, canonical worker and legacy retirement worker remain public without redirecting assets', async () => {
+test('the account sign-in shell and cache-retirement assets contain no protected data', async () => {
   for (const [path, scope] of [
     ['/tv/', null], ['/tv/sw.js', '/tv/'], ['/display/sw.js', '/display/'],
     ['/display-assets/display.js', null], ['/display-assets/display.css', null],

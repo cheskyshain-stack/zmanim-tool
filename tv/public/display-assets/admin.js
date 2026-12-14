@@ -1,3 +1,4 @@
+import {shulSession,shulSessionCleared} from './shul-session.js';
 import {hebrewDatePicker} from './hebrew-date-picker.js';
 import {keepPosition} from './admin.position.js';
 import {dedicationEditorText} from './dedication-content.js';
@@ -9,14 +10,7 @@ import { DisplayView, cardHTML, escapeHTML as esc, announcementPages } from "./r
 import { localStamp, localToISO, formatInstant, addDays, phase } from "./time.js";
 const app = document.querySelector("#admin"), dialog = document.querySelector("#confirm");
 const shulAccount = document.body.hasAttribute('data-shul-account');
-const shulSessionKey = 'lakewood-commons-calendar-session-v1';
-function shulToken() {
-  const read = storage => { try { return JSON.parse(storage.getItem(shulSessionKey) || 'null'); } catch { return null; } };
-  const current = read(sessionStorage), remembered = current || read(localStorage);
-  if (!remembered || !(remembered.expires > Date.now()) || !/^[a-f0-9]{64}$/.test(remembered.token || '')) return '';
-  if (!current) try { sessionStorage.setItem(shulSessionKey, JSON.stringify(remembered)); } catch { return ''; }
-  return remembered.token;
-}
+const shulToken = () => shulSession()?.token || '';
 let me, currentHebrewYear, items = [], filter = "showing", search = "", dirty = false, previewView = null, previewTimer = null;
 let screenEditor = null, selectedScreenArea = null, dashboardMode = 'screen', navigation = 0, dashboardLoad = 0;
 const categories = ["Rav’s hours", "Simcha hall information", "Donation appeals", "Shiurim and events", "Simcha announcements", "Community services", "General reminders"];
@@ -86,7 +80,7 @@ async function dashboard() {
     if (request !== dashboardLoad || startedOn !== navigation) return;
     items = loaded;
     const saved = dashboardMode === 'saved';
-    page(`<h1>Manage Shul View</h1><p class="subtitle">Choose an area on the screen to edit its announcements or add something there.</p>${me.local ? '<div class="notice">LOCAL DEVELOPMENT · Nothing here has been deployed to the public website.</div>' : ""}<div class="toolbar">${can("announcement") ? '<button data-new="announcement">+ Add announcement</button>' : ""}${can("dedication") ? '<button data-new="dedication">+ Add פרנס היום</button>' : ""}${can("schedule") ? '<button data-new="schedule">Manage display schedules</button>' : ""}<button id="preview-screen">Preview calendar</button>${can("full") ? '<button id="appearance">Appearance</button>' + (!shulAccount ? '<button id="permissions">Permissions</button>' : '') : ""}</div>
+    page(`<h1>Manage Shul Screen View</h1><p class="subtitle">Choose an area on the screen to edit its announcements or add something there.</p>${me.local ? '<div class="notice">LOCAL DEVELOPMENT · Nothing here has been deployed to the public website.</div>' : ""}<div class="toolbar">${can("announcement") ? '<button data-new="announcement">+ Add announcement</button>' : ""}${can("dedication") ? '<button data-new="dedication">+ Add פרנס היום</button>' : ""}${can("schedule") ? '<button data-new="schedule">Manage display schedules</button>' : ""}<button id="preview-screen">Preview calendar</button>${can("full") ? '<button id="appearance">Appearance</button>' + (!shulAccount ? '<button id="permissions">Permissions</button>' : '') : ""}</div>
       <div class="screen-mode-switch" role="group" aria-label="Display management view"><button id="screen-layout" aria-pressed="${!saved}">Screen layout</button><button id="saved-items" aria-pressed="${saved}">Saved items</button>${!saved ? '<button id="refresh-screen">Refresh screen</button>' : ''}</div>
       <div id="error" class="error" role="alert"></div>
       ${saved ? `<div class="toolbar">${[["showing", "Showing now"], ["scheduled", "Scheduled"], ["draft", "Drafts"], ["expired", "Expired"], ["hidden", "Hidden"], ["archived", "Archive"]].map(([k, v]) => `<button data-filter="${k}" aria-pressed="${filter === k}">${v} <span>${items.filter((i) => (i.phase || phase(i, new Date().toISOString())) === k).length}</span></button>`).join("")}</div><label>Find an item<input id="search" type="search" placeholder="Search title, internal name or sponsor" value="${esc(search)}"></label><div id="list"></div>` : '<section id="screen-editor" aria-label="Edit announcements on the screen"><p class="notice" role="status">Loading your screen…</p></section>'}
@@ -324,7 +318,7 @@ async function edit(s, unsaved = false) {
     if (kind !== "schedule") {
       updateCard(v);
     } else {
-      document.querySelector("#card-preview").innerHTML = '<div class="notice">Use Preview to see this schedule with the actual Shul View layout and next minyan.</div>';
+      document.querySelector("#card-preview").innerHTML = '<div class="notice">Use Preview to see this schedule with the actual Shul Screen View layout and next minyan.</div>';
       document.querySelector("#conflicts").textContent = items.some((i) => i.id !== s.id && i.kind === "schedule" && i.status === "published" && i.data.appliesFrom <= v.data.appliesTo && v.data.appliesFrom <= i.data.appliesTo) ? "Another published display schedule covers these dates. Review the overlap and assign a distinct precedence." : "";
     }
   };
@@ -414,7 +408,7 @@ async function edit(s, unsaved = false) {
       v.status = status;
       if (status === "published") {
         const check2 = await api("preview", "POST", { at: v.startLocal ? localToISO(v.startLocal, v.startFold) : (/* @__PURE__ */ new Date()).toISOString(), item: v });
-        if (!await confirm("Publish to Shul View?", document.querySelector("#exact-times").textContent + (check2.warnings.length ? " Review: " + check2.warnings.join(" ") : ""), "Publish")) return;
+        if (!await confirm("Publish to Shul Screen View?", document.querySelector("#exact-times").textContent + (check2.warnings.length ? " Review: " + check2.warnings.join(" ") : ""), "Publish")) return;
       }
       await api("items" + (s.id ? "/" + s.id : ""), s.id ? "PUT" : "POST", v);
       dirty = false;
@@ -448,7 +442,7 @@ async function preview(item = null, back = dashboard) {
     } catch (error) { showError(error); return; }
   }
   dirty = !!item;
-  page(`<button id="back">← ${item ? "Editor" : "Dashboard"}</button><h1>Preview calendar</h1><p class="subtitle">Private preview using the same components as Shul View. Nothing here is published.</p><section class="panel" id="preview-calendar"></section><div class="toolbar"><label>Preview date and time (New York)<input id="at" type="datetime-local" value="${initialAt}"></label><label>DST occurrence<select id="fold"><option value="">Automatic</option><option value="earlier">First (EDT)</option><option value="later">Second (EST)</option></select></label><button class="primary" id="apply">Show this time</button></div><div id="error" class="error" role="alert"></div><div id="warnings" class="notice" hidden></div><div class="toolbar"><button id="preview-prev" type="button">← Previous day</button><span>Swipe the preview to change dates</span><button id="preview-next" type="button">Next day →</button></div><div class="preview-host" id="preview-host" tabindex="0" aria-label="Schedule preview. Swipe left for next day or right for previous day."></div><section class="panel"><h2>Content at this time</h2><div id="timeline"></div></section>`);
+  page(`<button id="back">← ${item ? "Editor" : "Dashboard"}</button><h1>Preview calendar</h1><p class="subtitle">Private preview using the same components as Shul Screen View. Nothing here is published.</p><section class="panel" id="preview-calendar"></section><div class="toolbar"><label>Preview date and time (New York)<input id="at" type="datetime-local" value="${initialAt}"></label><label>DST occurrence<select id="fold"><option value="">Automatic</option><option value="earlier">First (EDT)</option><option value="later">Second (EST)</option></select></label><button class="primary" id="apply">Show this time</button></div><div id="error" class="error" role="alert"></div><div id="warnings" class="notice" hidden></div><div class="toolbar"><button id="preview-prev" type="button">← Previous day</button><span>Swipe the preview to change dates</span><button id="preview-next" type="button">Next day →</button></div><div class="preview-host" id="preview-host" tabindex="0" aria-label="Schedule preview. Swipe left for next day or right for previous day."></div><section class="panel"><h2>Content at this time</h2><div id="timeline"></div></section>`);
   document.querySelector("#back").onclick = back;
   previewView = new DisplayView(document.querySelector("#preview-host"));
   let result, previewRequest=0;
@@ -530,13 +524,13 @@ try {
   currentHebrewYear = (await api("date", "POST", { date: localStamp().slice(0, 10) })).hebrew.year;
   dashboard();
 } catch (e) {
-  page(`<h1>Manage Shul View</h1><div class="error">${esc(e.message)}</div>${shulAccount ? '<p><a class="button primary" href="/messages/?return=%2Ftv%2Fcontrols%2F">Sign in</a> · <a href="/messages/">Shul Updates</a></p>' : '<p>Display management requires server-verified sign-in. The main admin PIN does not grant these permissions.</p>'}`);
+  page(`<h1>Manage Shul Screen View</h1><div class="error">${esc(e.message)}</div>${shulAccount ? '<p><a class="button primary" href="/messages/?return=%2Ftv%2Fcontrols%2F">Sign in</a> · <a href="/messages/">Shul Updates</a></p>' : '<p>Display management requires server-verified sign-in. The main admin PIN does not grant these permissions.</p>'}`);
 }
 
 async function appearance() {
  try {
   let saved=await api('appearance'), snapshot, override=null;
-  page(`<h1>Appearance</h1><p>Choose how Shul View looks. Changes take effect after saving.</p><div id="error" class="error" role="alert"></div><form id="appearance-form"><label>Theme<select id="appearance-mode"><option value="light">Light</option><option value="dark">Dark</option><option value="scheduled">Scheduled</option></select></label><div id="appearance-times" class="toolbar"><label>Dark begins<input id="dark-start" type="time" required></label><label>Light begins<input id="light-start" type="time" required></label></div><p id="appearance-summary" aria-live="polite"></p><p>Scheduled times use America/New_York. During a spring clock change, a skipped time starts when the clock resumes. A repeated fall time uses its first occurrence.</p><div class="actions"><button class="primary" type="submit">Save appearance</button><button type="button" id="appearance-cancel">Back</button></div></form><h2>Private preview</h2><p>Preview colors immediately without changing the live screen.</p><div class="toolbar"><button id="preview-light">Preview Light</button><button id="preview-dark">Preview Dark</button><button id="preview-setting">Use selected setting</button><label>Preview at (New York)<input id="appearance-at" type="datetime-local" value="${localStamp()}"></label><button id="appearance-load">Update preview time</button></div><p id="appearance-preview-label" aria-live="polite"></p><div class="preview-host" id="appearance-preview"></div>`);
+  page(`<h1>Appearance</h1><p>Choose how Shul Screen View looks. Changes take effect after saving.</p><div id="error" class="error" role="alert"></div><form id="appearance-form"><label>Theme<select id="appearance-mode"><option value="light">Light</option><option value="dark">Dark</option><option value="scheduled">Scheduled</option></select></label><div id="appearance-times" class="toolbar"><label>Dark begins<input id="dark-start" type="time" required></label><label>Light begins<input id="light-start" type="time" required></label></div><p id="appearance-summary" aria-live="polite"></p><p>Scheduled times use America/New_York. During a spring clock change, a skipped time starts when the clock resumes. A repeated fall time uses its first occurrence.</p><div class="actions"><button class="primary" type="submit">Save appearance</button><button type="button" id="appearance-cancel">Back</button></div></form><h2>Private preview</h2><p>Preview colors immediately without changing the live screen.</p><div class="toolbar"><button id="preview-light">Preview Light</button><button id="preview-dark">Preview Dark</button><button id="preview-setting">Use selected setting</button><label>Preview at (New York)<input id="appearance-at" type="datetime-local" value="${localStamp()}"></label><button id="appearance-load">Update preview time</button></div><p id="appearance-preview-label" aria-live="polite"></p><div class="preview-host" id="appearance-preview"></div>`);
   const mode=document.querySelector('#appearance-mode'), dark=document.querySelector('#dark-start'), light=document.querySelector('#light-start');
   mode.value=saved.mode;dark.value=saved.darkStart;light.value=saved.lightStart;
   previewView=new DisplayView(document.querySelector('#appearance-preview'));
@@ -563,12 +557,12 @@ if (shulAccount) {
     catch (error) {
       if (error.status === 401 || error.status === 403) {
         me = null; dirty = false;
-        page(`<h1>Manage Shul View</h1><div class="error">${esc(error.message)}</div><p><a href="/messages/">Open Shul Updates</a></p>`);
+        page(`<h1>Manage Shul Screen View</h1><div class="error">${esc(error.message)}</div><p><a href="/messages/">Open Shul Updates</a></p>`);
       }
     } finally { checking = false; }
   };
   addEventListener('focus', check);
-  addEventListener('storage', check);
+  addEventListener('storage', event => { shulSessionCleared(event,shulToken()); void check(); });
   document.addEventListener('visibilitychange', check);
   setInterval(check, 30000);
 }

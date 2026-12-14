@@ -26,14 +26,14 @@ test('public routes retain yesterday schedule controls through midnight without 
   row('ended-notice','announcement','published',{message:'ENDED NOTICE'});
   row('ended-sponsor','dedication','published',{sponsor:'ENDED SPONSOR'});
   const selected=[];
-  const env={DB:{prepare(sql){let args=[];return {
+  const env={LOCAL_DEVELOPMENT:'true',DB:{prepare(sql){let args=[];return {
     bind(...values){args=values;return this;},
     async all(){const results=db.prepare(sql).all(...args);selected.push(results.map(row=>row.id));return {results};},
     async first(){return db.prepare(sql).get(...args);}
   };}}};
   const responses=[];
   for(const path of ['/api/display/public','/api/display/offline']){
-    const response=await worker.fetch(new Request('https://shul.example'+path),env);
+    const response=await worker.fetch(new Request('http://localhost'+path),env);
     assert.equal(response.status,200);
     assert.equal(response.headers.get('cache-control'),'no-store');
     const raw=await response.text();

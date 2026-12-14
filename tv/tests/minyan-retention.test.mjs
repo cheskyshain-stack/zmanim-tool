@@ -38,14 +38,14 @@ test('midnight Maariv carries over from the preceding schedule through the same 
 });
 
 test('public Worker and offline snapshots share a future boundary throughout the retention window',async t=>{
- const env={DB:{prepare(){return {bind(){return this;},async all(){return {results:[]};},async first(){return {mode:'dark',dark_start:'19:00',light_start:'07:00'};}};}}};
+ const env={LOCAL_DEVELOPMENT:'true',DB:{prepare(){return {bind(){return this;},async all(){return {results:[]};},async first(){return {mode:'dark',dark_start:'19:00',light_start:'07:00'};}};}}};
  const seed=createOfflineSeed([],appearance,'2026-09-28T16:00:00.000Z');
  t.mock.timers.enable({apis:['Date'],now:Date.parse(regular.at)});
  for(const event of [regular,midnight]){
   for(const offset of [...retainedOffsets,300001]){
    const at=atOffset(event.at,offset);
    t.mock.timers.setTime(Date.parse(at));
-   const response=await worker.fetch(new Request('https://example.com/api/display/public'),env);
+   const response=await worker.fetch(new Request('http://localhost/api/display/public'),env);
    assert.equal(response.status,200);
    const online=await response.json(),offline=offlineSnapshot(seed,at);
    assert.equal(online.at,at);

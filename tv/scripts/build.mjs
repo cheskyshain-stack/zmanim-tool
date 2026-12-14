@@ -1,7 +1,6 @@
 import { readdir, readFile, mkdir, writeFile, copyFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import {createHash} from 'node:crypto';
 import { transform, build as bundle } from "esbuild";
 const root = fileURLToPath(new URL("../", import.meta.url));
 async function build(relative = "") {
@@ -49,23 +48,7 @@ await copyFile(join(root, '../css/app.css'), join(original, 'css/app.css'));
 for (const font of ['david-libre-400.woff2', 'david-libre-700.woff2', 'frank-ruhl-libre.woff2', 'OFL-david-libre.txt', 'OFL-frank-ruhl-libre.txt']) {
   await copyFile(join(root, '../assets/fonts', font), join(original, 'assets/fonts', font));
 }
-// An explicit allowlist prevents offline caches from ever including admin pages,
-// protected preview responses, credentials, or internal item metadata.
-const assets=[];
-async function publicAssets(relative='display-assets'){
-  for(const entry of await readdir(join(root,'dist',relative),{withFileTypes:true})){
-    if(entry.isDirectory())await publicAssets(relative+'/'+entry.name);
-    else if(!/^(admin\.|preview-calendar\.|hebrew-date-picker\.|dedication-content\.)/.test(entry.name))assets.push('/'+relative+'/'+entry.name);
-  }
-}
-await publicAssets();
-await publicAssets('tv/icons');
-assets.push('/tv/shortcut-small.webmanifest');
-assets.sort();
+// The previous public cache is retired. Do not precache account-protected screen data.
 const swTemplate=await readFile(join(root,'public/tv/sw.js'),'utf8');
-const publicFiles=['/tv/',...assets];
-const version=createHash('sha256').update(swTemplate).update(JSON.stringify(publicFiles));
-for(const asset of publicFiles)version.update(await readFile(join(root,'dist',asset==='/tv/'?'tv/index.html':asset.slice(1))));
-const sw=swTemplate.replace('__CACHE_VERSION__',version.digest('hex').slice(0,16)).replace('__PUBLIC_ASSETS__',JSON.stringify(publicFiles));
-await writeFile(join(root,'dist/tv/sw.js'),(await transform(sw,{loader:'js',minify:true,target:'es2022'})).code);
+await writeFile(join(root,'dist/tv/sw.js'),(await transform(swTemplate,{loader:'js',minify:true,target:'es2022'})).code);
 console.log("TV assets built in tv/dist. No deployment performed.");

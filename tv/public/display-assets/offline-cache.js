@@ -1,4 +1,12 @@
 const DATABASE='shul-view-public-cache',STORE='display',KEY='published';
+export function clearOfflineCache() {
+  return new Promise(resolve => {
+    try {
+      const request = indexedDB.deleteDatabase(DATABASE);
+      request.onsuccess = request.onerror = request.onblocked = resolve;
+    } catch { resolve(); }
+  });
+}
 function open(){
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open(DATABASE,1);

@@ -2,7 +2,7 @@ import { renderOnePagePoster, layoutPosters } from '../../../js/ui/posters-view.
 
 // Use the original public schedule page's markup and stylesheet. The complete
 // Yamim Noraim and other seasonal sheets retain their original two columns.
-// A shadow root contains its print styles so they cannot affect the Shul View.
+// A shadow root contains its print styles so they cannot affect the Shul Screen View.
 const ASSET_BASE = new URL('./original/', import.meta.url);
 const STYLE_URL = new URL('css/app.css', ASSET_BASE).href;
 const SHEET_SETTINGS = { shulName: '', headerSubtitle: '', headerRabbiLine: '', headerIconImage: '' };
@@ -93,7 +93,7 @@ export function fitOriginalSheet(box) {
   const page = document.createElement('div'); page.className = 'original-page';
   page.append(content.content.cloneNode(true));
   page.querySelectorAll('.page-header,.poster-legend').forEach((part) => part.remove());
-  // Title and all schedule rows remain. The outer Shul View supplies its own
+  // Title and all schedule rows remain. The outer Shul Screen View supplies its own
   // shul name, clock, date and location legend.
   content.remove();
   const loaded = new Promise((resolve) => { stylesheet.onload = resolve; stylesheet.onerror = resolve; });

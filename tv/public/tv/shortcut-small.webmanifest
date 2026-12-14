@@ -1,6 +1,6 @@
 {
-  "name": "LC Shul Display",
-  "short_name": "LC Shul Display",
+  "name": "Shul Screen View",
+  "short_name": "Shul Screen View",
   "description": "Schedules, zmanim and announcements for Bais Medrash of Lakewood Commons.",
   "id": "/tv/",
   "start_url": "/tv/",

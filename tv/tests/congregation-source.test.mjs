@@ -34,6 +34,7 @@ test('live and offline TV schedules follow the congregation’s published settin
   const requested = [];
   let available = true;
   t.mock.method(globalThis, 'fetch', async url => {
+    if(String(url).includes('zmanim-calendar.cheskyshain.workers.dev/api/tools/tv'))return Response.json({tool:'tv',email:'synthetic@example.test',expires:Date.now()+60000});
     requested.push(url);
     return available ? Response.json(latest) : new Response('', { status: 503 });
   });
@@ -47,7 +48,7 @@ test('live and offline TV schedules follow the congregation’s published settin
     },
   };
   const read = async path => {
-    const response = await worker.fetch(new Request('https://baismedrashoflakewoodcommons.org/api/display/' + path), { DB });
+    const response = await worker.fetch(new Request('https://baismedrashoflakewoodcommons.org/api/display/' + path,{headers:{Authorization:'Bearer '+'a'.repeat(64)}}), { DB });
     assert.equal(response.status, 200);
     return response.json();
   };
