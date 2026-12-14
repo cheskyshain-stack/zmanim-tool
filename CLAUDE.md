@@ -102,6 +102,11 @@ requests, prefetch and hidden message panels never mark messages read or record 
 opens. Message status badges can update without opening the feed. Sign-out and session
 expiry remove both private panels. Calendar viewers cannot edit or see admin-only fields.
 Load and warm the public Hebrew calendar tables independently of the message feed.
+Keep the tabs directly below the site header without repeating a large Shul Updates
+heading or subtitle. One compact Refresh button serves both tabs. Refresh preserves
+the selected tab, calendar month/date and account preview, and asks once before
+discarding an unsent message. Phone pull-to-refresh works on Calendar and at the top
+of Messages; ordinary feed scrolling and horizontal month swipes retain their behavior.
 Messages and Calendar are independent. Never infer or display calendar entries from
 message text, and do not show message-to-calendar import/review controls or links.
 `CALENDAR_MESSAGE_IMPORT_ENABLED=false` disables all automatic post/edit/email/SMS
