@@ -542,6 +542,12 @@ Seasonal chart letterhead uses photo/name images at 85% of the shared header siz
 or 75% on paired portrait halves. Multiply the saved header scale, keep the subtitle
 and Rav's text readable, and let paper fitting reclaim the height for rows. Scope
 these proportions to `.page`; weekly cards and posters retain their own header sizes.
+The shared Rav block is 7pt bold with the same configured two-line wording, right-aligned
+beside the centered shul name on charts, weekly pages and every poster design. It does not
+scale with the schedule's body type. Framed posters put it above their decorative rule.
+Community subtitles are always bold, 2.75pt above body size with an 8.5pt minimum;
+framed posters use 16pt. Weekly and handout name/photo sizes are reduced by 10%,
+other poster headers by 15%, independently of the existing chart proportions above.
 Fit every half at paper size before screen scaling and use the existing SVG print
 viewport for the whole portrait sheet so phone printing does not shrink it again.
 Hide `.combined-chart-print-run` in app.css, which applies on screen. print.css is
@@ -681,7 +687,7 @@ the gap so its location notes stay clear of the frame even with six sunrise refe
 The contextual **Add on the other half** action selects another handout, including
 a second copy of the same page, for a manual cut. The default is one;
 both choices keep the same design and physical size.
-The half-page letterhead uses a larger 2.7in wordmark, with balanced 0.9in corner
+The half-page letterhead uses a 2.43in wordmark, with balanced 1.1in corner
 columns for the photo and rabbi's line. Let the wordmark shrink within its column
 when a wider print margin reduces the space, keeping all three parts clear.
 Reserve the logo's aspect ratio before loading so the fit includes its full height.

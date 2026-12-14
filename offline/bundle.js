@@ -20463,7 +20463,7 @@ function reckoningPairs(times) {
 /** Whether a row's times are one זמן given two ways rather than a list of מנינים. */
 const isReckoned = (times) => times.length > 1 && times.every((t) => t.name);
 
-/** The page every poster is drawn on: the letterhead, the rabbi's line under it, whatever
+/** The page every poster is drawn on: the letterhead with the rabbi's line at the right, whatever
  *  the poster itself puts in the middle, and the key to the marks at the foot.
  *
  *  Shared so the two posters cannot drift apart on the parts that are the shul rather than
@@ -20478,21 +20478,10 @@ function posterShell(settings, body, legend = [], { dense = false, pair = false,
          alt="${escAttr(settings.shulName)}"${hebrewLang(settings.shulName)} width="1776" height="237">
     <div class="poster-subtitle"${hebrewLang(settings.headerSubtitle)}>${escAttr(settings.headerSubtitle)}</div>`;
   const rabbiBlock = `<div class="poster-rabbi">${rabbi.map((l) => `<div${hebrewLang(l)}>${escAttr(l)}</div>`).join('')}</div>`;
-  // Two headers. The single sheets stack theirs: wordmark, rule, then the rabbi's line under
-  // it against the right margin, which is how the Word posters are built.
-  //
-  // The sheets carrying two schedules use the wall charts' header instead: one row, with the
-  // wordmark in the middle and the rabbi's line beside it rather than under it. It is
-  // shorter, and on those sheets every tenth of an inch of header is a tenth the two columns
-  // do not get.
-  /* The building, and the one kind of sheet that carries it: the whole season on one page,
-     the sheet with the ruled rows and the gold headings, which is the one that reads as a
-     printed page of a booklet rather than as a poster. The framed sheets keep their letterhead
-     as the Word posters have it, name over the corners and nothing in them: that is the שבת
-     שובה sheet and the rest of the single ones, which stack their header, and the סוכות sheet
-     and the two-in-one sheets, which use the chart's header but not its corner.
-     Out of Settings, so a shul that has cropped its own photo in has it here as well, and
-     alt="" because the name beside it already says what it is. */
+  // Both letterheads keep the name centered and the same small, bold Rav block at the right.
+  // Framed posters retain their original rule artwork below that shared arrangement.
+  /* Modern single-page sheets use the configured building photo in the left corner.
+     alt="" because the name beside it already identifies the shul. */
   const icon = onepage
     ? `<img class="header-icon" src="${escAttr(safeHeaderImage(settings.headerIconImage, true))}" alt="">`
     : '';
@@ -20513,9 +20502,8 @@ function posterShell(settings, body, legend = [], { dense = false, pair = false,
            <div class="header-rabbi">${rabbi.map((l) => `<div${hebrewLang(l)}>${escAttr(l)}</div>`).join('')}</div>
          </div>
        </div>`
-    : `${wordmark}
-    <img class="poster-rule" src="assets/poster-rule.png" alt="" width="1897" height="85">
-    ${rabbiBlock}`;
+    : `<div class="poster-letterhead">${wordmark}${rabbiBlock}</div>
+    <img class="poster-rule" src="assets/poster-rule.png" alt="" width="1897" height="85">`;
   return `<div class="${cls}" dir="rtl" style="--poster-font-family: ${escAttr(fontStackFor(POSTER_FONT))}">
     ${head}
     ${body}
