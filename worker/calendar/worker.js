@@ -23,6 +23,7 @@ const random = () => [...crypto.getRandomValues(new Uint8Array(32))].map(n => n.
 const equal = (a, b) => { let out = a.length ^ b.length; for (let i = 0; i < a.length; i++) out |= a.charCodeAt(i) ^ (b.charCodeAt(i) || 0); return out === 0; };
 const email = value => typeof value === 'string' && value.trim().length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? value.trim().toLowerCase() : fail('Enter a valid email address.');
 const name = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 60 ? value.trim() : fail('Enter a name of up to 60 characters.');
+const simchaRemindersEnabled = env => env.CALENDAR_EVENTS_ENABLED !== 'false' && env.CALENDAR_REMINDERS_ENABLED !== 'false';
 const userView = user => ({ id: user.id, name: user.name, email: user.email, role: user.role, active: user.active, pending: !user.password });
 const identifier = value => /^[a-zA-Z0-9_-]{8,100}$/.test(value || '');
 const activityTypes = ['signIns', 'registrations', 'eventsCreated', 'eventsEdited', 'eventsDeleted', 'announcementsPosted', 'announcementsEdited', 'announcementsDeleted', 'announcementOpens'];
@@ -137,7 +138,7 @@ export class CommunityCalendar extends DurableObject {
     return { token, expires, ...await this.sessionInfo(user) };
   }
   async sessionInfo(user) {
-    return { user: { ...userView(user), statisticsExcluded: await statisticsAccountExcluded(user, this.statisticsExtraHashes) }, eventVisibility: true, eventAudienceDetails: true, ...(this.reminderKeys ? { reminderPublicKey: this.reminderKeys.publicKey, reminderSchedules: true, messageAlerts: true } : {}) };
+    return { user: { ...userView(user), statisticsExcluded: await statisticsAccountExcluded(user, this.statisticsExtraHashes) }, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', eventVisibility: true, eventAudienceDetails: true, ...(this.reminderKeys ? { reminderPublicKey: this.reminderKeys.publicKey, reminderSchedules: simchaRemindersEnabled(this.env), messageAlerts: true } : {}) };
   }
   async phoneReminders(request, user, path) {
     const method = request.method, statusOnly = path === '/api/phone-reminders/status' && method === 'POST';
@@ -148,7 +149,7 @@ export class CommunityCalendar extends DurableObject {
     const body = await this.body(request, 4096);
     const mode = body.mode;
     if (mode !== undefined && !['simcha', 'messages'].includes(mode) && !(method === 'DELETE' && mode === 'all')) fail('Choose a phone alert setting.');
-    if (this.env.CALENDAR_EVENTS_ENABLED === 'false' && method !== 'DELETE' && (scheduleOnly || !statusOnly && mode !== 'messages')) fail('Calendar reminders are paused. Message alerts are still available.', 503);
+    if (!simchaRemindersEnabled(this.env) && method !== 'DELETE' && (scheduleOnly || !statusOnly && mode !== 'messages')) fail('Calendar reminders are paused. Message alerts are still available.', 503);
     const enrolling = method === 'PUT' && !scheduleOnly;
     const subscription = enrolling ? pushSubscription(body.subscription) : null;
     const endpoint = enrolling ? subscription?.endpoint : pushEndpoint(body.endpoint);
@@ -157,7 +158,7 @@ export class CommunityCalendar extends DurableObject {
     if (statusOnly || testOnly) {
       const device = await storage.get(key);
       const owned = device?.userId === user.id && device.version === user.version;
-      const registered = owned && !device.expiredAt, enabled = this.env.CALENDAR_EVENTS_ENABLED !== 'false' && registered && device.simchaEnabled !== false;
+      const registered = owned && !device.expiredAt, enabled = simchaRemindersEnabled(this.env) && registered && device.simchaEnabled !== false;
       const messageAlerts = registered && device.messageAlertAfter != null;
       if (statusOnly) return json({ registered, enabled, messageAlerts, ...(owned ? { expired: !!device.expiredAt, lastDelivery: device.lastDelivery || null } : {}),
         ...(enabled ? { schedule: device.reminderSchedule || DEFAULT_CALENDAR_REMINDER_SCHEDULE, nextAt: await nextSimchaReminder(storage, device.reminderSchedule) } : {}) });
@@ -571,7 +572,7 @@ export class CommunityCalendar extends DurableObject {
       await recordPrintRequest(this.ctx.storage, body);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys, phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -770,7 +771,7 @@ export class CommunityCalendar extends DurableObject {
     const googleNext=await this.googleTask(()=>runGoogleSync(storage,this.env,now));
     if (!this.reminderKeys) { await scheduleCalendarAlarm(storage, Math.min(cleanup,googleNext)); return; }
     const alerts = await runCalendarMessageAlerts(storage, this.reminderKeys, this.env.ALLOWED_ORIGIN, now);
-    const next = this.env.CALENDAR_EVENTS_ENABLED === 'false' ? Infinity : await runSimchaReminders(storage, this.reminderKeys, this.env.ALLOWED_ORIGIN, Date.now());
+    const next = !simchaRemindersEnabled(this.env) ? Infinity : await runSimchaReminders(storage, this.reminderKeys, this.env.ALLOWED_ORIGIN, Date.now());
     await scheduleCalendarAlarm(storage, Math.min(cleanup, next, alerts, googleNext));
   }
 }

@@ -15,7 +15,7 @@ async function createMessagesFixture(origin){
  const password='Synthetic password for local tests 2026';
  const owner=(await call('/api/setup','POST',{setupToken,name:'Synthetic owner',email:'owner@example.test',password})).body;
  const viewer=(await call('/api/register','POST',{name:'Synthetic viewer',email:'viewer@example.test',password})).body;
- return {backend,call,owner,viewer,password,async pause(value=true){await backend.setOptions(convertV4MiniflareOptions({...base,bindings:{...base.bindings,CALENDAR_EVENTS_ENABLED:value?'false':'true'}}));await backend.ready;}};
+ return {backend,call,owner,viewer,password,async configure(bindings){await backend.setOptions(convertV4MiniflareOptions({...base,bindings:{...base.bindings,...bindings}}));await backend.ready;},async pause(value=true){await backend.setOptions(convertV4MiniflareOptions({...base,bindings:{...base.bindings,CALENDAR_EVENTS_ENABLED:value?'false':'true'}}));await backend.ready;}};
 }
 module.exports={createMessagesFixture};
 async function verify(){
