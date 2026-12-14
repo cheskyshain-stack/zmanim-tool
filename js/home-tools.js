@@ -54,7 +54,7 @@ export function installHomeTools(main) {
     const previous = screen?.current();
     if (!ready) screen.clear();
     else if (previous && (!permitted || previous.id !== task.id)) screen.suspend();
-    const title = permitted ? ['calendar','messages'].includes(task.key) ? 'Shul Updates' : task.label : 'My tools';
+    const title = permitted ? task.label : 'My tools';
     page.querySelector('h1').textContent = title;
     const back = page.querySelector('[data-tools-back]'); back.href = selected ? '/tools/' : '/'; back.textContent = selected ? '‹ My tools' : '‹ Home'; back.setAttribute('aria-label',selected ? 'Back to My tools' : 'Back to Home');
     page.querySelector('[data-tools-home]').hidden = !selected;

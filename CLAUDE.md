@@ -95,6 +95,16 @@ role and public schedule-message/seating-PIN decisions below. Keep existing edit
 accounts' calendar/message/schedule tools, with seating granted only by the owner.
 Everyone signed in can read Messages and the congregation calendar. Owner authority,
 account invitations, password resets, statistics and suggestions remain owner-only.
+The ordinary Shul Updates Messages and Calendar tabs are reading views for every
+account, including owners and managers. Posting, scheduling a post's date, editing,
+deleting, private calendar information and owner View as controls belong in My tools.
+The Manage messages and Manage calendar child pages receive their management context
+from the My tools frame and enable only that tool's assigned controls, using the real
+server-verified account grants. Direct /messages/ links, including tab=calendar, never
+enable management through a query parameter. Keep normal message reads, unread markers,
+alerts, refresh and sign-out working for owners in the reading view; this is not an
+admin preview. Legacy access=1 and inbox=1 shortcuts go to their My tools pages.
+The original main admin editor remains available through its existing private entry.
 People & access under My tools provides real switches, including
 for pending invitations. Its opening view is a compact searchable list of names and
 emails. Select one person to see only their seven switches, reset and removal actions.
@@ -173,8 +183,8 @@ entry retained. One Account options button stays beside Refresh on both tabs,
 outside the panels, so tab switches, loading and calendar redraws never replace it.
 Order the shared row as Refresh, centered Messages/Calendar tabs, then Account.
 Omit the repeated shul name and signed-in-only explanation from the Calendar account
-panel. The message toolbar keeps Latest and Phone alerts. Keep local Calendar Add event,
-month and color controls available without duplicate tool links. Show the screen
+panel. The message toolbar keeps Latest and Phone alerts. Keep Calendar month and
+color controls available, with Add event restricted to Manage calendar. Show the screen
 in My tools for tvView accounts and controls only for tv accounts. /tv/controls/ serves the shared-login editor, with each
 /tv/controls/api/admin/ request verified over HTTPS by /api/tools/tv on this account
 service. Keep legacy Cloudflare Access management unchanged. Never cache credentials

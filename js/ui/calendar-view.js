@@ -33,19 +33,19 @@ const calFullDate = iso => new Intl.DateTimeFormat('en-US', { weekday: 'long', m
 
 // The same view is used by the main admin and the restricted calendar account page.
 // With no service configured, only the main admin gets a clearly labelled device preview.
-export function renderCalendar(host, settings, tables, { standalone = false, setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true, updates = false, initialTab = 'messages' } = {}) {
+export function renderCalendar(host, settings, tables, { standalone = false, management = '', setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true, updates = false, initialTab = 'messages' } = {}) {
   let container = host, updatesShell = null, stopUpdatesPull = null, unreadStatus = { unread: 0, unavailable: false };
   let tablesRequest = null;
   const calendarTables = () => tables ? Promise.resolve(tables) : tablesRequest || (tablesRequest = loadTables().then(value => tables = value).finally(() => { tablesRequest = null; }));
   if (updates) messagesOnly = openMessages || !(initialTab === 'calendar' || reminderDate || googleReturnState);
-  // The homepage shortcut opens the actual congregation experience, even for an
-  // owner/editor. Admin View as remains a separate preview with no read writes.
-  const congregation = standalone && congregationPreview;
+  // The public tabs are the real reading experience for everyone, including owners.
+  // My tools chooses the management context; stored server grants still authorize it.
+  const congregation = standalone && (congregationPreview || !management);
   const areaName = updates ? 'Shul Updates' : 'Shul Messages';
   let messageEvents = [], simchaReview = [], messageEventError = '';
   const eventMessages = new Map();
   let googleAvailable = true, automaticCalendar = false;
-  const googleButton = () => endpoint && user && googleAvailable && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
+  const googleButton = () => endpoint && user && googleAvailable && allowed('calendar') && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
   async function loadMessageEvents(number) {
     if(!endpoint || !user || !automaticCalendar) return;
     const messages = [], seen = new Set(); let cursor = null;
@@ -240,7 +240,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
   const eventLabel = event => eventName(event) === calendarEventCategory(event).label ? eventName(event) : calendarEventCategory(event).label + ': ' + eventName(event);
   const role = () => congregation ? 'viewer' : user?.role === 'owner' ? previewRole : user?.role;
   const previewing = () => !congregation && user?.role === 'owner' && previewRole !== 'owner';
-  const allowed = key => hasAccountPermission(congregation || previewing() ? { role: role() } : user, key);
+  const allowed = key => (!standalone || management === key) && hasAccountPermission(congregation || previewing() ? { role: role() } : user, key);
   const reader = () => !!endpoint && !allowed('calendar');
   const sharedLayout = () => !!endpoint && !!user;
   const monthAllowed = value => !reader() || value >= calendarReaderMonths(today).first && value <= calendarReaderMonths(today).last;
@@ -651,7 +651,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     if (document.prerendering) document.addEventListener('prerenderingchange', announceCalendarOpen, { once: true });
     else announceCalendarOpen();
     if (messagesOnly && !updates) announcements.stop();
-    announcements.start(user, { previewRole: previewing() ? previewRole : '', readOnly: congregation });
+    announcements.start(user, { previewRole: previewing() ? previewRole : '', readOnly: congregation || standalone && management !== 'messages' });
     if (messagesOnly) { draw(); return; }
     if (!tables) {
       ensureUpdatesShell();

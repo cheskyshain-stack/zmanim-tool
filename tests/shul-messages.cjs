@@ -69,10 +69,12 @@ const waitForLatest=page=>page.waitForFunction(()=>{const feed=document.querySel
   const context=await browser.newContext({viewport:{width:375,height:740},serviceWorkers:'block'});
   await context.addInitScript(session=>localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session)),owner);
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/messages/');
-  const field=page.locator('textarea[name="message"]');await field.waitFor();await field.fill('Synthetic new page message');await page.locator('.cal-announcement-compose button[type="submit"]').click();
-  await page.getByText('Synthetic new page message',{exact:true}).waitFor();await page.screenshot({path:path.join(screens,'owner-375.png')});
-  await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a,[data-cal-access],[data-cal-feedback-inbox],[data-cal-simcha-import]').count(),0);assert.equal(await page.getByRole('dialog',{name:'Account',exact:true}).count(),1);assert(await page.locator('[data-cal-signout]').isVisible());
-  await page.locator('dialog[open] [data-cal-close]').click();
+  await page.locator('.cal-announcement-feed').waitFor();assert.equal(await page.locator('.cal-announcement-compose').isVisible(),false,'Owner reads without management controls');
+  await page.goto(origin+'/tools/?tool=messages');await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();const tool=page.frameLocator('.luach-tool-frame.is-current');
+  const field=tool.locator('textarea[name="message"]');await field.waitFor();await field.fill('Synthetic new page message');await tool.locator('.cal-announcement-compose button[type="submit"]').click();
+  await tool.getByText('Synthetic new page message',{exact:true}).waitFor();await page.screenshot({path:path.join(screens,'owner-375.png')});
+  await tool.locator('[data-cal-message-options]').click();assert.equal(await tool.locator('dialog[open] a,[data-cal-access],[data-cal-feedback-inbox],[data-cal-simcha-import]').count(),0);assert.equal(await tool.getByRole('dialog',{name:'Account',exact:true}).count(),1);assert(await tool.locator('[data-cal-signout]').isVisible());
+  await tool.locator('dialog[open] [data-cal-close]').click();
   await page.evaluate(()=>localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()})));
   await page.goto(origin+'/admin/#calendar');await page.locator('[data-announcement-id="synthetic-message-033"]').waitFor();
   assert.equal(await page.locator('.shul-calendar').count(),0);assert.match(await page.locator('main').innerText(),/Shul Updates/);

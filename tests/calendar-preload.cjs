@@ -195,7 +195,7 @@ async function startChrome(profile,width) {
         await browser.attachActiveCalendar(origin+'/messages/');
         if (expectCalendar) {
           await browser.until(`!!document.querySelector('[data-announcement-id="preload-fixture-message"]')`);
-          assert.equal(await browser.evaluate(`document.querySelectorAll('.cal-announcement-compose:not([hidden])').length`), role === 'viewer' ? 0 : 1);
+          assert.equal(await browser.evaluate(`document.querySelectorAll('.cal-announcement-compose:not([hidden])').length`), 0, 'Prepared Shul Updates remains a reading view for every role');
           assert.equal(views,1);
           await waitFor(()=>messageOpens===1);
           assert.equal(messageOpens,1,'The real opening is recorded once after activation');
