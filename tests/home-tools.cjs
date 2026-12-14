@@ -33,9 +33,9 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
  assert.equal((await fixture.call('/api/announcements','POST',{id:'prepared-tools-unread',text:'Prepared tools must leave this unread.'},fixture.owner.token)).status,201);
  assert.equal((await fixture.call('/api/feedback','POST',{id:require('node:crypto').randomUUID(),message:'A suggestion for the owner tools inbox.'})).status,201);
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
- const open=async(session,width=375)=>{
+ const open=async(session,width=375,pinned=null)=>{
   const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
-  await context.addInitScript(({session,key})=>{localStorage.setItem('zmanim-nocount','1');if(session)localStorage.setItem(key,JSON.stringify(session));Object.defineProperty(navigator.connection,'saveData',{get:()=>true});},{session,key});
+  await context.addInitScript(({session,key,pinned})=>{localStorage.setItem('zmanim-nocount','1');if(session)localStorage.setItem(key,JSON.stringify(session));if(pinned)sessionStorage.setItem(key,JSON.stringify(pinned));Object.defineProperty(navigator.connection,'saveData',{get:()=>true});},{session,key,pinned});
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));const calls=[];
   await context.route(origin+'/**',async route=>{if(route.request().isNavigationRequest()&&route.request().frame().parentFrame())await new Promise(resolve=>setTimeout(resolve,400));await route.continue();});
   await context.route('https://static.cloudflareinsights.com/**',route=>route.fulfill({contentType:'text/javascript',body:''}));
@@ -45,6 +45,25 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
  const home=async page=>{await page.goto(origin+'/');await page.locator('#main[data-home-ready="1"]').waitFor();await page.evaluate(()=>document.querySelector('.luach-announce[open]')?.close());};
  const passive=calls=>{assert(!calls.some(call=>call.method!=='GET'),'Home and My tools make no activity/read writes');assert(!calls.some(call=>call.path==='/api/announcements'||call.path==='/api/events'),'Home does not open private feeds');};
  try{
+  const earlyTimes=[];
+  for(const [name,session,shown,pinned]of [['owner',fixture.owner,true],['manager',manager,true],['seating',organizer,true],['screen',screenReader,true],['reader',fixture.viewer,false],['guest',null,false],['expired',{...fixture.owner,expires:1},false],['pinned-reader',fixture.owner,false,fixture.viewer],['forged-hint',{...fixture.viewer,user:fixture.owner.user},true]]){
+   const current=await open(session,375,pinned),{page}=current;let releaseModules,releaseAccount;
+   const modules=new Promise(resolve=>releaseModules=resolve),account=new Promise(resolve=>releaseAccount=resolve);
+   await page.route('**/js/luach.js?*',async route=>{await modules;await route.continue();});
+   await page.route(fixture.calendarEndpoint+'/api/session',async route=>{await account;await route.continue();});
+   await page.goto(origin+'/',{waitUntil:'commit'});await page.locator('script[data-home-tools-link]').waitFor({state:'attached'});
+   const link=page.locator('[data-home-tools]');assert.equal(await link.isVisible(),shown,name+' link is correct before modules and account checks');
+   assert.equal(await page.locator('#main').getAttribute('data-home-ready'),null);assert.equal(current.calls.length,0,'The early link makes no account/feed requests');
+   assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),key),pinned?JSON.stringify(pinned):null,'Showing the link never pins the remembered login');
+   if(shown)earlyTimes.push({name,ms:await page.evaluate(()=>Math.round(performance.now()))});
+   if(name==='owner'){
+    const validating=page.waitForRequest(request=>request.url()===fixture.calendarEndpoint+'/api/session');releaseModules();await validating;await page.locator('#main[data-home-ready="1"]').waitFor();assert(await link.isVisible(),'The link stays visible while account validation is pending');assert.equal(await page.evaluate(()=>document.querySelector('#main')._stopHomeToolsLink),null,'The full controller retires the early listeners');releaseAccount();
+   }else if(name==='forged-hint'){
+    await link.click({noWaitAfter:true});await page.waitForURL('**/tools/',{waitUntil:'commit'});releaseModules();await page.locator('.luach-tools-page').waitFor();assert.equal(await page.locator('.luach-tool-frame,[data-tools-links]').count(),0,'An early link cannot open private tools before server verification');releaseAccount();await page.getByText('No extra tools are assigned to this account.',{exact:true}).waitFor();assert.equal(await page.locator('.luach-tool-frame').count(),0,'Cached owner hints never grant owner access');
+   }
+   releaseModules();releaseAccount();await current.context.close();
+  }
+  fs.writeFileSync(path.join(out,'early-link-timings.json'),JSON.stringify(earlyTimes,null,2));console.log('My tools visible before any app module or account response:',earlyTimes);
   for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','People & access','Comments & suggestions']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']]]){
    const current=await open(session);const {page}=current;await home(page);await page.locator('[data-home-tools]:not([hidden])').waitFor();
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),key),null,'Passive home validation does not pin the remembered login');
@@ -111,7 +130,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
    await current.context.close();
   }
   for(const session of [null,fixture.viewer,{...fixture.viewer,user:fixture.owner.user},{...fixture.owner,expires:1}]){
-   const current=await open(session);const validation=session&&session.expires>1?current.page.waitForResponse(response=>response.url()===fixture.calendarEndpoint+'/api/session'):null;await home(current.page);if(validation)await validation;
+   const current=await open(session);const validation=session&&session.expires>1?current.page.waitForResponse(response=>response.url()===fixture.calendarEndpoint+'/api/session'):null;await home(current.page);if(validation)await validation;await current.page.locator('[data-home-tools]').waitFor({state:'hidden'});
    assert.equal(await current.page.locator('[data-home-tools]').isVisible(),false,'Guest, reader, expired and forged cached permissions have no tools');passive(current.calls);await current.context.close();
   }
   for(const name of ['Yoel Mordechai Gottlieb','Rosenberg']){

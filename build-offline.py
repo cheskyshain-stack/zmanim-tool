@@ -808,6 +808,8 @@ def write_route_pages():
     the address the canonical tags here all point back to for the site as a whole.
     """
     src = (ROOT / "index.html").read_text(encoding="utf-8")
+    # The saved-account display hint is needed only on the homepage.
+    src = re.sub(r'<script data-home-tools-link>.*?</script>\s*', '', src, flags=re.S)
     for name, meta in ROUTES.items():
         html = src
         if name in NOINDEX_ROUTES:
@@ -999,6 +1001,18 @@ def stamp_seats_build():
     page.write_text(html, encoding="utf-8", newline="\n")
 
 
+def stamp_home_tools_link(page: Path):
+    """Show the saved-account link without waiting for the module graph or a request."""
+    html = page.read_text(encoding="utf-8")
+    html = re.sub(r'<script data-home-tools-link>.*?</script>\s*', '', html, flags=re.S)
+    source = (JS_DIR / "home-tools-link.js").read_text(encoding="utf-8")
+    source = re.sub(r'^export\s+', '', source, flags=re.M)
+    script = strip_js('(()=>{' + source + '\nstartHomeToolsLink();})();').replace('</script', '<\\/script')
+    block = '<script data-home-tools-link>' + script + '</script>\n'
+    html = html.replace('</body>', block + '</body>')
+    page.write_text(html, encoding="utf-8", newline="\n")
+
+
 def stamp_js_versions(page: Path, prefix: str, entry: str):
     """Give every JS module a content hash in its URL, via an import map.
 
@@ -1164,6 +1178,7 @@ def main():
     stamp_home_shell(ROOT / "index.html")
     stamp_css_versions(ROOT / "index.html", "")
     stamp_js_versions(ROOT / "index.html", "", "luach.js")
+    stamp_home_tools_link(ROOT / "index.html")
     # Only the congregation's page: /admin is asked out of search, so an address for it in
     # a sitemap or a canonical tag would be working against that.
     stamp_site_url(ROOT / "index.html")

@@ -2,6 +2,7 @@ import { calendarConfig, calendarSession, rememberedCalendarSession, calendarSes
 import { hasAccountPermission } from './account-permissions.js';
 import { escAttr, escText } from './util.js';
 import { createHomeToolScreen } from './home-tool-screen.js';
+import { homeToolsLinkHint } from './home-tools-link.js';
 
 const icons = {
   calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/>',
@@ -27,7 +28,8 @@ const icon = key => `<svg viewBox="0 0 24 24" width="21" height="21" fill="none"
 
 /** Home checks stay passive. The separate tools page uses the same verified account. */
 export function installHomeTools(main) {
-  let token = '', user = null, pending = null, lastAttempt = 0, page = null, screen = null, pageURL = '', drawn = '', disposed = false;
+  main._stopHomeToolsLink?.();
+  let token = '', user = null, checked = false, pending = null, lastAttempt = 0, page = null, screen = null, pageURL = '', drawn = '', disposed = false;
   const currentToken = () => disposed || document.prerendering || new URLSearchParams(location.search).has('website-preview') ? '' : (calendarSession() || rememberedCalendarSession())?.token || '';
   const allowed = task => !!user && (['access','feedback'].includes(task.key) ? user.role === 'owner' : hasAccountPermission(user,task.key));
   const available = () => tasks.some(allowed);
@@ -36,8 +38,8 @@ export function installHomeTools(main) {
   function leave() { screen?.clear(); screen = null; page = null; drawn = ''; }
   function paint() {
     const active = currentToken();
-    if (active !== token) { pending?.abort(); pending = null; token = active; user = null; lastAttempt = 0; drawn = ''; screen?.clear(); }
-    const button = main.querySelector('[data-home-tools]'); if (button) button.hidden = !token || !available();
+    if (active !== token) { pending?.abort(); pending = null; token = active; user = null; checked = false; lastAttempt = 0; drawn = ''; screen?.clear(); }
+    const button = main.querySelector('[data-home-tools]'); if (button) button.hidden = !token || !(available() || !checked && homeToolsLinkHint());
     if (isPage()) draw();
   }
   function row(task) {
@@ -85,7 +87,7 @@ export function installHomeTools(main) {
         user = result.user;
       }
     } catch { if (current()) user = null; }
-    finally { if (pending === abort) pending = null; if (!disposed) paint(); }
+    finally { if (current()) checked = true; if (pending === abort) pending = null; if (!disposed) paint(); }
   }
   function render() {
     const url = location.pathname + location.search;
