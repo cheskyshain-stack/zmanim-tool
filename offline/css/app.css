@@ -4433,6 +4433,8 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
   gap: 0.08in;
 }
 .poster.is-halfpage .header-center { min-width: 0; }
+/* The compact Asara design needs a quieter Rav line than the full-size sheets. */
+.poster.is-halfpage.is-asara .header-rabbi { font-size: 5.5pt; }
 /* Reserve the logo's height before it loads so the schedule is fitted against
    the complete header, including after a reload. */
 .poster.is-halfpage .header-logo {
