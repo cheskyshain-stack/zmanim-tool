@@ -645,7 +645,7 @@ export class CommunityCalendar extends DurableObject {
     if (path === '/api/announcements' || path.startsWith('/api/announcements/')) return this.announcements(request, user, url);
     if (path === '/api/phone-reminders' || path.startsWith('/api/phone-reminders/')) return this.phoneReminders(request, user, path);
     if (path === '/api/session' && method === 'GET') return json(await this.sessionInfo(user));
-    const toolAccess = /^\/api\/tools\/(seating|yahrzeits|tv)$/.exec(path);
+    const toolAccess = /^\/api\/tools\/(seating|yahrzeits|tv|tvView)$/.exec(path);
     if (toolAccess && method === 'GET') {
       const tool = toolAccess[1];
       if (!hasAccountPermission(user, tool)) fail('Your account does not have access to this tool.', 403);
@@ -671,11 +671,12 @@ export class CommunityCalendar extends DurableObject {
     }
     const permissionChange = /^\/api\/access\/([a-zA-Z0-9_-]+)\/permissions$/.exec(path);
     if (permissionChange && method === 'POST') {
-      const body = await this.body(request), permissions = validatedAccountPermissions(body.permissions);
+      const body = await this.body(request);
       return this.ctx.storage.transaction(async transaction => {
         const account = await transaction.get('user:' + permissionChange[1]);
         if (!account?.active) fail('That account was not found.', 404);
         if (account.role === 'owner') fail('The main admin always has full access.');
+        const permissions = validatedAccountPermissions(body.permissions, accountPermissions(account));
         if (body.revision !== (account.accessRevision || 0)) fail('Access changed on another device. Reload these switches.', 409);
         if (account.role === 'viewer' && (permissions.calendar || permissions.messages)) {
           const users = await transaction.list({ prefix: 'user:' });

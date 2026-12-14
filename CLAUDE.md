@@ -90,7 +90,7 @@ Read `README.md` for how a user runs it. This file is about changing it.
 ## Shul Updates, December 14, 2026
 
 The owner now assigns independent account permissions: calendar management, message
-management, schedule messages, seating, the Yahrzeit Calendar and TV controls. This supersedes the older shared editor
+management, schedule messages, seating, the Yahrzeit Calendar, screen viewing and screen management. This supersedes the older shared editor
 role and public schedule-message/seating-PIN decisions below. Keep existing editor
 accounts' calendar/message/schedule tools, with seating granted only by the owner.
 Everyone signed in can read Messages and the congregation calendar. Owner authority,
@@ -122,30 +122,35 @@ The homepage shows a compact My tools row below Shul Updates, with only Info in
 the header. Show the row only after a private GET /api/session
 confirms extra account permissions, including calendar/messages-only managers.
 Regular reading accounts have no button. Keep this validation passive: do not pin
-a remembered login into the tab or open/read message feeds. The modal lists assigned
-tools only; owners also have People & access, linking directly to the Calendar tab
-and its account controls. Recheck on return, account changes and while visible.
+a remembered login into the tab or open/read message feeds. The row links to /tools/,
+a full page listing assigned tools only. Owners also have People & access. Recheck
+on return, account changes and while visible.
 Never embed account identity in the synchronous public home-opening script.
 tests/home-tools.cjs and tests/seats-pin-exceptions.cjs cover the homepage, exact PIN
 exceptions, old-session validation, scopes, socket checks and server sign-out.
-Selecting My tools now keeps Home mounted and opens the chosen tool in the same
-dialog with a shared navy title bar, Back to My tools and Close. Load only the selected
+My tools is a real page with its own /tools/ address, a Home link and no modal.
+Individual tools use /tools/?tool=... with a shared navy title bar and Back to My tools.
+Refresh reopens the selected tool after validating the login. Load only the selected
 same-origin page, preserve its own authentication, editing, downloads and printing,
 and hide its old site header on screen only. Wait for the actual tool before revealing
 it, including the direct People & access view, so loading and redirect pages do not flash.
-Keep ordinary links available for modified clicks. Browser Back returns through the
-tool list to Home. Warn before losing a message, screen or calendar draft; cancel
+Keep ordinary links and browser navigation available. Warn before losing a message, screen or calendar draft; cancel
 keeps the open tool. Seating commits the current edit on home-tool-leave as well as
 pagehide. Detected revocation, sign-out and expiry remove the child page, even
 if it has a draft. Never warm private tool pages before a person selects one.
 Run tests/home-tools.cjs with SHUL_TV_SOURCE pointing to the matching TV checkout
 to include the real private screen and controls in the connected navigation checks.
 The TV lives on feature/tv-display in a different Cloudflare account. Shul Screen
-View at /tv/ requires the tv permission, including every live/offline data request.
+View at /tv/ requires tvView (or the existing tv management permission), including
+every live/offline data request through /api/tools/tvView. Keep tv for management
+and /api/tools/tv for the controls. Managers retain viewing access automatically.
+The View shul screen and Manage shul screen switches are separate: granting management
+checks viewing; removing viewing also removes management. An old six-switch client
+preserves a separate viewing grant, but turning its combined TV switch off revokes both.
 The former public IndexedDB and service-worker cache are retired and cleared.
 Keep authenticated screen content only in memory until the verified session expiry.
 Members with only Calendar and Messages see no redundant Your tools section or
-links to those same tabs. Show the screen and controls only for tv accounts. /tv/controls/ serves the shared-login editor, with each
+links to those same tabs. Show the screen for tvView accounts and controls only for tv accounts. /tv/controls/ serves the shared-login editor, with each
 /tv/controls/api/admin/ request verified over HTTPS by /api/tools/tv on this account
 service. Keep legacy Cloudflare Access management unchanged. Never cache credentials
 or private TV responses in any service worker. Shared-login TV users

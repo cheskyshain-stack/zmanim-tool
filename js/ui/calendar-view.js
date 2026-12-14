@@ -13,7 +13,7 @@ import { jewishDateString } from '../hebrew-calendar.js';
 import { escText, escAttr } from '../util.js';
 import { keepPosition } from './keep-position.js';
 import { wirePullRefresh } from './pull-refresh.js';
-import { ACCOUNT_PERMISSIONS, accountPermissions, hasAccountPermission } from '../account-permissions.js';
+import { ACCOUNT_PERMISSIONS, accountPermissions, hasAccountPermission, updatedAccountPermissions } from '../account-permissions.js';
 import { accountReturnPath } from '../account-access.js';
 import { loadTables } from '../data-loader.js';
 import { wireCopyButton } from './copy.js';
@@ -321,7 +321,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     }
   }
   function calendarOptions() {
-    const tools = `${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tv') ? '<a href="/tv/">Shul Screen View</a><a href="/tv/controls/">Shul Screen View controls</a>' : ''}`;
+    const tools = `${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tvView') ? '<a href="/tv/">Shul Screen View</a>' : ''}${allowed('tv') ? '<a href="/tv/controls/">Shul Screen View controls</a>' : ''}`;
     if (messagesOnly) {
       const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}${tools ? '<h3>Your tools</h3>' : ''}<div class="cal-options-actions">${tools}${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
       view.title(tools ? 'Account & tools' : 'Account'); bindViewChoice(view.el, view.close);
@@ -831,8 +831,9 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
         const account = accounts.get(control.dataset.account), permissions = accountPermissions(account), key = control.dataset.accountPermission;
         const fieldset = control.closest('fieldset'), localStatus = control.closest('.cal-person').querySelector('[data-account-status]'); fieldset.disabled = true; localStatus.textContent = 'Saving access…';
         try {
-          const result = await calendarRequest('/api/access/' + account.id + '/permissions', { method: 'POST', body: { permissions: { ...permissions, [key]: control.checked }, revision: account.accessRevision || 0 } });
+          const result = await calendarRequest('/api/access/' + account.id + '/permissions', { method: 'POST', body: { permissions: updatedAccountPermissions(account, key, control.checked), revision: account.accessRevision || 0 } });
           Object.assign(account, result.user); localStatus.textContent = 'Access updated.';
+          fieldset.querySelectorAll('[data-account-permission]').forEach(input => { input.checked = account.permissions[input.dataset.accountPermission]; });
         } catch (error) {
           control.checked = permissions[key]; localStatus.textContent = error.message;
           if (error.status === 409) await list();
@@ -854,6 +855,13 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
         invitation(await calendarRequest('/api/access', { method: 'POST', body: { name: fields.name, email: fields.email, permissions } })); await list();
       }
       catch (error) { status.textContent = error.message; } finally { button.disabled = false; }
+    });
+    view.el.querySelector('.cal-invite-form').addEventListener('change', event => {
+      const key = event.target.dataset.accountPermission;
+      if (!['tv','tvView'].includes(key)) return;
+      const form = event.currentTarget, permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(item => [item.key,form.elements['permission-' + item.key].checked]));
+      const next = updatedAccountPermissions({permissions}, key, event.target.checked);
+      for (const item of ACCOUNT_PERMISSIONS) form.elements['permission-' + item.key].checked = next[item.key];
     });
     view.el.querySelector('[data-cal-copy-invite]').addEventListener('click', async () => {
       const input = view.el.querySelector('[data-cal-invitation] input');

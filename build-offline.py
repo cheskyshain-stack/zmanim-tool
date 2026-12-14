@@ -62,7 +62,7 @@ SITE_URL = "https://baismedrashoflakewoodcommons.org"
 #
 # /admin/ and /texts/ are not in ROUTES at all and are asked away twice over, in robots.txt
 # and by a noindex in their own heads. Nothing here reaches them.
-NOINDEX_ROUTES = set()
+NOINDEX_ROUTES = {'tools'}
 
 # The Google Search Console verification token, or empty.
 #
@@ -135,6 +135,10 @@ ANALYTICS_OPT_PARAM = "count"
 # never runs the JavaScript. It is a description of the page, not a slogan: the words
 # somebody would actually type are the times, the days, the season, the shul's name.
 ROUTES = {
+    "tools": {
+        "title": "My tools", "description": "Your assigned Lakewood Commons tools.",
+        "heading": "My tools", "blurb": "Sign in with your shul account to open your assigned tools.",
+    },
     "week": {
         "title": "Weekly Zmanim",
         "description": (
@@ -859,6 +863,8 @@ def write_route_pages():
 
 
 def route_shell(name: str, meta: dict) -> str:
+    if name == "tools":
+        return '<main id="main" class="is-tools"><header class="luach-bar"><a class="luach-back" href="/">&larr; Home</a><h1 class="luach-bar-title">My tools</h1></header><p role="status">Opening My tools…</p><noscript>Enable JavaScript to sign in and open your assigned tools.</noscript></main>'
     """The page as it is served, before the app has run - the route's own version.
 
     Same job as the shell in index.html and built out of the same classes: a crawler that

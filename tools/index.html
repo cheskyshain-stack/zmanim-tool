@@ -1,0 +1,200 @@
+<!doctype html>
+<!-- lang was "he", which was wrong in the way that matters here: the words on this page a
+     search engine can use are English, and declaring the whole document Hebrew tells it to
+     read them as Hebrew and tells a screen reader to say them in a Hebrew voice. The Hebrew
+     that is here is names and headings, marked where it sits. Nothing in the CSS or the JS
+     keys off this attribute, so it is only ever read by things outside the page.
+
+     translate="no" is the other half of that, and it is here because a phone did it: with
+     a page carrying both scripts, Chrome offered to translate and made "ליקוואוד קאמענס"
+     into "Liquid Commons" and "Zelle" into "Cell". The second is on the donation page,
+     where somebody looking for the way they pay is now looking for a word the shul has
+     never used.
+
+     It is the whole document rather than the names one at a time, and that is on purpose.
+     Nearly everything here is a name: the shul's, the town's, the minyanim, the funds, the
+     payment services, and the printed board is Hebrew from end to end. What is left that a
+     translation could help with is about three sentences of description. Marking the names
+     one by one means being right every time, forever, including in whatever gets added
+     next, and the cost of missing one is what these screenshots are. So the rule is the
+     simple one: nothing on this site is translated.
+
+     The attribute is the standard one and is what Google Translate reads. The meta tag
+     below is Google's own way of saying it and stops the offer being made at all, so a
+     visitor is not invited to break the page and then left wondering why the shul calls it
+     Cell. Both, because they are read by different parts of the same thing. -->
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<!-- The safety net for route pages' stand-in content. The homepage already serves
+     its actual navigation, so it does not need this replacement.
+     Each page carries a plain-HTML version of itself for a reader with JavaScript off and for
+     a crawler that does not run it, and the app throws it away on load. It is inside <noscript>
+     because a browser that is running the app then never renders it at all: no class to set,
+     no stylesheet to wait for, and no window in which the wrong page can paint. That is worth
+     having outright rather than by arrangement, since what it replaced was a flash the shul
+     saw on a phone: the week page read like the wrong page for 4.6 seconds over fast 3G.
+     This timer is for the other case. If the app never arrives, because a module 404s or a
+     network hangs, the plain page is written back in rather than leaving a header over nothing.
+     Forty-five seconds, and the number is measured rather than picked: it was twenty, and on a
+     phone over slow 3G the app itself does not finish until around twenty-five, so the net was
+     firing on a load that was merely slow and putting the stand-in on the screen just before
+     the real page arrived. It has to be past the worst honest load and short of forever. -->
+<script>setTimeout(function(){var m=document.getElementById('main');var n=m&&m.querySelector('noscript.preapp');if(n){m.innerHTML=n.textContent;}},45000);</script>
+<title>My tools &middot; Lakewood Commons</title>
+<!-- Use the recognized short site name consistently in titles, Open Graph and WebSite
+     structured data. The separate Synagogue record retains the full shul name and address.
+     An installed shortcut still takes its label from short_name in the manifest. -->
+<meta name="description" content="Your assigned Lakewood Commons tools.">
+<!-- What a link to this page looks like when it is pasted into WhatsApp or a text, which is
+     how most people will meet it. Without these a share shows the bare URL. og:url and
+     og:image need whole addresses rather than paths, so those two are stamped in at the
+     bottom of this head by build-offline.py rather than written here. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lakewood Commons">
+<meta property="og:title" content="My tools &middot; Lakewood Commons">
+<meta property="og:description" content="Your assigned Lakewood Commons tools.">
+<!-- summary_large_image rather than summary now there is a photograph of the building to
+     show: summary crops it to a small square beside the text, which of a wide picture of a
+     building leaves the middle of the front door. -->
+<meta name="twitter:card" content="summary_large_image">
+<!-- What the shul is, said in the form a search engine reads rather than in prose. This is
+     what feeds a knowledge panel: the name, the address and the site all as one record
+     rather than as sentences to be guessed at. PlaceOfWorship rather than Organization,
+     because the thing being described is a building people come to at a particular time.
+
+     alternateName carries the Hebrew and the spelling without "of". The name is written
+     both ways in the wild, and a search engine matching either one to the same place is
+     the point of the field.
+
+     geo is the shul's own coordinates, the pair the app already works every zman on this
+     site from, so it is as exact as the times are. An address has to be matched to a place;
+     a latitude and a longitude are the place.
+
+     taxID is the number written out on the donation page, beside the words saying what the
+     shul is, and the one a donor advised fund asks for. nonprofitStatus sat out of this
+     record for a while on purpose, since it is a legal claim in machine readable form and
+     it should not be guessed at from the fact that there is an EIN. It is here now because the shul confirmed the filing: a New Jersey
+     registered not for profit, exempt under section 501(c)(3). Nonprofit501c3 is
+     schema.org's own term for exactly that. -->
+<!-- icons: built by make-icons.py from icons/source.png, do not edit by hand.
+     apple-touch-icon is what an iPhone puts on the home screen, and it is handed the
+     square full-bleed one on purpose: iOS rounds the corners itself, and a picture that
+     already has them rounded comes out rounded twice with a dark fringe. The manifest
+     carries the same for Android, plus a maskable one with room around it for a launcher
+     that cuts a circle.
+
+     The manifest says display_override: ["standalone"] with display: "browser", and the
+     two halves are for two different phones. Android reads display_override, so Chrome
+     installs this as a real app: no Chrome badge stamped on the corner of the icon, and
+     the launcher gets the maskable icon rather than zooming and cropping the plain one.
+     Safari does not implement display_override, so an iPhone falls through to "browser"
+     and keeps opening in Safari with its address bar. That is deliberate: a standalone
+     window on an iPhone cannot print at all, and printing is what these pages are for. -->
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<!-- Keep old installed app copies light until Chrome updates their saved native bar
+     theme. system-bars.js recognizes the updated manifest's versioned launch URL. -->
+<meta name="theme-color" content="#faf7f0">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-title" content="LC Zmanim">
+<link rel="stylesheet" href="/css/app.css?v=abbfa3ae">
+<link rel="stylesheet" href="/css/print.css?v=47f6f4e6" media="print">
+<link rel="preload" href="/assets/fonts/frank-ruhl-libre.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/david-clm-medium.woff2" as="font" type="font/woff2" crossorigin>
+<!-- js version map: generated by build-offline.py, do not edit by hand -->
+<script type="importmap">{"imports": {"/js/account-access.js": "/js/account-access.js?v=ff55928e", "/js/account-permissions.js": "/js/account-permissions.js?v=35e0e687", "/js/announced.js": "/js/announced.js?v=5bacdde2", "/js/app.js": "/js/app.js?v=f5ba1603", "/js/behab-text.js": "/js/behab-text.js?v=17b6574c", "/js/calendar/announcement-model.js": "/js/calendar/announcement-model.js?v=cf95bca0", "/js/calendar/api.js": "/js/calendar/api.js?v=4ab0d4fc", "/js/calendar/lc-text.js": "/js/calendar/lc-text.js?v=601f3591", "/js/calendar/message-wording.js": "/js/calendar/message-wording.js?v=85299b08", "/js/calendar/model.js": "/js/calendar/model.js?v=e8a9738c", "/js/calendar/reminder-date.js": "/js/calendar/reminder-date.js?v=e016e5eb", "/js/calendar/simcha-message.js": "/js/calendar/simcha-message.js?v=ab365871", "/js/calendar/storage.js": "/js/calendar/storage.js?v=33a0531d", "/js/calendar-app.js": "/js/calendar-app.js?v=48db1930", "/js/calendar-preload.js": "/js/calendar-preload.js?v=2e6531cc", "/js/candle-lighting-lookup.js": "/js/candle-lighting-lookup.js?v=b570232a", "/js/chanukah-mincha.js": "/js/chanukah-mincha.js?v=32620588", "/js/data-loader.js": "/js/data-loader.js?v=c43a3209", "/js/donations/address-model.js": "/js/donations/address-model.js?v=397d2f6e", "/js/donations/phone-format.js": "/js/donations/phone-format.js?v=085cf091", "/js/donations/preview-model.js": "/js/donations/preview-model.js?v=d2823589", "/js/erev-text.js": "/js/erev-text.js?v=214ef12b", "/js/erev-yomtov-text.js": "/js/erev-yomtov-text.js?v=874091b4", "/js/feedback-badges.js": "/js/feedback-badges.js?v=1d538e3c", "/js/format.js": "/js/format.js?v=de48d19f", "/js/hebrew-calendar.js": "/js/hebrew-calendar.js?v=75c3a536", "/js/home-card.js": "/js/home-card.js?v=a580d6bb", "/js/home-opening.js": "/js/home-opening.js?v=c47df591", "/js/home-tool-screen.js": "/js/home-tool-screen.js?v=e4e5902a", "/js/home-tools.js": "/js/home-tools.js?v=bb793edc", "/js/location-data.js": "/js/location-data.js?v=8b6b0a5b", "/js/luach.js": "/js/luach.js?v=7d322bf9", "/js/overrides.js": "/js/overrides.js?v=c05d7a6d", "/js/pagination.js": "/js/pagination.js?v=0c22ddbe", "/js/posters/asarabteves.js": "/js/posters/asarabteves.js?v=1a4ad77d", "/js/posters/chanukah.js": "/js/posters/chanukah.js?v=7db195ef", "/js/posters/chart-cell.js": "/js/posters/chart-cell.js?v=575ec56d", "/js/posters/day.js": "/js/posters/day.js?v=25d637b4", "/js/posters/early-mincha.js": "/js/posters/early-mincha.js?v=8752ef3b", "/js/posters/eiruv.js": "/js/posters/eiruv.js?v=4e6bea2d", "/js/posters/minyanim.js": "/js/posters/minyanim.js?v=7ed19e2b", "/js/posters/own.js": "/js/posters/own.js?v=7104699c", "/js/posters/pair.js": "/js/posters/pair.js?v=e1d5e19c", "/js/posters/pesach.js": "/js/posters/pesach.js?v=0eba0fcf", "/js/posters/reckonings.js": "/js/posters/reckonings.js?v=41bb0d87", "/js/posters/rosh-chodesh-schedule.js": "/js/posters/rosh-chodesh-schedule.js?v=43d5c043", "/js/posters/roshhashana.js": "/js/posters/roshhashana.js?v=ecdb08c2", "/js/posters/shacharis.js": "/js/posters/shacharis.js?v=f7523af9", "/js/posters/shiva-asar-tammuz.js": "/js/posters/shiva-asar-tammuz.js?v=2b29cde0", "/js/posters/shuva.js": "/js/posters/shuva.js?v=cf53b4b2", "/js/posters/slichos.js": "/js/posters/slichos.js?v=948a1dc6", "/js/posters/special-shacharis.js": "/js/posters/special-shacharis.js?v=0cf8b858", "/js/posters/sukkos.js": "/js/posters/sukkos.js?v=e458db63", "/js/posters/tal-umatar.js": "/js/posters/tal-umatar.js?v=b40a0095", "/js/posters/tzomgedalia.js": "/js/posters/tzomgedalia.js?v=fb664970", "/js/posters/vasikin.js": "/js/posters/vasikin.js?v=c8a7f25b", "/js/posters/yomkippur.js": "/js/posters/yomkippur.js?v=ed048702", "/js/print-quality.js": "/js/print-quality.js?v=a893e082", "/js/print-statistics.js": "/js/print-statistics.js?v=1a8d6168", "/js/print-tracking.js": "/js/print-tracking.js?v=633927ad", "/js/publish.js": "/js/publish.js?v=a5a1ccc1", "/js/rain-prayer.js": "/js/rain-prayer.js?v=3fdeeffe", "/js/rosh-chodesh-text.js": "/js/rosh-chodesh-text.js?v=20523a25", "/js/rules.js": "/js/rules.js?v=98891124", "/js/seats/access.js": "/js/seats/access.js?v=cb20be36", "/js/seats/activity.js": "/js/seats/activity.js?v=6f5071e5", "/js/seats/assignment.js": "/js/seats/assignment.js?v=81f1b319", "/js/seats/chart-names.js": "/js/seats/chart-names.js?v=06b07761", "/js/seats/cmyk-pdf.js": "/js/seats/cmyk-pdf.js?v=f151e2d9", "/js/seats/content.js": "/js/seats/content.js?v=c2ddda07", "/js/seats/default-room.js": "/js/seats/default-room.js?v=dee30cc0", "/js/seats/editor-icons.js": "/js/seats/editor-icons.js?v=99d8914c", "/js/seats/editor.js": "/js/seats/editor.js?v=6d6171c0", "/js/seats/import.js": "/js/seats/import.js?v=0ea74828", "/js/seats/model.js": "/js/seats/model.js?v=a893defc", "/js/seats/name-editor.js": "/js/seats/name-editor.js?v=baf52134", "/js/seats/name-files.js": "/js/seats/name-files.js?v=0b8d54d5", "/js/seats/name-format.js": "/js/seats/name-format.js?v=f7f91932", "/js/seats/name-layout.js": "/js/seats/name-layout.js?v=b83b1032", "/js/seats/name-sort.js": "/js/seats/name-sort.js?v=2d145a17", "/js/seats/navigation.js": "/js/seats/navigation.js?v=abc51c56", "/js/seats/pdf-pages.js": "/js/seats/pdf-pages.js?v=dc960338", "/js/seats/print-notes.js": "/js/seats/print-notes.js?v=d5b4400f", "/js/seats/print.js": "/js/seats/print.js?v=a1197d1b", "/js/seats/records.js": "/js/seats/records.js?v=15232b01", "/js/seats/reservation.js": "/js/seats/reservation.js?v=b2dcd554", "/js/seats/room-design-choice.js": "/js/seats/room-design-choice.js?v=89a0db91", "/js/seats/room-design.js": "/js/seats/room-design.js?v=f076edc7", "/js/seats/room.js": "/js/seats/room.js?v=053091ff", "/js/seats/roster.js": "/js/seats/roster.js?v=269ed388", "/js/seats/seat-activity.js": "/js/seats/seat-activity.js?v=18ef0cae", "/js/seats/session.js": "/js/seats/session.js?v=8bc80438", "/js/seats/shared-model.js": "/js/seats/shared-model.js?v=b28b3133", "/js/seats/sharing.js": "/js/seats/sharing.js?v=8ab9ba26", "/js/seats/start.js": "/js/seats/start.js?v=802d764b", "/js/seats/trash-ui.js": "/js/seats/trash-ui.js?v=6cd83360", "/js/seats/trash.js": "/js/seats/trash.js?v=b5abb90d", "/js/seats/updates.js": "/js/seats/updates.js?v=ccd4301d", "/js/seats/workspace.js": "/js/seats/workspace.js?v=7c546144", "/js/seats/zoom.js": "/js/seats/zoom.js?v=71c18d09", "/js/seats-app.js": "/js/seats-app.js?v=97a01a7d", "/js/security-purify.js": "/js/security-purify.js?v=3727a6c9", "/js/security.js": "/js/security.js?v=8adc1fb7", "/js/session-expiration.js": "/js/session-expiration.js?v=84d77d39", "/js/settings.js": "/js/settings.js?v=ea813b34", "/js/sheets/choref.js": "/js/sheets/choref.js?v=8e3ec654", "/js/sheets/common.js": "/js/sheets/common.js?v=426be01e", "/js/sheets/kayitz.js": "/js/sheets/kayitz.js?v=36c638b3", "/js/sheets/rows.js": "/js/sheets/rows.js?v=bb68b86b", "/js/sheets/weekday.js": "/js/sheets/weekday.js?v=087db534", "/js/sheets/weeks.js": "/js/sheets/weeks.js?v=5c6f965f", "/js/site-contacts.js": "/js/site-contacts.js?v=642eb1fc", "/js/site-feedback.js": "/js/site-feedback.js?v=f252f2a1", "/js/site-info.js": "/js/site-info.js?v=22c28189", "/js/storage.js": "/js/storage.js?v=63d86e66", "/js/taanis-text.js": "/js/taanis-text.js?v=fcd3623d", "/js/texts-app.js": "/js/texts-app.js?v=41c097ca", "/js/ui/admin-home.js": "/js/ui/admin-home.js?v=75e4f3c4", "/js/ui/blocked.js": "/js/ui/blocked.js?v=a098c99b", "/js/ui/calc-cell.js": "/js/ui/calc-cell.js?v=f3898ad7", "/js/ui/calendar-activity.js": "/js/ui/calendar-activity.js?v=1c406190", "/js/ui/calendar-announcements.js": "/js/ui/calendar-announcements.js?v=3cff6459", "/js/ui/calendar-day-facts.js": "/js/ui/calendar-day-facts.js?v=5076adf9", "/js/ui/calendar-email-import.js": "/js/ui/calendar-email-import.js?v=b4432d15", "/js/ui/calendar-google.js": "/js/ui/calendar-google.js?v=2a1a94d2", "/js/ui/calendar-message-feeds.js": "/js/ui/calendar-message-feeds.js?v=6080e585", "/js/ui/calendar-message-wording.js": "/js/ui/calendar-message-wording.js?v=05f2432a", "/js/ui/calendar-phone-reminders.js": "/js/ui/calendar-phone-reminders.js?v=266ab0dd", "/js/ui/calendar-simcha-import.js": "/js/ui/calendar-simcha-import.js?v=cd1661d0", "/js/ui/calendar-sms-import.js": "/js/ui/calendar-sms-import.js?v=583552d7", "/js/ui/calendar-view.js": "/js/ui/calendar-view.js?v=43273078", "/js/ui/candle-lighting-dialog.js": "/js/ui/candle-lighting-dialog.js?v=0b376f01", "/js/ui/chart-print-layout.js": "/js/ui/chart-print-layout.js?v=722bf400", "/js/ui/chart-print-options.js": "/js/ui/chart-print-options.js?v=178081d8", "/js/ui/chart-view.js": "/js/ui/chart-view.js?v=df81a5e6", "/js/ui/chart-week-indicator.js": "/js/ui/chart-week-indicator.js?v=48677646", "/js/ui/cmyk-document.js": "/js/ui/cmyk-document.js?v=db4a5d04", "/js/ui/cmyk-pdf.js": "/js/ui/cmyk-pdf.js?v=2573a792", "/js/ui/combined-chart-print.js": "/js/ui/combined-chart-print.js?v=11bca2d4", "/js/ui/copy.js": "/js/ui/copy.js?v=62a5c7fd", "/js/ui/donation-address.js": "/js/ui/donation-address.js?v=5794c4d1", "/js/ui/donation-phone.js": "/js/ui/donation-phone.js?v=94922586", "/js/ui/donation-preview.js": "/js/ui/donation-preview.js?v=b4fe8821", "/js/ui/generate-view.js": "/js/ui/generate-view.js?v=33ea20c9", "/js/ui/guide-view.js": "/js/ui/guide-view.js?v=a738ef9d", "/js/ui/half-page-pairs.js": "/js/ui/half-page-pairs.js?v=cd14bb6c", "/js/ui/image-crop.js": "/js/ui/image-crop.js?v=30813646", "/js/ui/keep-position.js": "/js/ui/keep-position.js?v=92965c30", "/js/ui/lock.js": "/js/ui/lock.js?v=601ff0ec", "/js/ui/nav-helpers.js": "/js/ui/nav-helpers.js?v=9302143b", "/js/ui/own-view.js": "/js/ui/own-view.js?v=874f2d9f", "/js/ui/pdf-page.js": "/js/ui/pdf-page.js?v=093b0025", "/js/ui/posters-view.js": "/js/ui/posters-view.js?v=261c878a", "/js/ui/print-page.js": "/js/ui/print-page.js?v=ed0cc5c7", "/js/ui/program-view.js": "/js/ui/program-view.js?v=16519fe5", "/js/ui/pull-refresh.js": "/js/ui/pull-refresh.js?v=bc65ab42", "/js/ui/rich-text.js": "/js/ui/rich-text.js?v=478e63da", "/js/ui/rules-view.js": "/js/ui/rules-view.js?v=9cca5970", "/js/ui/saved-sheets-view.js": "/js/ui/saved-sheets-view.js?v=b0f8f274", "/js/ui/settings-view.js": "/js/ui/settings-view.js?v=c6b6bdd6", "/js/ui/shacharis-grid.js": "/js/ui/shacharis-grid.js?v=dfd5070c", "/js/ui/sheet-view.js": "/js/ui/sheet-view.js?v=dc33f17d", "/js/ui/special-print-job.js": "/js/ui/special-print-job.js?v=aa9dc6ff", "/js/ui/special-schedule-controls.js": "/js/ui/special-schedule-controls.js?v=aefea529", "/js/ui/status-view.js": "/js/ui/status-view.js?v=44af027b", "/js/ui/switch.js": "/js/ui/switch.js?v=5e9beaaa", "/js/ui/system-bars.js": "/js/ui/system-bars.js?v=8c661cf8", "/js/ui/texts-view.js": "/js/ui/texts-view.js?v=e1e964e2", "/js/ui/time-explanations.js": "/js/ui/time-explanations.js?v=f15498d1", "/js/ui/traffic-activity.js": "/js/ui/traffic-activity.js?v=906556ab", "/js/ui/traffic-printing.js": "/js/ui/traffic-printing.js?v=20d8ff88", "/js/ui/traffic-view.js": "/js/ui/traffic-view.js?v=411ce49a", "/js/ui/website-preview-banner.js": "/js/ui/website-preview-banner.js?v=4d5b06f0", "/js/ui/website-preview-view.js": "/js/ui/website-preview-view.js?v=f904c81c", "/js/ui/week-sheet.js": "/js/ui/week-sheet.js?v=18b97c8b", "/js/ui/week-view.js": "/js/ui/week-view.js?v=2f64085f", "/js/ui/weekly-agenda.js": "/js/ui/weekly-agenda.js?v=1ebebaf1", "/js/ui/weekly-reader.js": "/js/ui/weekly-reader.js?v=f053e086", "/js/ui/zmanim-references.js": "/js/ui/zmanim-references.js?v=ad43058f", "/js/upcoming-local.js": "/js/upcoming-local.js?v=4a53f208", "/js/upcoming.js": "/js/upcoming.js?v=2e9b047b", "/js/updates-badges.js": "/js/updates-badges.js?v=5383a47e", "/js/util.js": "/js/util.js?v=586365f6", "/js/website-clock.js": "/js/website-clock.js?v=a8a694e5", "/js/week-text.js": "/js/week-text.js?v=ca87b2f9", "/js/yahrzeits/import.js": "/js/yahrzeits/import.js?v=0200d983", "/js/yahrzeits/list.js": "/js/yahrzeits/list.js?v=ab0665c3", "/js/yahrzeits/model.js": "/js/yahrzeits/model.js?v=f3a07a09", "/js/yahrzeits/reports.js": "/js/yahrzeits/reports.js?v=5aad4496", "/js/yahrzeits-app.js": "/js/yahrzeits-app.js?v=7d40b71b", "/js/zmanim/references.js": "/js/zmanim/references.js?v=ae7b6058", "/js/zmanim/solar.js": "/js/zmanim/solar.js?v=c15edce4", "/js/zmanim/trace.js": "/js/zmanim/trace.js?v=7e15ea40", "/js/zmanim/zmanim.js": "/js/zmanim/zmanim.js?v=954b982f"}}</script>
+<!-- site address: stamped by build-offline.py from SITE_URL, do not edit by hand -->
+<link rel="canonical" href="https://baismedrashoflakewoodcommons.org/tools/">
+<meta property="og:url" content="https://baismedrashoflakewoodcommons.org/tools/">
+<meta property="og:image" content="https://baismedrashoflakewoodcommons.org/assets/shul-1400.jpg">
+<meta property="og:image:alt" content="Bais Medrash of Lakewood Commons, 44 Coles Way, Lakewood">
+<!-- analytics: stamped by build-offline.py from ANALYTICS_TOKEN, do not edit by hand -->
+<script>(function(){try{if(location.hostname!=="baismedrashoflakewoodcommons.org")return;var p=new URLSearchParams(location.search),k="zmanim-nocount";if(p.has("website-preview"))return;if(p.has("count")){var off=p.get("count")!=="on";try{off?localStorage.setItem(k,'1'):localStorage.removeItem(k);alert(off?'This device will not be counted in the site\u2019s visitor numbers.':'This device will be counted in the site\u2019s visitor numbers again.');}catch(e){alert('This browser will not remember the setting.');}}try{if(localStorage.getItem(k))return;}catch(e){}var accounts=[],v;try{v=JSON.parse(localStorage.getItem("lakewood-commons-calendar-session-v1")||"null");if(v&&v.user)accounts.push(v.user);}catch(e){}try{v=JSON.parse(sessionStorage.getItem("lakewood-commons-calendar-session-v1")||"null");if(v&&v.user)accounts.push(v.user);}catch(e){}function exclude(){try{localStorage.setItem(k,"1");}catch(e){}}function load(){try{if(localStorage.getItem(k))return;}catch(e){}var s=document.createElement("script");s.type="module";s.src="https://static.cloudflareinsights.com/beacon.min.js";s.setAttribute("data-cf-beacon",'{"token": "e96217102b81416db30f31a0c105fece"}');document.head.appendChild(s);}if(accounts.some(function(u){return u.role==="owner"||u.statisticsExcluded===true;})){exclude();return;}var emails=accounts.filter(function(u){return typeof u.email==="string";});if(emails.length&&typeof crypto!=="undefined"&&crypto.subtle&&typeof TextEncoder!=="undefined"){return Promise.all(emails.map(function(u){var address=u.email.trim().toLowerCase(),parts=address.split("@");if(parts[1]==="gmail.com"||parts[1]==="googlemail.com")address=parts[0].split("+")[0].split(".").join("")+"@gmail.com";return crypto.subtle.digest("SHA-256",new TextEncoder().encode(address)).then(function(bytes){return Array.from(new Uint8Array(bytes)).map(function(n){return n.toString(16).padStart(2,"0");}).join("");});})).then(function(hashes){if(hashes.some(function(value){return ["06f05ee7eeba74ef43bfacbca9c82424ed4ad3df48903eb9aa54943310a1da79", "c7b93a9fa1725f6a872d459b48c3b1b5578af4b2baf130a9308879cbc48198ff", "162afb5a03915cb53314bf6af08183dc4b14b639c1c2762363ba0d8f4b811a21"].includes(value);}))exclude();else load();}).catch(load);}load();}catch(e){}})();</script>
+<link rel="stylesheet" href="/css/site-feedback.css?v=acf11b03">
+<meta name="robots" content="noindex, follow">
+</head>
+<body class="is-luach">
+<!-- One header for the loading view and the live homepage. The build copies this into
+     main, and homeHtml reads the same template when the page has finished loading. -->
+<template id="luach-home-header">
+  <div class="luach-bar luach-bar-plain no-print">
+    <div class="luach-home-bar-inner">
+      <img class="luach-cap-photo" src="/assets/shul-240.jpg" width="240" height="141" decoding="async"
+           alt="Bais Medrash of Lakewood Commons, 44 Coles Way, Lakewood">
+      <span class="luach-home-bar-name">Lakewood Commons</span>
+      <nav class="luach-home-bar-nav" aria-label="Main navigation">
+        <a href="/week/">Zmanim</a><a href="/chart/">Charts</a><a href="/donate/">Donate</a>
+      </nav>
+      <button type="button" class="luach-info-button luach-header-info" data-site-info aria-haspopup="dialog" aria-controls="luach-info-dialog" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7m0-10v1"/></svg>Info</button>
+    </div>
+  </div>
+  <header class="luach-masthead">
+    <h1 class="luach-masthead-name">
+      <svg class="luach-approved-name" viewBox="0 0 600 65" role="img" aria-label="בית מדרש דליקוואוד קאמענס" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto;overflow:visible"><defs><path id="shul-name-arch" d="M10 72 Q300 12 590 72"/></defs><text fill="#12274f" font-family="Frank Ruhl Libre,David,serif" font-size="32" font-weight="800" text-anchor="middle" direction="rtl" lang="he"><textPath href="#shul-name-arch" startOffset="50%">בית מדרש דליקוואוד קאמענס</textPath></text></svg>
+      <span class="luach-sr">Bais Medrash of Lakewood Commons</span>
+    </h1>
+    <p class="luach-place" lang="he" dir="rtl">קהל לב מנחם</p>
+    <p class="luach-home-date"></p>
+  </header>
+</template>
+<!-- Keep the menu available before modules or schedule data arrive. -->
+<template id="luach-home-menu">
+    <nav class="luach-menu">
+      <a class="luach-item luach-home-primary" href="/week/">
+        <svg class="luach-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+  <path d="M10.5 21H5.6A2.6 2.6 0 0 1 3 18.4V7.6A2.6 2.6 0 0 1 5.6 5h12.8A2.6 2.6 0 0 1 21 7.6v3M8 2.6v4M16 2.6v4M3 10h18"/>
+  <circle cx="17" cy="17" r="5.2"/><path d="M17 14v3l2 1.2"/>
+</svg><span class="luach-item-copy"><span class="luach-item-title">Zmanim</span><span class="luach-item-description">Daily minyanim &amp; Shabbos times</span></span><svg class="luach-item-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5l7.5 7.5L9 19.5"/></svg>
+      </a>
+      <a class="luach-item" href="/donate/">
+        <svg class="luach-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M3 20V13h3l4-3h5a2 2 0 0 1 0 4h-4m4 0 4-3a2 2 0 0 1 3 3l-7 6H3"/><circle cx="13" cy="5" r="3"/>
+</svg><span class="luach-item-copy"><span class="luach-item-title">Donate</span><span class="luach-item-description">Support our shul and community</span></span><svg class="luach-item-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5l7.5 7.5L9 19.5"/></svg>
+      </a>
+      <a class="luach-item luach-calendar-card" href="/messages/" data-community-calendar>
+        <svg class="luach-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/><path d="M6 9h10M6 14h7"/></svg><span class="luach-item-copy"><span class="luach-item-title">Shul Updates</span><span class="luach-item-description">Messages &amp; calendar</span></span><svg class="luach-item-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5l7.5 7.5L9 19.5"/></svg>
+      </a>
+      <a class="luach-home-tools" data-home-tools href="/tools/" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>My tools</span><span class="luach-tool-arrow" aria-hidden="true">›</span></a>
+    </nav>
+</template>
+<!-- The page as it is served, before the app has run.
+
+     This used to be an empty <main>, which meant the whole site arrived at a crawler as
+     nought characters of text: the shul's name, its address and every time on the board
+     exist only once JavaScript has run. Google does run it, on a second and slower pass,
+     but a site with no links pointing at it cannot afford to be read only on the pass that
+     might not come. So the shell now says who this is and what is here, in plain HTML that
+     needs nothing to run.
+
+     The app replaces all of it on load, so nobody reads this for more than the frame before
+     that happens. It is built out of the real page's own classes and leads with the same
+     wordmark in the same place, so that frame looks like the page arriving rather than like
+     a different page flashing past. Anyone with JavaScript turned off keeps it, and it is
+     a usable thing to keep: the name, the address and where to go next. -->
+<main id="main" class="is-tools"><header class="luach-bar"><a class="luach-back" href="/">&larr; Home</a><h1 class="luach-bar-title">My tools</h1></header><p role="status">Opening My tools…</p><noscript>Enable JavaScript to sign in and open your assigned tools.</noscript></main>
+<!-- pdf -->
+<!-- The two vendored libraries behind the PDF button, currently not loaded, which is what
+     takes the button away: pdf-page.js asks pdfReady() before offering it and answers no
+     when they are absent. Taken out because the PDF it produced was not fit to hand to
+     anybody. On a phone the chart came out with its rules gone, its columns collapsed and
+     the text overlapping, and the week card put the times at one edge of the sheet and the
+     names at the other. It is a rasteriser photographing a page it does not lay out the
+     same way the browser does, and that is a real piece of work to get right rather than a
+     setting to correct.
+
+     To bring it back, put the two script tags back between these markers. Nothing else was
+     removed: pdf-page.js, its wiring in week-view.js and chart-view.js, and /vendor are all
+     still here, so the button returns with the tags.
+
+     Worth knowing before it goes back: they are 608KB, deferred but still fetched by every
+     visitor, on a site whose point is opening fast on a phone. -->
+<!-- /pdf -->
+<script type="module" src="/js/luach.js?v=7d322bf9"></script>
+</body>
+</html>

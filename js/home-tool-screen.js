@@ -1,4 +1,4 @@
-// Keep each tool's own authentication, editing and print context inside one Home screen.
+// Keep each tool's own authentication, editing and print context inside the tools page.
 // Only the selected tool is loaded. No private feeds are prepared in the background.
 const embeddedStyle = `
 @media screen {
@@ -24,8 +24,8 @@ function changedField(field) {
   return field.value !== field.defaultValue;
 }
 
-export function createHomeToolScreen(dialog, { onBack, onHome, onNavigate, onTool }) {
-  const host = dialog.querySelector('[data-tool-screen]');
+export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool }) {
+  const host = page.querySelector('[data-tool-screen]');
   let frame = null, observer = null, timer = null, active = null, loaded = false;
   function clear() {
     observer?.disconnect(); observer = null; clearTimeout(timer);
@@ -84,6 +84,7 @@ export function createHomeToolScreen(dialog, { onBack, onHome, onNavigate, onToo
         const link = event.target.closest('a[href]'); if (!link || link.target || link.hasAttribute('download')) return;
         const url = new URL(link.href, doc.URL); if (url.origin !== location.origin) return;
         if (url.pathname === '/') { event.preventDefault(); onHome(); return; }
+        if (url.pathname === '/tools/') { event.preventDefault(); onBack(); return; }
         if (onTool(url, true)) { event.preventDefault(); onTool(url); return; }
         if (['/week/','/chart/','/schedules/','/donate/'].includes(url.pathname)) { event.preventDefault(); onNavigate(url); }
       });

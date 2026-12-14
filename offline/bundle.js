@@ -6,23 +6,32 @@ const ACCOUNT_PERMISSIONS = [
   { key: 'scheduleMessages', label: 'Schedule messages', description: 'Prepare and copy schedule messages.' },
   { key: 'seating', label: 'Manage seating', description: 'Arrange seats and manage shared seating charts.' },
   { key: 'yahrzeits', label: 'Yahrzeit Calendar', description: 'Manage members and their yahrzeit dates.' },
-  { key: 'tv', label: 'Shul Screen View', description: 'Open and manage the shul screen.' },
+  { key: 'tvView', label: 'View shul screen', description: 'See the shared shul screen.' },
+  { key: 'tv', label: 'Manage shul screen', description: 'Edit and control the shul screen. Includes viewing.' },
 ];
 
 function accountPermissions(user) {
   return Object.fromEntries(ACCOUNT_PERMISSIONS.map(({ key }) => [key,
-    user?.role === 'owner' || (user?.permissions ? user.permissions[key] === true
+    user?.role === 'owner' || (user?.permissions ? user.permissions[key] === true || key === 'tvView' && user.permissions.tv === true
       : user?.role === 'editor' && ['calendar', 'messages', 'scheduleMessages'].includes(key))]));
 }
 
 const hasAccountPermission = (user, key) => accountPermissions(user)[key] === true;
 
-function validatedAccountPermissions(value) {
+function updatedAccountPermissions(user, key, checked) {
+  const permissions = { ...accountPermissions(user), [key]: checked };
+  if (key === 'tv' && checked) permissions.tvView = true;
+  if (key === 'tvView' && !checked) permissions.tv = false;
+  return permissions;
+}
+
+function validatedAccountPermissions(value, previous = {}) {
   const keys = ACCOUNT_PERMISSIONS.map(item => item.key);
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).some(key => !keys.includes(key))
-    || keys.some(key => typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });
-  return Object.fromEntries(keys.map(key => [key, value[key]]));
+    || keys.some(key => key === 'tvView' && value[key] === undefined ? false : typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });
+  const previousView = previous.tv && !value.tv ? false : previous.tvView;
+  return Object.fromEntries(keys.map(key => [key, key === 'tvView' ? value.tv === true || (value.tvView ?? previousView ?? false) : value[key]]));
 }
 
 // ==== calendar/api.js ====
@@ -314,7 +323,7 @@ function differsFromSchedule(a, b) {
 
 // ==== account-access.js ====
 const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-const accountReturnPath = value => ['/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/'].includes(value) ? value : '';
+const accountReturnPath = value => ['/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/'].includes(value) ? value : '';
 
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
 async function requireAccountAccess(root, permission, { quiet = false } = {}) {
@@ -6053,7 +6062,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     }
   }
   function calendarOptions() {
-    const tools = `${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tv') ? '<a href="/tv/">Shul Screen View</a><a href="/tv/controls/">Shul Screen View controls</a>' : ''}`;
+    const tools = `${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tvView') ? '<a href="/tv/">Shul Screen View</a>' : ''}${allowed('tv') ? '<a href="/tv/controls/">Shul Screen View controls</a>' : ''}`;
     if (messagesOnly) {
       const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}${tools ? '<h3>Your tools</h3>' : ''}<div class="cal-options-actions">${tools}${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
       view.title(tools ? 'Account & tools' : 'Account'); bindViewChoice(view.el, view.close);
@@ -6563,8 +6572,9 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
         const account = accounts.get(control.dataset.account), permissions = accountPermissions(account), key = control.dataset.accountPermission;
         const fieldset = control.closest('fieldset'), localStatus = control.closest('.cal-person').querySelector('[data-account-status]'); fieldset.disabled = true; localStatus.textContent = 'Saving access…';
         try {
-          const result = await calendarRequest('/api/access/' + account.id + '/permissions', { method: 'POST', body: { permissions: { ...permissions, [key]: control.checked }, revision: account.accessRevision || 0 } });
+          const result = await calendarRequest('/api/access/' + account.id + '/permissions', { method: 'POST', body: { permissions: updatedAccountPermissions(account, key, control.checked), revision: account.accessRevision || 0 } });
           Object.assign(account, result.user); localStatus.textContent = 'Access updated.';
+          fieldset.querySelectorAll('[data-account-permission]').forEach(input => { input.checked = account.permissions[input.dataset.accountPermission]; });
         } catch (error) {
           control.checked = permissions[key]; localStatus.textContent = error.message;
           if (error.status === 409) await list();
@@ -6586,6 +6596,13 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
         invitation(await calendarRequest('/api/access', { method: 'POST', body: { name: fields.name, email: fields.email, permissions } })); await list();
       }
       catch (error) { status.textContent = error.message; } finally { button.disabled = false; }
+    });
+    view.el.querySelector('.cal-invite-form').addEventListener('change', event => {
+      const key = event.target.dataset.accountPermission;
+      if (!['tv','tvView'].includes(key)) return;
+      const form = event.currentTarget, permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(item => [item.key,form.elements['permission-' + item.key].checked]));
+      const next = updatedAccountPermissions({permissions}, key, event.target.checked);
+      for (const item of ACCOUNT_PERMISSIONS) form.elements['permission-' + item.key].checked = next[item.key];
     });
     view.el.querySelector('[data-cal-copy-invite]').addEventListener('click', async () => {
       const input = view.el.querySelector('[data-cal-invitation] input');
