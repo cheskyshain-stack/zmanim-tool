@@ -10,9 +10,9 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     await fixture.pause();
     const message = { id: 'retained-updates-message', text: 'Original shul message remains available.' };
     assert.equal((await call('/api/announcements', 'POST', message, owner.token)).status, 201);
-    await fixture.configure({ CALENDAR_EVENTS_ENABLED: 'true', CALENDAR_REMINDERS_ENABLED: 'false', GOOGLE_CALENDAR_ENABLED: 'false' });
+    await fixture.configure({ CALENDAR_EVENTS_ENABLED: 'true', CALENDAR_MESSAGE_IMPORT_ENABLED: 'false', CALENDAR_REMINDERS_ENABLED: 'false', GOOGLE_CALENDAR_ENABLED: 'false' });
     const info = (await call('/api/info')).body;
-    assert.equal(info.calendarEnabled, true); assert.equal(info.simchaImport, true);
+    assert.equal(info.calendarEnabled, true); assert.equal(info.simchaImport, false);
     assert.equal(info.googleCalendar, false); assert.equal(info.reminderSchedules, false); assert.equal(info.messageAlerts, true);
     for (const account of [owner, viewer]) {
       const session = await call('/api/session', 'GET', null, account.token);

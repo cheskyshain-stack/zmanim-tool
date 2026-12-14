@@ -5640,10 +5640,10 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
   const areaName = updates ? 'Shul Updates' : 'Shul Messages';
   let messageEvents = [], simchaReview = [], messageEventError = '';
   const eventMessages = new Map();
-  let googleAvailable = true;
+  let googleAvailable = true, automaticCalendar = false;
   const googleButton = () => endpoint && user && googleAvailable && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
   async function loadMessageEvents(number) {
-    if(!endpoint || !user) return;
+    if(!endpoint || !user || !automaticCalendar) return;
     const messages = [], seen = new Set(); let cursor = null;
     try {
       for(let page=0;page<50;page++){
@@ -5681,13 +5681,13 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     isActive: () => !updates || messagesOnly,
     onUnreadChange: value => { unreadStatus = value; paintUpdatesUnread(); },
     eventLink: updates ? message => {
-      const event = simchaFromMessage(message)?.event;
+      const event = automaticCalendar ? simchaFromMessage(message)?.event : null;
       if (!event || !dateAllowed(event.date)) return '';
       const label = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(event.date + 'T12:00:00Z'));
       return `<button type="button" class="cal-message-event" data-cal-message-event="${escAttr(message.id)}"><span aria-hidden="true">▦</span>${calEscape(label)} <span aria-hidden="true">↗</span></button>`;
     } : null,
     openEvent: async message => {
-      const event = simchaFromMessage(message)?.event;
+      const event = automaticCalendar ? simchaFromMessage(message)?.event : null;
       if (!event || !dateAllowed(event.date)) return;
       selected = event.date; month = selected.slice(0, 7); preferredDay = Number(selected.slice(8));
       await switchUpdatesTab('calendar');
@@ -5820,7 +5820,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       ['bar-mitzva-shabbos', 'Example bar mitzva shabbos', calendarISO(calendarSerial(firstShabbos) + 14)], ['shalom-zachor', 'Example Shalom Zachor', month + '-18']];
     return definitions.map(([type, title, date], index) => ({ ...calendarEvent({ type, title, date, description: 'An example to try the calendar design. This event is not saved.' }), id: 'example-' + index, example: true }));
   }
-  const visibleEvents = () => [...events.filter(event => !reader() || event.visibility !== 'admins').map(simchaEventPresentation), ...sampleEvents(), ...messageEvents];
+  const visibleEvents = () => [...events.filter(event => (automaticCalendar || event.createdBy !== 'simcha-message-import') && (!reader() || event.visibility !== 'admins')).map(simchaEventPresentation), ...sampleEvents(), ...(automaticCalendar ? messageEvents : [])];
   const eventName = event => {
     const prefix = calendarEventCategory(event).label + ': ';
     return event.title.startsWith(prefix) ? event.title.slice(prefix.length) : event.title;
@@ -5844,7 +5844,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       ${admin ? `${shared ? '<h4>Admin information</h4>' : ''}<p class="cal-event-description" dir="auto">${calEscape(admin)}</p>` : ''}
       ${clock ? `<p class="cal-event-clock">${calEscape(clock)}</p>` : ''}
       ${event.date !== event.endDate ? `<p class="cal-event-meta">${calEscape(calFullDate(event.date))} to ${calEscape(calFullDate(event.endDate))}</p>` : ''}
-      ${updates && eventMessages.has(event.id) ? `<button type="button" class="cal-message-event" data-cal-read-message="${escAttr(eventMessages.get(event.id))}">Read announcement</button>` : ''}
+      ${updates && automaticCalendar && eventMessages.has(event.id) ? `<button type="button" class="cal-message-event" data-cal-read-message="${escAttr(eventMessages.get(event.id))}">Read announcement</button>` : ''}
       ${admin || editable ? `<div class="cal-event-actions">${admin ? `<button type="button" data-cal-copy-event="${escAttr(event.id)}" title="Copy admin information">Copy</button>` : ''}${editable ? `<button type="button" data-cal-edit="${escAttr(event.id)}">Edit</button><button type="button" data-cal-delete="${escAttr(event.id)}" ${previewing() ? 'disabled' : ''}>Delete</button>` : ''}</div>` : ''}</article>`;
   }
   function dayHtml(date) {
@@ -5951,6 +5951,8 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
   async function openCalendarSession(session) {
     sessionToken = calendarSession()?.token || '';
     googleAvailable = session.googleCalendar !== false;
+    automaticCalendar = session.simchaImport === true;
+    if (!automaticCalendar) { messageEvents = []; simchaReview = []; eventMessages.clear(); }
     if (messagesOnly && !updates) {
       user = session.user; reminderPublicKey = session.reminderPublicKey || '';
       messageAlerts = session.messageAlerts === true;
@@ -6234,7 +6236,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       if (disposed || number !== requestNumber) return;
       events = values;
       messageEvents=[];simchaReview=[];
-      await loadMessageEvents(number);
+      if (automaticCalendar) await loadMessageEvents(number);
       if (isReader) prefetchMonths();
     } catch (error) {
       if (disposed || number !== requestNumber) return;
@@ -6371,7 +6373,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       const inboxButton = document.createElement('button'); inboxButton.type = 'button'; inboxButton.textContent = 'LC Text connection'; inboxButton.dataset.calEmailImport = '';
       historyButton.after(inboxButton);
       const simchaButton = document.createElement('button'); simchaButton.type = 'button'; simchaButton.textContent = 'Simchos from messages'; simchaButton.dataset.calSimchaImport = '';
-      if (!messagesOnly) inboxButton.after(simchaButton);
+      if (!messagesOnly && automaticCalendar) inboxButton.after(simchaButton);
       simchaButton.addEventListener('click', () => { view.close(); openCalendarSimchaImport({dialog,onSaved:loadEvents}); });
       inboxButton.addEventListener('click', () => { view.close(); openCalendarEmailImport({ dialog, timeZone: settings.timezone.id }); });
       const smsButton = document.createElement('button'); smsButton.type = 'button'; smsButton.textContent = 'Shul SMS connection'; smsButton.dataset.calSmsImport = '';
