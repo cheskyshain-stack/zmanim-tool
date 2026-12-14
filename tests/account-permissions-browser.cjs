@@ -21,9 +21,9 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
  };
  try{
   const owner=await open(fixture.owner);let page=owner.page;
-  await page.goto(origin+'/messages/');await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a,[data-cal-access],[data-cal-feedback-inbox]').count(),0,'Tools are accessed through My tools');await page.locator('dialog[open] [data-cal-close]').click();await page.goto(origin+'/messages/?tab=calendar&access=1');await page.locator('[data-cal-person-open]').first().waitFor();
+  await page.goto(origin+'/messages/');await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a,[data-cal-access],[data-cal-feedback-inbox]').count(),0,'Tools are accessed through My tools');await page.locator('dialog[open] [data-cal-close]').click();await page.goto(origin+'/messages/?tab=calendar&access=1');await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();page=await(await owner.page.locator('.luach-tool-frame.is-current').elementHandle()).contentFrame();await page.locator('[data-cal-person-open]').first().waitFor();
   assert.equal(await page.locator('[data-cal-person-open]').count(),14);assert.equal(await page.locator('[data-account-permission]:visible').count(),0,'The list shows no permission switches');assert.equal(await page.locator('.cal-invite-form').isVisible(),false);
-  assert.match(await page.locator('[data-cal-users]').innerText(),/Invitation pending/);await page.screenshot({path:path.join(out,'people-list-phone.png'),fullPage:true});
+  assert.match(await page.locator('[data-cal-users]').innerText(),/Invitation pending/);await owner.page.screenshot({path:path.join(out,'people-list-phone.png'),fullPage:true});
   const personRow=page.locator('[data-cal-person-open="'+fixture.viewer.user.id+'"]');await personRow.scrollIntoViewIfNeeded();const listTop=await page.locator('.cal-access-dialog').evaluate(el=>el.scrollTop);await personRow.click();
   assert.equal(await page.locator('[data-account-permission]:visible').count(),7,'Only the selected person has switches');assert.equal(await page.locator('[data-cal-access-list]').isVisible(),false);
   assert(!await page.locator('body').innerText().then(text=>text.includes('successful sign-in times')));
@@ -40,7 +40,7 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   await manageSwitch.uncheck();await saved();assert.equal(await viewSwitch.isChecked(),true,'Removing management keeps separate viewing access');assert.equal((await fixture.call('/api/tools/tv','GET',null,fixture.viewer.token)).status,403);
   await viewSwitch.uncheck();await saved();assert.equal((await fixture.call('/api/tools/tvView','GET',null,fixture.viewer.token)).status,403);
   assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
-  await page.screenshot({path:path.join(out,'owner-access-phone.png'),fullPage:true});
+  await owner.page.screenshot({path:path.join(out,'owner-access-phone.png'),fullPage:true});
   await page.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await page.locator('.cal-access-dialog').evaluate(el=>el.scrollTop),listTop,'Back restores the list position');assert.equal(await personRow.evaluate(el=>document.activeElement===el),true);assert.equal(await page.locator('[data-account-permission]:visible').count(),0);
   const search=page.locator('[data-cal-people-search]');await search.fill('viewer@example.test');assert.equal(await page.locator('[data-cal-person-open]').count(),1);await personRow.click();await page.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await search.inputValue(),'viewer@example.test','Back preserves the search');await search.fill('');
   await page.locator('[data-cal-show-invite]').click();const form=page.locator('.cal-invite-form');await form.locator('[name=name]').fill('New helper');await form.locator('[name=email]').fill('newhelper@example.test');
@@ -50,10 +50,10 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   await owner.context.close();
   for(const [session,canPost,canCalendar,canSchedule,canSeat]of [[manager,true,true,true,false],[organizer,false,false,false,true],[fixture.viewer,false,false,false,false]]){
    const current=await open(session);page=current.page;await page.goto(origin+'/messages/');await page.locator('.cal-messages-page').waitFor();await page.waitForFunction(()=>!document.querySelector('.cal-announcement-status').textContent.includes('Loading'));
-   assert.equal(await page.locator('.cal-announcement-compose').isVisible(),canPost);
+   assert.equal(await page.locator('.cal-announcement-compose').isVisible(),false,'The ordinary message page is a reading view for every role');
    await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a,[data-cal-access],[data-cal-feedback-inbox]').count(),0);assert(!await page.locator('dialog[open]').innerText().then(text=>text.includes('Your tools')));assert(await page.locator('dialog[open] [data-cal-signout]').isVisible());
    if(!canSchedule&&!canSeat)await page.screenshot({path:path.join(out,'reader-account-phone.png')});if(canSeat)await page.screenshot({path:path.join(out,'seating-tools-phone.png')});await page.locator('dialog[open] [data-cal-close]').click();
-   await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();await page.locator('[data-cal-options]').click();assert.equal(await page.locator('dialog[open] [data-cal-add]').count(),canCalendar?1:0);await page.locator('dialog[open] [data-cal-close]').click();
+   await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();await page.locator('[data-cal-options]').click();assert.equal(await page.locator('dialog[open] [data-cal-add]').count(),0,'Calendar editing is only in My tools');await page.locator('dialog[open] [data-cal-close]').click();
    await page.goto(origin+'/texts/');await page.locator(canSchedule?'.tx-page':'.account-gate').waitFor();if(!canSchedule)assert.match(await page.locator('.account-gate').innerText(),/Access needed/);
    await page.goto(origin+'/seats/');await page.locator(canSeat?'.seats-start':'.account-gate').waitFor();assert.equal(await page.locator('#seats-unlock').count(),0,'Uses the same shul login without a seating PIN');
    if(canSeat){

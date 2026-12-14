@@ -129,6 +129,8 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
   const context=await browser.newContext({viewport:{width:375,height:850},serviceWorkers:'block'});
   await context.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()}));},owner);
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/messages/');
+  await page.locator('.cal-announcement-feed').waitFor();assert.equal(await page.locator('.cal-announcement-compose').isVisible(),false,'Owners use the same reading view as members');
+  await page.goto(origin+'/admin/#calendar');
   const textarea=page.locator('textarea[name=message]');await textarea.waitFor();await textarea.fill('Unsent message draft');
   await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();await page.locator('[data-updates-tab=messages]').click();assert.equal(await textarea.inputValue(),'Unsent message draft');
   let prompts=0;const cancel=async dialog=>{prompts++;await dialog.dismiss();};page.once('dialog',cancel);
