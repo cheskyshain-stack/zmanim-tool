@@ -1,6 +1,7 @@
 // Real browser with an isolated local service. Never write production records.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-messages-service.cjs');
+const waitForLatest=page=>page.waitForFunction(()=>{const feed=document.querySelector('.cal-announcement-feed');return feed.scrollHeight-feed.scrollTop-feed.clientHeight<20;});
 (async()=>{
  const root=path.resolve(__dirname,'../dist'),screens=fs.mkdtempSync(path.join(os.tmpdir(),'shul-messages-'));let fixture;
  const server=http.createServer((req,res)=>{
@@ -44,7 +45,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    }
    await page.locator('.cal-announcement-feed').evaluate(feed=>feed.scrollTop=0);
    const older=page.locator('[data-cal-older-announcements]');if(await older.isVisible()){await older.click();await page.locator('[data-announcement-id="synthetic-message-000"]').waitFor();}
-   await page.locator('[data-cal-latest]').click();assert.ok(await page.locator('.cal-announcement-feed').evaluate(feed=>feed.scrollHeight-feed.scrollTop-feed.clientHeight<20));
+   await page.locator('[data-cal-latest]').click();await waitForLatest(page);
    // Simulate a short viewport (phone keyboard or landscape).
    await page.setViewportSize({width,height:430});await page.waitForTimeout(100);
    assert.ok(await page.locator('.cal-messages-toolbar').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1));
@@ -58,7 +59,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
     await page.locator('[data-cal-new-announcements]').waitFor();
     assert.equal(await page.locator('.cal-announcement-feed').evaluate(feed=>feed.scrollTop),top);
     await page.locator('[data-cal-latest]').click();await page.getByText('Synthetic arriving message',{exact:true}).waitFor();
-    assert.ok(await page.locator('.cal-announcement-feed').evaluate(feed=>feed.scrollHeight-feed.clientHeight-feed.scrollTop<20));
+    await waitForLatest(page);
    }
    await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-signout]').click();await page.locator('.cal-login form').waitFor();
    assert.match(await page.locator('.cal-login').innerText(),/Shul Updates sign in/);
@@ -70,7 +71,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/messages/');
   const field=page.locator('textarea[name="message"]');await field.waitFor();await field.fill('Synthetic new page message');await page.locator('.cal-announcement-compose button[type="submit"]').click();
   await page.getByText('Synthetic new page message',{exact:true}).waitFor();await page.screenshot({path:path.join(screens,'owner-375.png')});
-  await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-access]').click();assert.equal(await page.locator('[data-cal-simcha-import]').count(),0);assert.match(await page.locator('dialog[open]').innerText(),/Shul Updates accounts/);
+  await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-access]').click();assert.equal(await page.locator('[data-cal-simcha-import]').count(),0);assert.match(await page.locator('dialog[open]').innerText(),/People & access/);
   await page.locator('dialog[open] [data-cal-close]').click();
   await page.evaluate(()=>localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()})));
   await page.goto(origin+'/admin/#calendar');await page.locator('[data-announcement-id="synthetic-message-033"]').waitFor();
