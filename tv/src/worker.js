@@ -60,6 +60,11 @@ async function snapshot(items, at, appearance, calendar, preview = false) {
 async function handle(req, env) {
   const url = new URL(req.url);
   let path = url.pathname, who;
+  if (['/tv/api/public', '/tv/api/offline'].includes(path)) {
+    who = await shulActor(req);
+    path = url.pathname = path.replace('/tv/api/', '/api/display/');
+    req = new Request(url, req);
+  }
   if (path.startsWith('/tv/controls/api/admin/')) {
     who = await shulActor(req);
     path = url.pathname = path.replace('/tv/controls/api/admin/', '/api/display/admin/');
@@ -79,18 +84,22 @@ async function handle(req, env) {
   }
   const currentCalendar = async () => scheduleCalendar(await loadCongregationSchedule(req));
   if (path === '/api/display/offline' && req.method === 'GET') {
+    who ||= env.LOCAL_DEVELOPMENT === 'true' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+      ? { expires: Date.now() + 60000 } : await shulActor(req);
     const at=new Date().toISOString();
     const [items, appearance, published] = await Promise.all([
       publicSourceItems(env.DB, at), readAppearance(env.DB), loadCongregationSchedule(req),
     ]);
-    return json(createOfflineSeed(items, appearance, at, published));
+    return json({ ...createOfflineSeed(items, appearance, at, published), sessionExpires: who.expires });
   }
   if (path === "/api/display/public" && req.method === "GET") {
+    who ||= env.LOCAL_DEVELOPMENT === 'true' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+      ? { expires: Date.now() + 60000 } : await shulActor(req);
     const at = new Date().toISOString();
     const [items, appearance, calendar] = await Promise.all([
       publicSourceItems(env.DB, at), readAppearance(env.DB), currentCalendar(),
     ]);
-    return json(await snapshot(items, at, appearance, calendar));
+    return json({ ...await snapshot(items, at, appearance, calendar), sessionExpires: who.expires });
   }
   const isAdmin = path.startsWith("/admin/display") || path.startsWith("/api/display/");
   if (isAdmin && !who) who = await actor(req, env);

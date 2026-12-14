@@ -53,11 +53,11 @@ test('offline calendar matches authoritative next minyan, midnight and sheet pla
  assert.equal(offlineSnapshot(seed,Date.parse(at)+300000).schedule.next.at,at);
  assert.notEqual(offlineSnapshot(seed,Date.parse(at)+300001).schedule.next.at,at);
 });
-test('offline seed endpoint remains public but never exposes drafts or credentials',async()=>{
+test('authenticated display data never exposes drafts or credentials',async()=>{
  const at=new Date().toISOString(),future=new Date(Date.now()+86400000).toISOString();
  const rows=[{id:'fixture',kind:'dedication',status:'published',internal_name:'PRIVATE NAME',title:'פרנס היום',starts_at:at,ends_at:future,data_json:JSON.stringify({anonymous:true,sponsor:'PRIVATE SPONSOR',dedicationName:'DEVELOPMENT SAMPLE',privateNotes:'PRIVATE NOTES'}),updated_by:'PRIVATE EMAIL'}];
- const env={DB:{prepare(sql){return {bind(){return this;},async all(){return {results:rows};},async first(){return {mode:'light',dark_start:'19:00',light_start:'07:00'};}}}}};
- const response=await worker.fetch(new Request('https://example.com/api/display/offline'),env);
+ const env={LOCAL_DEVELOPMENT:'true',DB:{prepare(sql){return {bind(){return this;},async all(){return {results:rows};},async first(){return {mode:'light',dark_start:'19:00',light_start:'07:00'};}}}}};
+ const response=await worker.fetch(new Request('http://localhost/api/display/offline'),env);
  assert.equal(response.status,200);const raw=await response.text();assert.ok(!raw.includes('PRIVATE'));assert.ok(JSON.parse(raw).items.length===1);
  assert.equal(response.headers.get('cache-control'),'no-store');
 });

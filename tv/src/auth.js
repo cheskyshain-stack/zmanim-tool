@@ -19,10 +19,10 @@ export async function shulActor(request) {
     });
   } catch { throw new ApiError(503, 'Could not check your shul account. Try again.'); }
   if (!response.ok) throw new ApiError(response.status === 403 ? 403 : response.status === 401 ? 401 : 503,
-    response.status === 403 ? 'Ask the shul administrator for Shul View access.' : 'Your shul account could not be verified.');
+    response.status === 403 ? 'Ask the shul administrator for Shul Screen View access.' : 'Your shul account could not be verified.');
   const account = await response.json();
   if (account.tool !== 'tv' || !(account.expires > Date.now()) || typeof account.email !== 'string') throw new ApiError(401, 'Sign in with your shul account.');
-  return { email: account.email, capabilities: ['full'], shulAccount: true };
+  return { email: account.email, capabilities: ['full'], shulAccount: true, expires: account.expires };
 }
 let signingKeys, signingDomain;
 export async function identity(request, env) {

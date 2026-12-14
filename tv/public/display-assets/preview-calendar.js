@@ -5,7 +5,7 @@ export function previewCalendar(host,api,onSelect,options={}){
  const today=()=>localStamp().slice(0,10);
  const initial=Object.hasOwn(options,'initialDate')?options.initialDate:today();
  let selected=validDate(initial)?initial:'',month=(selected||today()).slice(0,7),request=0,disposed=false;
- const description=options.description??'Select a day to see Shul View. Hebrew dates below are for daytime; the evening preview uses the Hebrew date after sunset.';
+ const description=options.description??'Select a day to see Shul Screen View. Hebrew dates below are for daytime; the evening preview uses the Hebrew date after sunset.';
  function syncSelection(){host.querySelectorAll('[data-date]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.date===selected)));}
  function choose(date){selected=date;syncSelection();onSelect(date);}
  function toolbar(){

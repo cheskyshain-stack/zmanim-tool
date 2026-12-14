@@ -15,6 +15,7 @@ test('shared shul login is checked per request and cannot manage account grants'
   try{
     const page=await worker.fetch(req('/tv/controls/'),env);assert.equal(page.status,200);assert.match(await page.text(),/data-shul-account/);assert.equal(lookups,0);
     assert.equal((await worker.fetch(req(),env)).status,401);assert.equal(lookups,0);
+    for(const path of ['/api/display/public','/api/display/offline','/tv/api/public','/tv/api/offline'])assert.equal((await worker.fetch(req(path),env)).status,401,'Display data requires TV access');
     const headers={Authorization:'Bearer '+token,Origin:origin,'X-Display-Request':'1'};
     const me=await worker.fetch(req(undefined,'GET',headers),env);assert.equal(me.status,200);assert.equal(me.headers.get('Cache-Control'),'no-store');assert.equal((await me.json()).shulAccount,true);
     assert.equal((await worker.fetch(req('/tv/controls/api/admin/permissions','GET',headers),env)).status,403,'Grants stay with People & access');

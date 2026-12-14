@@ -1,3 +1,18 @@
+## Private Shul Screen View
+
+The owner's current rule supersedes earlier public/offline-screen notes below.
+`/tv/` requires a shared shul login with the `tv` permission. All screen data routes,
+including the former `/api/display/public` and `/api/display/offline`, check that
+permission on the server. `/tv/api/public` and `/tv/api/offline` use the same check.
+The HTML shell offers sign-in and contains no screen content before verification.
+
+The old public IndexedDB snapshot and shell service worker are retired and cleared.
+The retirement worker updates already open public screens. New screen content stays
+in memory, bound to its validated account token and server-issued session expiry.
+Sign-out, account changes and revoked access clear the displayed content. A running,
+authorized screen can continue through a brief outage, but a fresh offline visit
+cannot reopen a stored public snapshot. Existing screen records and layouts stay intact.
+
 ## Shared shul login
 
 `/tv/controls/` opens the editor with the same account used for Shul Updates.
@@ -8,7 +23,7 @@ from browser storage alone. Revoking the switch blocks the same active token.
 
 The TV and account services are hosted in separate Cloudflare accounts, so no
 cross-account service binding is used. Existing Cloudflare Access admin routes and
-the public `/tv/` screen retain their current behavior. Shared-login users change
+the established admin routes retain their current behavior. Shared-login users change
 account grants in Shul Updates; this entry cannot edit the legacy TV permission table.
 The public screen's offline cache must never store this editor or its private APIs.
 `tests/shul-account.test.mjs` covers server checks and revocation. The main checkout's
