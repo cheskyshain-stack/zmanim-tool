@@ -168,6 +168,9 @@
 .cal-install-help { padding-top:.6rem; border-top:1px solid #dedccf; font-size:.9rem; }
 .cal-install-help summary { min-height:44px; align-content:center; cursor:pointer; color:#142b46; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
 .cal-install-help a { color:#142b46; }
+.cal-install-help [data-install-browser] { font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.cal-install-browser-fallback { display:grid; gap:.5rem; padding:.65rem; border:1px solid #dedccf; border-radius:8px; background:#fff; }
+.cal-install-browser-fallback button { justify-self:start; }
 .cal-install-devices { display:flex; gap:.5rem; margin:.6rem 0; }
 .cal-install-devices button { flex:1; font-size:.85rem; }
 .cal-install-devices button[aria-pressed=true] { background:#efe4bd; border-color:#a88c47; }

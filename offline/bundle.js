@@ -5491,20 +5491,59 @@ function installHelp() {
   return `<details class="cal-install-help"><summary>How to add this as an app</summary>
     ${direct ? '' : '<p>First, open <a href="/messages/" target="_top">Shul Updates</a>.</p>'}
     <div class="cal-install-devices" role="group" aria-label="Your phone"><button type="button" data-install-device="apple" aria-pressed="false">iPhone / iPad</button><button type="button" data-install-device="android" aria-pressed="false">Android</button></div>
+    <div class="cal-install-browser-fallback" data-install-browser-fallback hidden><p class="cal-form-note" data-install-browser-status role="status"></p><button type="button" data-install-copy>Copy link</button><input type="text" readonly aria-label="Shul Updates link" data-install-url hidden></div>
     <div data-install-steps="apple" hidden><ol>
-      <li>Open Shul Updates in <strong>Safari</strong>.</li>
+      <li>Open Shul Updates in <a href="/messages/" target="_top" rel="noreferrer" data-install-browser="safari">Safari</a>.</li>
       <li>Tap <strong>Share</strong> (the square with an upward arrow). If you don’t see it, tap <strong>•••</strong>, then <strong>Share</strong>.</li>
       <li>Scroll down and tap <strong>Add to Home Screen</strong>. If it’s missing, tap <strong>Edit Actions</strong> to add it.</li>
       <li>If <strong>Open as Web App</strong> appears, turn it on. Tap <strong>Add</strong>.</li>
       <li>Open the <strong>Shul Updates</strong> icon on your Home Screen. Sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
     </ol><p class="cal-form-note">iPhone and iPad alerts need iOS / iPadOS 16.4 or later. If you opened this inside another app, use its menu to open it in Safari first.</p></div>
     <div data-install-steps="android" hidden><ol>
-      <li>Open Shul Updates in <strong>Chrome</strong>.</li>
+      <li>Open Shul Updates in <a href="/messages/" target="_top" rel="noreferrer" data-install-browser="chrome">Chrome</a>.</li>
       <li>Tap the <strong>⋮</strong> menu at the top right.</li>
       <li>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>, then confirm <strong>Install</strong> or <strong>Add</strong>.</li>
       <li>Open the <strong>Shul Updates</strong> icon on your Home Screen or in your apps. Sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
     </ol><p class="cal-form-note">If Chrome shows Create shortcut, that adds a Home Screen shortcut. For alerts, open it in Chrome.</p></div>
   </details>`;
+}
+
+function wireInstallHelp(view) {
+  // Pass only the public app address to another browser, never account links or tokens.
+  const app = new URL('/messages/', location.origin), ua = navigator.userAgent;
+  const apple = /iPhone|iPad|iPod/i.test(ua) || /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  const appleVersion = Number(/(?:CPU(?: iPhone)? OS|iPhone OS) (\d+)/i.exec(ua)?.[1] || (apple ? /Version\/(\d+)/.exec(ua)?.[1] : 0));
+  const fallback = view.querySelector('[data-install-browser-fallback]'), status = view.querySelector('[data-install-browser-status]'), copy = view.querySelector('[data-install-copy]'), address = view.querySelector('[data-install-url]');
+  let browser = '';
+  function showDevice(device) {
+    fallback.hidden = address.hidden = true; copy.textContent = 'Copy link';
+    view.querySelectorAll('[data-install-device]').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.installDevice === device)));
+    view.querySelectorAll('[data-install-steps]').forEach(item => { item.hidden = item.dataset.installSteps !== device; });
+  }
+  showDevice(/Android/i.test(ua) ? 'android' : 'apple');
+  view.querySelectorAll('[data-install-device]').forEach(item => item.addEventListener('click',() => showDevice(item.dataset.installDevice)));
+  view.querySelectorAll('[data-install-browser]').forEach(link => {
+    const chrome = link.dataset.installBrowser === 'chrome';
+    let href = app.href;
+    if (chrome && /Android/i.test(ua)) href = `intent://${app.host}${app.pathname}#Intent;scheme=${app.protocol.slice(0,-1)};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(app.href)};end`;
+    else if (chrome && apple) href = app.href.replace(/^http(s?):/,(_, secure) => secure ? 'googlechromes:' : 'googlechrome:');
+    else if (!chrome && app.protocol === 'https:' && (apple && (!appleVersion || appleVersion >= 17) || !apple && /Macintosh/i.test(ua))) href = app.href.replace(/^https:/,'x-safari-https:');
+    link.href = href;
+    link.addEventListener('click',event => {
+      browser = chrome ? 'Chrome' : 'Safari'; fallback.hidden = false; address.hidden = true; copy.textContent = 'Copy link';
+      const native = href !== app.href;
+      if (!native) event.preventDefault();
+      status.textContent = native ? `If ${browser} doesn’t open, copy the link and paste it into ${browser}.` : `Copy the link, then paste it into ${browser}.`;
+      // Keep the browser handoff on this explicit tap; timers lose the user gesture.
+    });
+  });
+  copy.addEventListener('click',async () => {
+    copy.textContent = 'Copy link'; address.hidden = true;
+    if (await copyToClipboard(app.href)) { copy.textContent = 'Copied'; status.textContent = `Paste the link into ${browser}.`; return; }
+    address.value = app.href; address.hidden = false;
+    address.focus(); address.select(); address.setSelectionRange(0,app.href.length);
+    status.textContent = `Copy this selected link and paste it into ${browser}.`;
+  });
 }
 
 async function openCalendarPhoneReminders(dialog, publicKey, schedules = false, mode = 'simcha') {
@@ -5517,12 +5556,7 @@ async function openCalendarPhoneReminders(dialog, publicKey, schedules = false, 
   view.title(messages ? 'Message alerts' : 'Phone reminders');
   const status = view.el.querySelector('[role=status]'), button = view.el.querySelector('.cal-primary');
   const test = view.el.querySelector('[data-reminder-test]'), delivery = view.el.querySelector('[data-reminder-delivery]');
-  const showDevice = device => {
-    view.el.querySelectorAll('[data-install-device]').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.installDevice === device)));
-    view.el.querySelectorAll('[data-install-steps]').forEach(item => { item.hidden = item.dataset.installSteps !== device; });
-  };
-  showDevice(/Android/i.test(navigator.userAgent) ? 'android' : 'apple');
-  view.el.querySelectorAll('[data-install-device]').forEach(item => item.addEventListener('click',() => showDevice(item.dataset.installDevice)));
+  if (messages) wireInstallHelp(view.el);
   if (!supported()) {
     status.textContent = 'On iPhone or iPad, add Shul Updates to your Home Screen and open it from its icon. On Android, open it in Chrome.';
     return;
@@ -5892,10 +5926,10 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       stopUpdatesPull?.();
       host.classList.add('cal-updates');
       host.innerHTML = `<section class="cal-updates-shell"><h2 class="cal-updates-title">Shul Updates</h2>
-        <div class="cal-updates-bar"><div class="cal-updates-tabs" role="tablist" aria-label="Shul Updates">
+        <div class="cal-updates-bar"><button type="button" class="cal-updates-refresh" data-cal-refresh aria-label="Refresh Shul Updates" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button><div class="cal-updates-tabs" role="tablist" aria-label="Shul Updates">
           <button type="button" role="tab" id="updates-messages-tab" aria-controls="updates-messages-panel" data-updates-tab="messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/></svg><span>Messages</span><span class="cal-unread-count" data-updates-unread hidden aria-hidden="true"></span></button>
           <button type="button" role="tab" id="updates-calendar-tab" aria-controls="updates-calendar-panel" data-updates-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/></svg><span>Calendar</span></button>
-        </div><button type="button" class="cal-updates-refresh" data-cal-refresh aria-label="Refresh Shul Updates" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button><button type="button" class="cal-updates-account" data-cal-options data-cal-message-options aria-label="Account options" title="Account">⋯</button></div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
+        </div><button type="button" class="cal-updates-account" data-cal-options data-cal-message-options aria-label="Account options" title="Account">⋯</button></div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
       updatesShell = host.querySelector('.cal-updates-shell');
       updatesShell.querySelector('[data-cal-refresh]').addEventListener('click', refreshCalendar);
       updatesShell.querySelector('[data-cal-options]').addEventListener('click', calendarOptions);
@@ -6105,7 +6139,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
       return;
     }
-    const view = dialog(`${user.role === 'owner' && !congregation ? `${viewChoice()}${previewing() ? '<p class="cal-form-note">Preview only. Choose Main admin here to make changes.</p>' : ''}` : ''}<p><strong>Bais Medrash of Lakewood Commons</strong></p><p>This calendar and its messages are visible only to signed-in calendar accounts.</p><p>Signed in as ${calEscape(user.name)}.</p><div class="cal-options-actions">
+    const view = dialog(`${user.role === 'owner' && !congregation ? `${viewChoice()}${previewing() ? '<p class="cal-form-note">Preview only. Choose Main admin here to make changes.</p>' : ''}` : ''}<p>Signed in as ${calEscape(user.name)}.</p><div class="cal-options-actions">
       ${canAdd() ? `<button type="button" data-cal-add="${selected}" ${busy || !tables || storageError || loadError ? 'disabled' : ''}>Add an event</button>` : ''}
       ${!reader() ? '<button type="button" data-cal-choose-month>Go to month</button>' : ''}
       ${user.role === 'owner' && !congregation && !previewing() && simchaReview.length ? `<button type="button" data-cal-simcha-unclear>Review unclear messages (${simchaReview.length})</button>` : ''}
