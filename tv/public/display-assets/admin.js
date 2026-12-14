@@ -8,16 +8,27 @@ import { validateAppearance, appearanceSummary } from './appearance.js';
 import { DisplayView, cardHTML, escapeHTML as esc, announcementPages } from "./renderer.js";
 import { localStamp, localToISO, formatInstant, addDays, phase } from "./time.js";
 const app = document.querySelector("#admin"), dialog = document.querySelector("#confirm");
+const shulAccount = document.body.hasAttribute('data-shul-account');
+const shulSessionKey = 'lakewood-commons-calendar-session-v1';
+function shulToken() {
+  const read = storage => { try { return JSON.parse(storage.getItem(shulSessionKey) || 'null'); } catch { return null; } };
+  const current = read(sessionStorage), remembered = current || read(localStorage);
+  if (!remembered || !(remembered.expires > Date.now()) || !/^[a-f0-9]{64}$/.test(remembered.token || '')) return '';
+  if (!current) try { sessionStorage.setItem(shulSessionKey, JSON.stringify(remembered)); } catch { return ''; }
+  return remembered.token;
+}
 let me, currentHebrewYear, items = [], filter = "showing", search = "", dirty = false, previewView = null, previewTimer = null;
 let screenEditor = null, selectedScreenArea = null, dashboardMode = 'screen', navigation = 0, dashboardLoad = 0;
 const categories = ["Rav’s hours", "Simcha hall information", "Donation appeals", "Shiurim and events", "Simcha announcements", "Community services", "General reminders"];
 const kindCap = { announcement: "announcements", dedication: "dedications", schedule: "schedules" };
 const can = (kind) => me.capabilities.includes("full") || me.capabilities.includes(kindCap[kind] || kind);
 async function api(path, method = "GET", data) {
-  const r = await fetch("/api/display/admin/" + path, { method, headers: { "Content-Type": "application/json", "X-Display-Request": "1" }, body: data === void 0 ? void 0 : JSON.stringify(data) });
+  const token = shulAccount ? shulToken() : '';
+  if (shulAccount && !token) throw Object.assign(Error('Sign in with your shul account.'), { status: 401 });
+  const r = await fetch((shulAccount ? '/tv/controls/api/admin/' : '/api/display/admin/') + path, { method, cache: 'no-store', headers: { "Content-Type": "application/json", "X-Display-Request": "1", ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: data === void 0 ? void 0 : JSON.stringify(data) });
   if (!r.headers.get("Content-Type")?.includes("application/json")) throw Error("Please reload this admin page to sign in again. Your unsaved form is still here.");
   const value = await r.json();
-  if (!r.ok) throw Error(value.error || "Could not save.");
+  if (!r.ok) throw Object.assign(Error(value.error || "Could not save."), { status: r.status });
   return value;
 }
 function toast(message) {
@@ -75,11 +86,11 @@ async function dashboard() {
     if (request !== dashboardLoad || startedOn !== navigation) return;
     items = loaded;
     const saved = dashboardMode === 'saved';
-    page(`<h1>Manage Shul View</h1><p class="subtitle">Choose an area on the screen to edit its announcements or add something there.</p>${me.local ? '<div class="notice">LOCAL DEVELOPMENT · Nothing here has been deployed to the public website.</div>' : ""}<div class="toolbar">${can("announcement") ? '<button data-new="announcement">+ Add announcement</button>' : ""}${can("dedication") ? '<button data-new="dedication">+ Add פרנס היום</button>' : ""}${can("schedule") ? '<button data-new="schedule">Manage display schedules</button>' : ""}<button id="preview-screen">Preview calendar</button>${can("full") ? '<button id="appearance">Appearance</button><button id="permissions">Permissions</button>' : ""}</div>
+    page(`<h1>Manage Shul View</h1><p class="subtitle">Choose an area on the screen to edit its announcements or add something there.</p>${me.local ? '<div class="notice">LOCAL DEVELOPMENT · Nothing here has been deployed to the public website.</div>' : ""}<div class="toolbar">${can("announcement") ? '<button data-new="announcement">+ Add announcement</button>' : ""}${can("dedication") ? '<button data-new="dedication">+ Add פרנס היום</button>' : ""}${can("schedule") ? '<button data-new="schedule">Manage display schedules</button>' : ""}<button id="preview-screen">Preview calendar</button>${can("full") ? '<button id="appearance">Appearance</button>' + (!shulAccount ? '<button id="permissions">Permissions</button>' : '') : ""}</div>
       <div class="screen-mode-switch" role="group" aria-label="Display management view"><button id="screen-layout" aria-pressed="${!saved}">Screen layout</button><button id="saved-items" aria-pressed="${saved}">Saved items</button>${!saved ? '<button id="refresh-screen">Refresh screen</button>' : ''}</div>
       <div id="error" class="error" role="alert"></div>
       ${saved ? `<div class="toolbar">${[["showing", "Showing now"], ["scheduled", "Scheduled"], ["draft", "Drafts"], ["expired", "Expired"], ["hidden", "Hidden"], ["archived", "Archive"]].map(([k, v]) => `<button data-filter="${k}" aria-pressed="${filter === k}">${v} <span>${items.filter((i) => (i.phase || phase(i, new Date().toISOString())) === k).length}</span></button>`).join("")}</div><label>Find an item<input id="search" type="search" placeholder="Search title, internal name or sponsor" value="${esc(search)}"></label><div id="list"></div>` : '<section id="screen-editor" aria-label="Edit announcements on the screen"><p class="notice" role="status">Loading your screen…</p></section>'}
-      <p class="identity">${esc(me.email)} · All scheduling uses America/New_York · <a href="/cdn-cgi/access/logout">Sign out</a></p>`);
+      <p class="identity">${esc(me.email)} · All scheduling uses America/New_York · <a href="${shulAccount ? '/messages/' : '/cdn-cgi/access/logout'}">${shulAccount ? 'Account & tools' : 'Sign out'}</a></p>`);
     document.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => edit({ kind: b.dataset.new, status: "draft", data: {} }));
     document.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => {
       filter = b.dataset.filter;
@@ -519,7 +530,7 @@ try {
   currentHebrewYear = (await api("date", "POST", { date: localStamp().slice(0, 10) })).hebrew.year;
   dashboard();
 } catch (e) {
-  page(`<h1>Manage Shul View</h1><div class="error">${esc(e.message)}</div><p>Display management requires server-verified sign-in. The main admin PIN does not grant these permissions.</p>`);
+  page(`<h1>Manage Shul View</h1><div class="error">${esc(e.message)}</div>${shulAccount ? '<p><a class="button primary" href="/messages/?return=%2Ftv%2Fcontrols%2F">Sign in</a> · <a href="/messages/">Shul Updates</a></p>' : '<p>Display management requires server-verified sign-in. The main admin PIN does not grant these permissions.</p>'}`);
 }
 
 async function appearance() {
@@ -541,4 +552,23 @@ async function appearance() {
   document.querySelector('#appearance-load').onclick=load;
   change();await load();previewTimer=setInterval(()=>{try{draw();}catch{}},1000);
  } catch(e){showError(e);}
+}
+
+if (shulAccount) {
+  let checking = false;
+  const check = async () => {
+    if (!me || checking || document.hidden) return;
+    checking = true;
+    try { await api('me'); }
+    catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        me = null; dirty = false;
+        page(`<h1>Manage Shul View</h1><div class="error">${esc(error.message)}</div><p><a href="/messages/">Open Shul Updates</a></p>`);
+      }
+    } finally { checking = false; }
+  };
+  addEventListener('focus', check);
+  addEventListener('storage', check);
+  document.addEventListener('visibilitychange', check);
+  setInterval(check, 30000);
 }

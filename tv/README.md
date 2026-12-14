@@ -1,3 +1,20 @@
+## Shared shul login
+
+`/tv/controls/` opens the editor with the same account used for Shul Updates.
+The owner grants its `tv` permission under People & access. Every protected request
+under `/tv/controls/api/admin/` checks the opaque account token with the existing
+calendar service over HTTPS. Tokens, expiry and permission flags are never trusted
+from browser storage alone. Revoking the switch blocks the same active token.
+
+The TV and account services are hosted in separate Cloudflare accounts, so no
+cross-account service binding is used. Existing Cloudflare Access admin routes and
+the public `/tv/` screen retain their current behavior. Shared-login users change
+account grants in Shul Updates; this entry cannot edit the legacy TV permission table.
+The public screen's offline cache must never store this editor or its private APIs.
+`tests/shul-account.test.mjs` covers server checks and revocation. The main checkout's
+`tests/account-tv-browser.cjs`, with SHUL_TV_SOURCE pointing here, exercises the real
+account service and TV database together.
+
 # TV display
 
 Implemented on `feature/tv-display` and deployed. The public screen is `/tv/`; the old `/display/` page is removed (HTTP 410, no redirect). A retirement service worker clears only the old screen's offline cache on its next update. Admin and API paths remain unchanged. The original setup instructions below describe initial provisioning; do not recreate existing production resources.

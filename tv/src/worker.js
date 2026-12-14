@@ -1,7 +1,7 @@
 import { readAppearance, saveAppearance } from './appearance.js';
 import {createOfflineSeed} from './offline-seed.js';
 import { themeAt } from '../public/display-assets/appearance.js';
-import { actor, allow, ApiError, CAPABILITIES } from "./auth.js";
+import { actor, shulActor, allow, ApiError, CAPABILITIES } from "./auth.js";
 import { validate, conflicts, publicItem, publicItems, warnings, text } from "./model.js";
 import { scheduleCalendar } from "./schedules.js";
 import { loadCongregationSchedule } from "./published-calendar.js";
@@ -58,7 +58,14 @@ async function snapshot(items, at, appearance, calendar, preview = false) {
   return { appearance, theme: themeAt(appearance, at), at, generatedAt: (/* @__PURE__ */ new Date()).toISOString(), nextChangeAt: boundaries.sort()[0] || null, preview, items: publicItems(items, at, calendar.dateInfo), upcoming: controls.filter((i) => i.status === "published" && i.data.previewAt && i.data.previewAt <= at && at < i.startsAt).map(publicItem), schedule, warnings: preview ? warnings(items, at, calendar.dateInfo) : [] };
 }
 async function handle(req, env) {
-  const url = new URL(req.url), path = url.pathname;
+  const url = new URL(req.url);
+  let path = url.pathname, who;
+  if (path.startsWith('/tv/controls/api/admin/')) {
+    who = await shulActor(req);
+    path = url.pathname = path.replace('/tv/controls/api/admin/', '/api/display/admin/');
+    req = new Request(url, req);
+  }
+  if (path === '/tv/controls') return Response.redirect(url.origin + '/tv/controls/', 308);
   // The previous public address is retired; assets and protected admin/API
   // paths keep their existing URLs. Its SW remains only to retire old caches.
   if ((path === '/display' || path.startsWith('/display/')) && path !== '/display/sw.js') {
@@ -86,8 +93,7 @@ async function handle(req, env) {
     return json(await snapshot(items, at, appearance, calendar));
   }
   const isAdmin = path.startsWith("/admin/display") || path.startsWith("/api/display/");
-  let who;
-  if (isAdmin) who = await actor(req, env);
+  if (isAdmin && !who) who = await actor(req, env);
   if (path.startsWith("/api/display/")) {
     if (!["GET", "HEAD"].includes(req.method) && (req.headers.get("Origin") !== url.origin || req.headers.get("X-Display-Request") !== "1")) throw new ApiError(403, "Submit from the display admin.");
     if (path === "/api/display/admin/me") return json({ ...who, local: who.email === "local-admin" });
@@ -141,6 +147,7 @@ async function handle(req, env) {
       if (req.method === 'PUT') return json(await saveAppearance(env.DB, await body(req), who.email));
     }
     if (path === "/api/display/admin/permissions") {
+      if (who.shulAccount) throw new ApiError(403, 'Manage people and access in Shul Updates.');
       allow(who, "full");
       if (req.method === "GET") return json((await env.DB.prepare("SELECT * FROM display_permissions ORDER BY email").all()).results);
       if (req.method === "POST") {

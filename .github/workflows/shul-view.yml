@@ -28,7 +28,7 @@ jobs:
       - name: Install pinned dependencies
         run: npm ci --no-audit --no-fund
       - name: Verify the congregation schedule source
-        run: node --test tests/congregation-source.test.mjs tests/notice-rotation.test.mjs tests/notice-recurrence.test.mjs tests/candle-lighting.test.mjs tests/next-minyan.test.mjs tests/hebrew-sponsorship.test.mjs tests/dedication-model.test.mjs
+        run: node --test tests/congregation-source.test.mjs tests/notice-rotation.test.mjs tests/notice-recurrence.test.mjs tests/candle-lighting.test.mjs tests/next-minyan.test.mjs tests/hebrew-sponsorship.test.mjs tests/dedication-model.test.mjs tests/auth.test.mjs tests/shul-account.test.mjs
       - name: Build the TV assets
         run: npm run build
       - name: Deploy the existing Shul View Worker
@@ -47,6 +47,10 @@ jobs:
           node --input-type=module <<'JS'
           import { setTimeout as wait } from 'node:timers/promises';
           const origin = 'https://baismedrashoflakewoodcommons.org';
+          const controls = await fetch(origin + '/tv/controls/', { signal: AbortSignal.timeout(10000) });
+          if (!controls.ok || !(await controls.text()).includes('data-shul-account')) throw new Error('The shared-login TV controls are unavailable.');
+          const privateControls = await fetch(origin + '/tv/controls/api/admin/me', { signal: AbortSignal.timeout(10000) });
+          if (privateControls.status !== 401) throw new Error('TV controls must require a verified shul login.');
           const page = await fetch(origin + '/tv/', { signal: AbortSignal.timeout(10000) });
           if (!page.ok) throw new Error('The TV page returned HTTP ' + page.status);
           await page.body?.cancel();
