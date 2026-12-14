@@ -148,10 +148,9 @@ function wireInstallHelp(view) {
     else if (chrome && apple) href = app.href.replace(/^http(s?):/,(_, secure) => secure ? 'googlechromes:' : 'googlechrome:');
     else if (!chrome && app.protocol === 'https:' && (apple && (!appleVersion || appleVersion >= 17) || !apple && /Macintosh/i.test(ua))) href = app.href.replace(/^https:/,'x-safari-https:');
     link.href = href;
-    link.addEventListener('click',event => {
+    link.addEventListener('click',() => {
       browser = chrome ? 'Chrome' : 'Safari'; fallback.hidden = false; address.hidden = true; copy.textContent = 'Copy link';
       const native = href !== app.href;
-      if (!native) event.preventDefault();
       status.textContent = native ? `If ${browser} doesn’t open, copy the link and paste it into ${browser}.` : `Copy the link, then paste it into ${browser}.`;
       // Keep the browser handoff on this explicit tap; timers lose the user gesture.
     });

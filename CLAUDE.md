@@ -578,8 +578,15 @@ Android intent targeting com.android.chrome with a clean HTTPS browser fallback,
 Chrome's googlechrome/googlechromes links on iOS, and x-safari-https for supported
 Apple devices. iOS 16 and unsupported devices use Copy link instructions without
 trying an unsupported Safari scheme. Always pass only / at this site's
-origin, never a query, invitation fragment or session token. Keep a Copy link fallback
-after the tap, with selected manual-copy text when clipboard access is refused.
+origin, never a query, invitation fragment or session token. When a browser-specific
+handoff is unavailable, let the ordinary HTTPS link open Home instead of cancelling
+navigation and leaving Calendar visible. New installs from the Messages document use
+the main /site.webmanifest and the main Apple icon/title; keep the legacy manifest
+files available for existing apps. Keep a Copy link fallback after the tap, with
+selected manual-copy text when clipboard access is refused. Clipboard fallback fields
+must live inside the active modal and receive focus before copying: background fields
+are inert and can report success without replacing a stale clipboard link. Verify actual
+Home navigation and native clipboard content with tests/install-home-links.cjs.
 Do not claim a phone accepted the browser handoff based on desktop emulation.
 The public HTML `theme-color` remains cream (`#faf7f0`) for browser tabs and older
 installed app copies. The manifest `theme_color` is navy (`#142b46`), with the cream
