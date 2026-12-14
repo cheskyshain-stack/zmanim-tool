@@ -166,7 +166,9 @@ plus local Calendar actions on the Calendar tab. Tool shortcuts, People & access
 and the suggestions inbox belong only in My tools, with Info's existing inbox
 entry retained. One Account options button stays beside Refresh on both tabs,
 outside the panels, so tab switches, loading and calendar redraws never replace it.
-The message toolbar keeps Latest and Phone alerts. Keep local Calendar Add event,
+Order the shared row as Refresh, centered Messages/Calendar tabs, then Account.
+Omit the repeated shul name and signed-in-only explanation from the Calendar account
+panel. The message toolbar keeps Latest and Phone alerts. Keep local Calendar Add event,
 month and color controls available without duplicate tool links. Show the screen
 in My tools for tvView accounts and controls only for tv accounts. /tv/controls/ serves the shared-login editor, with each
 /tv/controls/api/admin/ request verified over HTTPS by /api/tools/tv on this account
@@ -564,6 +566,14 @@ Add to Home Screen, Open as Web App when offered, and returning through the app
 icon to opt in to alerts. Tools/admin users get a link to the direct Shul Updates
 page so they install its existing app identity. Reading the guide must not request
 notification permission or change any phone subscription.
+The Safari and Chrome names in the install steps are clickable. Use an explicit-tap
+Android intent targeting com.android.chrome with a clean HTTPS browser fallback,
+Chrome's googlechrome/googlechromes links on iOS, and x-safari-https for supported
+Apple devices. iOS 16 and unsupported devices use Copy link instructions without
+trying an unsupported Safari scheme. Always pass only /messages/ at this site's
+origin, never a query, invitation fragment or session token. Keep a Copy link fallback
+after the tap, with selected manual-copy text when clipboard access is refused.
+Do not claim a phone accepted the browser handoff based on desktop emulation.
 The public HTML `theme-color` remains cream (`#faf7f0`) for browser tabs and older
 installed app copies. The manifest `theme_color` is navy (`#142b46`), with the cream
 `background_color` retained. Keep the public head's `color-scheme: light` and the
