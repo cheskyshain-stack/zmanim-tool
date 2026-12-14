@@ -96,7 +96,11 @@ accounts' calendar/message/schedule tools, with seating granted only by the owne
 Everyone signed in can read Messages and the congregation calendar. Owner authority,
 account invitations, password resets, statistics and suggestions remain owner-only.
 People & access under Shul Updates' account menu provides real switches, including
-for pending invitations. New invitations start with reading access. Members find
+for pending invitations. Its opening view is a compact searchable list of names and
+emails. Select one person to see only their seven switches, reset and removal actions.
+People returns to the same list position, search and focused name. Keep the invite
+form behind Invite a person, and history/connections in the collapsed section below
+the list. Pending invitations stay labelled and editable. New invitations start with reading access. Members find
 only their assigned tools in Account & tools. Keep private invitation delivery manual.
 Do not show the sentence about names, email and successful sign-in times being
 visible to the administrator. Keep the underlying account records and history.

@@ -12,6 +12,7 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
  fixture=await createAccountFixture(origin);fixture.calendarEndpoint=(await fixture.backend.ready).origin;fixture.seatsEndpoint=(await fixture.seats.ready).origin;
  const manager=await fixture.invite('Gleberman',{calendar:true,messages:true,scheduleMessages:true}),organizer=await fixture.invite('Seating',{seating:true});
+ for(let i=0;i<10;i++)assert.equal((await fixture.call('/api/access','POST',{name:'Pending '+String(i).padStart(2,'0'),email:'pending'+i+'@example.test',permissions:empty},fixture.owner.token)).status,201);
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
  const open=async(session,width=375)=>{
   const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
@@ -20,7 +21,11 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
  };
  try{
   const owner=await open(fixture.owner);let page=owner.page;
-  await page.goto(origin+'/messages/');await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a[href="/tv/controls/"]').count(),1);assert.equal(await page.locator('dialog[open] a[href="/tv/"]').count(),1);await page.locator('[data-cal-access]').click();await page.locator('[data-cal-users] .cal-person').first().waitFor();
+  await page.goto(origin+'/messages/');await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a[href="/tv/controls/"]').count(),1);assert.equal(await page.locator('dialog[open] a[href="/tv/"]').count(),1);await page.locator('[data-cal-access]').click();await page.locator('[data-cal-person-open]').first().waitFor();
+  assert.equal(await page.locator('[data-cal-person-open]').count(),14);assert.equal(await page.locator('[data-account-permission]:visible').count(),0,'The list shows no permission switches');assert.equal(await page.locator('.cal-invite-form').isVisible(),false);
+  assert.match(await page.locator('[data-cal-users]').innerText(),/Invitation pending/);await page.screenshot({path:path.join(out,'people-list-phone.png'),fullPage:true});
+  const personRow=page.locator('[data-cal-person-open="'+fixture.viewer.user.id+'"]');await personRow.scrollIntoViewIfNeeded();const listTop=await page.locator('.cal-access-dialog').evaluate(el=>el.scrollTop);await personRow.click();
+  assert.equal(await page.locator('[data-account-permission]:visible').count(),7,'Only the selected person has switches');assert.equal(await page.locator('[data-cal-access-list]').isVisible(),false);
   assert(!await page.locator('body').innerText().then(text=>text.includes('successful sign-in times')));
   const seatSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=seating]');
   assert.equal(await seatSwitch.isChecked(),false);await seatSwitch.check();await page.getByText('Access updated.',{exact:true}).waitFor();
@@ -36,7 +41,9 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   await viewSwitch.uncheck();await saved();assert.equal((await fixture.call('/api/tools/tvView','GET',null,fixture.viewer.token)).status,403);
   assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
   await page.screenshot({path:path.join(out,'owner-access-phone.png'),fullPage:true});
-  const form=page.locator('.cal-invite-form');await form.locator('[name=name]').fill('New helper');await form.locator('[name=email]').fill('newhelper@example.test');
+  await page.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await page.locator('.cal-access-dialog').evaluate(el=>el.scrollTop),listTop,'Back restores the list position');assert.equal(await personRow.evaluate(el=>document.activeElement===el),true);assert.equal(await page.locator('[data-account-permission]:visible').count(),0);
+  const search=page.locator('[data-cal-people-search]');await search.fill('viewer@example.test');assert.equal(await page.locator('[data-cal-person-open]').count(),1);await personRow.click();await page.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await search.inputValue(),'viewer@example.test','Back preserves the search');await search.fill('');
+  await page.locator('[data-cal-show-invite]').click();const form=page.locator('.cal-invite-form');await form.locator('[name=name]').fill('New helper');await form.locator('[name=email]').fill('newhelper@example.test');
   await form.locator('[data-account-permission=messages]').check();await form.locator('[data-account-permission=scheduleMessages]').check();await form.locator('[type=submit]').click();
   const invitation=page.locator('[data-cal-invitation] input');await invitation.waitFor();const token=new URL(await invitation.inputValue()).hash.slice('#invite='.length);
   const invited=await fixture.call('/api/invitations/claim','POST',{token,password:fixture.password});assert.equal(invited.status,200);assert.deepEqual(invited.body.user.permissions,{...empty,messages:true,scheduleMessages:true});
