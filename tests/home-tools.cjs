@@ -36,8 +36,8 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
     await page.screenshot({path:path.join(out,'my-tools-phone.png')});
     await page.keyboard.press('Escape');await page.locator('.luach-tools-dialog').waitFor({state:'detached'});assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-home-tools]')),true);
     for(const width of [320,375,655,760,1280]){
-     await page.setViewportSize({width,height:900});const boxes=await page.evaluate(()=>['[data-home-tools]','.luach-info-button'].map(selector=>{const b=document.querySelector(selector)?.getBoundingClientRect();return b?{x:b.x,y:b.y,right:b.right,bottom:b.bottom}:null;}));
-     assert(boxes[0]&&boxes[1],JSON.stringify(boxes));assert(Math.abs(boxes[0].y-boxes[1].y)<4,`Tools stays beside Info at ${width}`);assert(boxes[0].right<=boxes[1].x+1);assert(boxes[1].right<=width);assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
+     await page.setViewportSize({width,height:900});const boxes=await page.evaluate(()=>['[data-home-tools]','.luach-info-button','[data-community-calendar]','.luach-menu'].map(selector=>{const b=document.querySelector(selector)?.getBoundingClientRect();return b?{x:b.x,y:b.y,right:b.right,bottom:b.bottom,height:b.height}:null;}));
+     assert(boxes.every(Boolean),JSON.stringify(boxes));assert(boxes[0].y>=boxes[2].bottom+10,`Tools stays below Shul Updates at ${width}`);assert(boxes[0].height>=44&&boxes[0].height<=60);assert(Math.abs(boxes[0].x-boxes[3].x)<1&&Math.abs(boxes[0].right-boxes[3].right)<1);assert(boxes[1].right<=width);assert.equal(await page.locator('.luach-home-bar-inner button').count(),1,'Only Info remains in the header');assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
     }
     await page.setViewportSize({width:375,height:850});await page.screenshot({path:path.join(out,'home-phone.png'),fullPage:true});
     await page.locator('[data-home-tools]').click();await page.mouse.click(2,2);await page.locator('.luach-tools-dialog').waitFor({state:'detached'});
