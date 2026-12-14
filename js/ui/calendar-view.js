@@ -15,6 +15,7 @@ import { keepPosition } from './keep-position.js';
 import { wirePullRefresh } from './pull-refresh.js';
 import { ACCOUNT_PERMISSIONS, accountPermissions, hasAccountPermission, updatedAccountPermissions } from '../account-permissions.js';
 import { accountReturnPath } from '../account-access.js';
+import { toolPageIsActive } from '../tool-activity.js';
 import { loadTables } from '../data-loader.js';
 import { wireCopyButton } from './copy.js';
 import { createCalendarAnnouncements } from './calendar-announcements.js';
@@ -81,7 +82,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
   const wheel = { last: 0, distance: 0, moved: false };
   const dialogs = new Set();
   const announcements = createCalendarAnnouncements({ dialog, timeZone: settings.timezone.id,
-    isActive: () => !updates || messagesOnly,
+    isActive: () => toolPageIsActive() && (!updates || messagesOnly),
     onUnreadChange: value => { unreadStatus = value; paintUpdatesUnread(); },
     eventLink: updates ? message => {
       const event = automaticCalendar ? simchaFromMessage(message)?.event : null;
@@ -959,7 +960,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
   };
   const dayTimer = setInterval(updateToday, 60000);
   function announceCalendarOpen() {
-    if (disposed || calendarAnalyticsOpened || !user || !calendarSession()) return;
+    if (disposed || calendarAnalyticsOpened || !user || !calendarSession() || !toolPageIsActive()) return;
     calendarAnalyticsOpened = true;
     window.dispatchEvent(new Event('zmanim-calendar-open'));
   }
@@ -989,6 +990,8 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     updateToday(); fitReader();
   };
   document.addEventListener('prerenderingchange', activateCalendar, { once: true });
+  const activateTool = () => { if (toolPageIsActive()) { activateCalendar(); announceCalendarOpen(); announcements.resume(); } };
+  window.addEventListener('home-tool-activate',activateTool);
   document.addEventListener('visibilitychange', updateToday);
   window.addEventListener('resize', fitReader);
   window.visualViewport?.addEventListener('resize', fitReader);
@@ -1049,6 +1052,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     disposed = true; requestNumber++; clearReaderCache(); announcements.dispose(); clearInterval(dayTimer);
     document.removeEventListener('prerenderingchange', announceCalendarOpen);
     document.removeEventListener('prerenderingchange', activateCalendar);
+    window.removeEventListener('home-tool-activate',activateTool);
     document.removeEventListener('visibilitychange', updateToday); window.removeEventListener('storage', storageListener);
     window.removeEventListener('online', retryConnection);
     window.removeEventListener('resize', fitReader); window.visualViewport?.removeEventListener('resize', fitReader);

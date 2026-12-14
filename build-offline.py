@@ -716,6 +716,12 @@ def stamp_analytics(page: Path, *, admin=False, ready_event=None, spa=True, excl
         '}).catch(load);}'
         'load();}catch(e){}}'
     )
+    # An iframe prepared by My tools is not a visit until the reader opens it.
+    loader = (
+        'function(){var run=' + loader + ';try{var f=window.frameElement;'
+        'if(f&&f.classList.contains("luach-tool-frame")&&f.dataset.toolActive==="false"){'
+        'window.addEventListener("home-tool-activate",run,{once:true});return;}}catch(e){}return run();}'
+    )
     event = "zmanim-admin-open" if admin else ready_event
     loader = (f'<script>window.addEventListener("{event}",{loader},{{once:true}});</script>'
               if event else f"<script>({loader})();</script>")

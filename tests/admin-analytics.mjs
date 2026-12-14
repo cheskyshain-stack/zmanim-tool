@@ -17,7 +17,7 @@ const loader = (html) => {
   return code;
 };
 
-function browser({ host = 'baismedrashoflakewoodcommons.org', search = '', hash = '', excluded = false, storageFails = false, page = adminHtml, user, crypto = webcrypto } = {}) {
+function browser({ host = 'baismedrashoflakewoodcommons.org', search = '', hash = '', excluded = false, storageFails = false, page = adminHtml, user, crypto = webcrypto, prepared = false } = {}) {
   const records = new Map(excluded ? [['zmanim-nocount', '1']] : []);
   if (user) records.set('lakewood-commons-calendar-session-v1', JSON.stringify({ user }));
   const scripts = [], listeners = new Map();
@@ -26,14 +26,24 @@ function browser({ host = 'baismedrashoflakewoodcommons.org', search = '', hash 
     setItem(key, value) { if (storageFails) throw new Error('Storage blocked'); records.set(key, value); },
     removeItem(key) { if (storageFails) throw new Error('Storage blocked'); records.delete(key); },
   };
-  const window = { addEventListener(name, fn, options) { listeners.set(name, { fn, options }); } };
+  const window = { frameElement:prepared ? {classList:{contains:() => true},dataset:{toolActive:'false'}} : null, addEventListener(name, fn, options) { listeners.set(name, { fn, options }); } };
   const document = {
     createElement(name) { return { name, attributes: {}, setAttribute(key, value) { this.attributes[key] = value; } }; },
     head: { appendChild(script) { scripts.push(script); } },
   };
   const ready = vm.runInNewContext(loader(page), { location: { hostname: host, search, hash }, URLSearchParams, localStorage, window, document, crypto, TextEncoder, alert() {} });
-  return { scripts, records, ready, open(event = 'zmanim-admin-open') { const listener = listeners.get(event); if (!listener) return; if (listener.options?.once) listeners.delete(event); return listener.fn(); } };
+  return { scripts, records, ready, activate() { window.frameElement.dataset.toolActive = 'true'; return this.open('home-tool-activate'); }, open(event = 'zmanim-admin-open') { const listener = listeners.get(event); if (!listener) return; if (listener.options?.once) listeners.delete(event); return listener.fn(); } };
 }
+
+test('prepared tool documents count only when opened, once per document', async () => {
+  for (const [page,event] of [[messagesHtml,null],[seatsHtml,'zmanim-seats-open'],[calendarHtml,'zmanim-calendar-open']]) {
+    const b = browser({page,prepared:true,user:{role:'editor',email:'prepared@example.test'}});
+    if (event) await b.open(event);
+    assert.equal(b.scripts.length,0,'Preparing a tool is not a page view');
+    await b.activate(); await b.activate();
+    assert.equal(b.scripts.length,1,'Opening a prepared tool counts exactly once');
+  }
+});
 
 test('admin tracking starts only after unlock and starts once per document', () => {
   const b = browser();

@@ -49,22 +49,24 @@ export function installHomeTools(main) {
     const selected = new URLSearchParams(location.search).get('tool'), task = tasks.find(item => item.id === selected);
     const permitted = task && allowed(task), ready = !!token && !!user;
     const previous = screen?.current();
-    if (previous && (!permitted || previous.id !== task.id)) screen.clear();
+    if (!ready) screen.clear();
+    else if (previous && (!permitted || previous.id !== task.id)) screen.suspend();
     const title = permitted ? ['calendar','messages'].includes(task.key) ? 'Shul Updates' : task.label : 'My tools';
     page.querySelector('h1').textContent = title;
     const back = page.querySelector('[data-tools-back]'); back.href = selected ? '/tools/' : '/'; back.textContent = selected ? '‹ My tools' : '‹ Home'; back.setAttribute('aria-label',selected ? 'Back to My tools' : 'Back to Home');
     page.querySelector('[data-tools-home]').hidden = !selected;
     const menu = page.querySelector('[data-tools-menu]'), host = page.querySelector('[data-tool-screen]');
-    menu.hidden = !!permitted; host.hidden = !permitted; page.classList.toggle('is-tool-screen',!!permitted);
+    menu.hidden = !!permitted; host.inert = !permitted; host.setAttribute('aria-hidden',String(!permitted)); page.classList.toggle('is-tool-screen',!!permitted);
     if (!ready) {
       menu.innerHTML = pending || token ? '<p role="status">Checking your access…</p>' : '<h2>Sign in</h2><p>Use your shul account to open My tools.</p><a class="luach-tool-link" href="/messages/?return=%2Ftools%2F">Sign in</a>';
       if (token && !pending && lastAttempt) menu.innerHTML = '<h2>Could not check access</h2><p>Try again when your connection is available.</p><button type="button" data-tools-retry>Try again</button>';
       menu.querySelector('[data-tools-retry]')?.addEventListener('click',() => refresh(true)); return;
     }
-    if (permitted) { if (!previous || previous.id !== task.id) screen.open(task); return; }
+    if (permitted) { if (screen.current()?.id !== task.id) screen.open(task); screen.warm(tasks.filter(allowed)); return; }
     menu.innerHTML = `<p data-tools-person>Signed in as ${escText(user.name)}.</p>`
       + (selected ? '<p role="status">This tool is not available to your account.</p>' : '')
       + (available() ? `<nav data-tools-links aria-label="Your tools">${tasks.filter(allowed).map(item => item.key === 'access' ? `<div class="luach-tool-owner">${row(item)}</div>` : row(item)).join('')}</nav>` : '<p>No extra tools are assigned to this account.</p>');
+    screen.warm(tasks.filter(allowed));
   }
   async function refresh(force = false) {
     paint();
@@ -77,16 +79,19 @@ export function installHomeTools(main) {
       if (!response.ok) throw Error('Account unavailable');
       const result = await response.json();
       if (!result.user?.id || typeof result.user.name !== 'string' || !['owner','editor','viewer'].includes(result.user.role)) throw Error('Invalid account');
-      if (current()) user = result.user;
+      if (current()) {
+        if (JSON.stringify([user?.id,user?.role,user?.permissions]) !== JSON.stringify([result.user.id,result.user.role,result.user.permissions])) screen?.clear();
+        user = result.user;
+      }
     } catch { if (current()) user = null; }
     finally { if (pending === abort) pending = null; if (!disposed) paint(); }
   }
   function render() {
     const url = location.pathname + location.search;
-    if (isPage() && pageURL === url) { void refresh(); return; }
+    if (isPage()) { if (pageURL !== url) { pageURL = url; drawn = ''; paint(); } void refresh(); return; }
     leave(); restoreCalendarSession(); pageURL = url; main.className = 'is-tools';
     page = document.createElement('section'); page.className = 'luach-tools-page';
-    page.innerHTML = '<header class="luach-tools-page-bar"><a data-tools-back href="/">‹ Home</a><h1>My tools</h1><a data-tools-home href="/" hidden>Home</a></header><div data-tools-menu><p role="status">Checking your access…</p></div><section data-tool-screen hidden aria-label="Selected tool"></section>';
+    page.innerHTML = '<header class="luach-tools-page-bar"><a data-tools-back href="/">‹ Home</a><h1>My tools</h1><a data-tools-home href="/" hidden>Home</a></header><div data-tools-menu><p role="status">Checking your access…</p></div><section data-tool-screen inert aria-hidden="true" aria-label="Selected tool"></section>';
     main.replaceChildren(page);
     screen = createHomeToolScreen(page,{
       onBack:() => navigate('/tools/'), onHome:() => navigate('/'), onNavigate:url => navigate(url.href),
