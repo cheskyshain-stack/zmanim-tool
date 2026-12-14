@@ -6187,9 +6187,10 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
 
 /* Account tools are checked privately and appear only on the home page. */
 [data-home-tools][hidden] { display:none !important; }
-.is-home .luach-home-tools { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:7px; min-height:44px; margin-left:auto; padding:7px 14px; border:1px solid #b39754; border-radius:24px; background:#f0e4be; color:#142b46; font:700 13px/1.4 Arial,sans-serif; white-space:nowrap; }
-.is-home .luach-home-tools:not([hidden]) + .luach-header-info { margin-left:0; }
-.is-home .luach-home-tools:hover { background:#f7edcf; }
+.is-home .luach-home-tools { display:flex; flex:none; grid-column:1 / -1; align-items:center; gap:13px; width:100%; min-height:54px; margin:2px 0 0; padding:10px 20px; border:0; border-top:1px solid #e6e3d9; border-radius:0; background:transparent; color:#142b46; box-shadow:none; transform:none; text-align:left; font:700 15px/1.4 Arial,sans-serif; }
+.is-home .luach-home-tools > svg { width:22px; height:22px; flex:none; color:#ad9454; }
+.is-home .luach-home-tools .luach-tool-arrow { font-size:23px; color:#ad9454; }
+.is-home .luach-home-tools:hover { background:#f1ece0; }
 .luach-home-tools:focus-visible,.luach-tools-dialog :focus-visible { outline:2px solid #a88b43; outline-offset:3px; }
 .luach-tools-dialog { box-sizing:border-box; position:fixed; inset:0; margin:auto; width:min(29rem,calc(100% - 32px)); max-width:none; max-height:calc(100dvh - 32px); height:fit-content; padding:24px; overflow:auto; border:1px solid #ded8c7; border-top:3px solid #b39754; border-radius:22px; background:#faf7f0; color:#142b46; text-align:left; box-shadow:0 18px 70px #142b4633; font:400 14px/1.5 Arial,sans-serif; }
 .luach-tools-dialog::backdrop { background:#142b4673; }
@@ -6203,6 +6204,4 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
 .luach-tool-link:hover { border-color:#b39754; background:#f7f1e4; }
 .luach-tool-arrow { margin-left:auto; color:#a18744; font:400 25px/1 Georgia,serif; }
 .luach-tool-owner { margin-top:6px; padding-top:16px; border-top:1px solid #e0ded3; }
-@media screen and (min-width:760px) { .is-home .luach-home-tools { margin-left:0; } }
-@media screen and (min-width:760px) and (max-width:900px) { .is-home:has(.luach-home-tools:not([hidden])) .luach-home-bar-nav { gap:12px; } }
 @media print { .luach-home-tools,.luach-tools-dialog { display:none!important; } }

@@ -118,7 +118,8 @@ schedule messages and legacy isolated Seats fixtures working. Never trust cached
 permissions as authorization. Verify independent combinations, direct requests,
 revocation, socket delivery and invitation controls with
 tests/account-permissions-service.cjs and tests/account-permissions-browser.cjs.
-The homepage shows My tools beside Info only after a private GET /api/session
+The homepage shows a compact My tools row below Shul Updates, with only Info in
+the header. Show the row only after a private GET /api/session
 confirms extra account permissions, including calendar/messages-only managers.
 Regular reading accounts have no button. Keep this validation passive: do not pin
 a remembered login into the tab or open/read message feeds. The modal lists assigned
