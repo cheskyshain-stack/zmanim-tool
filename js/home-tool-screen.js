@@ -49,7 +49,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
   function ready(doc, task) {
     if (doc.querySelector('.account-gate,.cal-login,#seats-unlock,.tv-access')) return true;
     const url = new URL(task.href, location.href);
-    if (task.key === 'access') return !!doc.querySelector('.cal-access-dialog .cal-person') || !!doc.querySelector('.cal-access-dialog .cal-error')?.textContent.trim();
+    if (task.key === 'access') return !!doc.querySelector('.cal-access-dialog [data-cal-person-open]') || !!doc.querySelector('.cal-access-dialog .cal-error')?.textContent.trim();
     if (url.pathname === '/messages/') {
       if (url.searchParams.get('tab') === 'calendar') return !!doc.querySelector('.cal-day');
       const status = doc.querySelector('.cal-announcement-status');

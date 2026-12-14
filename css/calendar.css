@@ -406,6 +406,20 @@
 
 @media(max-width:360px) { .cal-updates-tabs svg { display:none; } }
 .cal-person { display:block; }
+.cal-access-dialog [hidden] { display:none!important; }
+.cal-people-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:4px 0 16px; }
+.cal-people-toolbar input { flex:1; min-width:150px; box-sizing:border-box; width:100%; min-height:44px; padding:10px 12px; border:1px solid #dfddd3; border-radius:10px; background:#fff; color:#142b46; font:400 16px/1.4 Arial,sans-serif; }
+.cal-access-dialog .cal-person-row { display:flex; align-items:center; gap:14px; width:100%; min-height:72px; box-sizing:border-box; margin:0 0 9px; padding:12px 14px; border:1px solid #dfddd3; border-radius:12px; background:#fff; color:#142b46; text-align:left; }
+.cal-person-row > span:first-child { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.cal-person-row strong { font-size:15px; }
+.cal-person-row span span,.cal-person-row small { color:#64707c; font-size:12px; font-weight:400; }
+.cal-person-row .cal-person-arrow { flex:none; margin-left:auto; color:#9a8144; font-size:24px; }
+.cal-access-dialog .cal-person-row:hover { border-color:#b39754; background:#f7f1e4; }
+.cal-access-dialog .cal-people-back { min-height:44px; margin:0 0 12px; padding:6px 0; border:0; background:transparent; color:#806223; }
+.cal-person h3 { margin:0; font-size:20px; }
+.cal-person > div:first-child { overflow-wrap:anywhere; }
+.cal-access-more { margin:20px 0 0; padding-top:14px; border-top:1px solid #dedccf; }
+.cal-access-more summary { min-height:36px; color:#64707c; font-size:13px; cursor:pointer; }
 .cal-person > div:first-child { display:grid; gap:3px; }
 .cal-access-switches { display:grid; gap:0; margin:14px 0; padding:0; border:0; }
 .cal-access-switches legend { font-size:13px; font-weight:700; margin-bottom:5px; }

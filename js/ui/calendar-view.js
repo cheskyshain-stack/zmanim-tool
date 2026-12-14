@@ -794,12 +794,12 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
       const view = dialog('<p>Your account can read messages and view the calendar. The shul administrator chooses your other tools.</p>'); view.title('Your access'); return;
     }
     const permissionSwitches = (permissions, id = '') => `<fieldset class="cal-access-switches"><legend>Tools</legend>${ACCOUNT_PERMISSIONS.map(item => `<label><span><strong>${calEscape(item.label)}</strong><small>${calEscape(item.description)}</small></span><input type="checkbox" role="switch" name="permission-${item.key}" data-account-permission="${item.key}"${id ? ` data-account="${escAttr(id)}"` : ''} ${permissions[item.key] ? 'checked' : ''}></label>`).join('')}</fieldset>`;
-    const view = dialog('<p>Everyone can read messages and view the calendar. Choose each person’s other tools below. Changes apply without changing their password.</p><div data-cal-users>Loading accounts…</div><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form><p role="status" class="cal-error"></p><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>' + previewBackupMarkup());
+    const view = dialog('<p role="status" class="cal-error" data-cal-access-status></p><section data-cal-access-list><div class="cal-people-toolbar"><input type="search" data-cal-people-search aria-label="Search people" placeholder="Search people…" autocomplete="off"><button type="button" data-cal-show-invite>+ Invite a person</button></div><div data-cal-users>Loading accounts…</div><details class="cal-access-more"><summary>History &amp; connections</summary><div class="cal-person-actions" data-cal-access-more></div></details>' + previewBackupMarkup() + '</section><section data-cal-person-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><div data-cal-person-detail></div></section><section data-cal-invite-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form></section><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>');
     bindPreviewBackup(view.el);
     view.title('People & access');
     view.el.classList.add('cal-access-dialog');
     const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'Sign-in history';
-    view.el.querySelector('header').after(historyButton);
+    view.el.querySelector('[data-cal-access-more]').append(historyButton);
     historyButton.addEventListener('click', () => { view.close(); openCalendarActivity({ dialog, timeZone: settings.timezone.id }); });
     if (!previewing()) {
       const inboxButton = document.createElement('button'); inboxButton.type = 'button'; inboxButton.textContent = 'LC Text connection'; inboxButton.dataset.calEmailImport = '';
@@ -815,7 +815,41 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
       smsButton.after(feedsButton);
       feedsButton.addEventListener('click', () => { view.close(); openCalendarMessageFeeds({ dialog, timeZone: settings.timezone.id }); });
     }
-    const status = view.el.querySelector('[role=status]');
+    const status = view.el.querySelector('[data-cal-access-status]');
+    const accounts = new Map();
+    let selectedAccount = '', listScroll = 0, returnPerson = '';
+    const panels = { list:view.el.querySelector('[data-cal-access-list]'), person:view.el.querySelector('[data-cal-person-panel]'), invite:view.el.querySelector('[data-cal-invite-panel]') };
+    function pane(name) {
+      for (const [key, element] of Object.entries(panels)) element.hidden = key !== name;
+      status.textContent = ''; view.el.querySelector('[data-cal-invitation]').hidden = true;
+    }
+    function showPeople() {
+      selectedAccount = ''; pane('list'); view.el.scrollTop = listScroll;
+      const row = [...view.el.querySelectorAll('[data-cal-person-open]')].find(button => button.dataset.calPersonOpen === returnPerson);
+      (row || view.el.querySelector('[data-cal-people-search]')).focus({preventScroll:true});
+    }
+    function drawPeople() {
+      const query = view.el.querySelector('[data-cal-people-search]').value.trim().toLocaleLowerCase();
+      const matches = [...accounts.values()].filter(account => (account.name + ' ' + account.email).toLocaleLowerCase().includes(query));
+      matches.sort((a,b) => a.name.localeCompare(b.name,undefined,{sensitivity:'base'}) || a.email.localeCompare(b.email));
+      view.el.querySelector('[data-cal-users]').innerHTML = matches.map(account => `<button type="button" class="cal-person-row" data-cal-person-open="${escAttr(account.id)}"><span><strong dir="auto">${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span>${account.pending ? '<small>Invitation pending</small>' : account.role === 'owner' ? '<small>Main admin</small>' : ''}</span><span class="cal-person-arrow" aria-hidden="true">›</span></button>`).join('') || '<p>No people found.</p>';
+      view.el.querySelectorAll('[data-cal-person-open]').forEach(button => button.addEventListener('click', () => {
+        listScroll = view.el.scrollTop; returnPerson = button.dataset.calPersonOpen; pane('person'); drawPerson(returnPerson); view.el.scrollTop = 0;
+        view.el.querySelector('[data-cal-person-panel] [data-cal-people-back]').focus({preventScroll:true});
+      }));
+    }
+    function drawPerson(id) {
+      const account = accounts.get(id); if (!account) { showPeople(); return; }
+      selectedAccount = id;
+      view.el.querySelector('[data-cal-person-detail]').innerHTML = `<article class="cal-account cal-person"><div><h3 dir="auto">${calEscape(account.name)}</h3><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin: full access' : account.pending ? 'Invitation pending' : 'Reading access included'}</small></div>${account.role !== 'owner' ? `${permissionSwitches(accountPermissions(account), account.id)}<p role="status" data-account-status></p><div class="cal-person-actions"><button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</article>`;
+      bindPerson();
+    }
+    view.el.querySelector('[data-cal-people-search]').addEventListener('input',drawPeople);
+    view.el.querySelectorAll('[data-cal-people-back]').forEach(button => button.addEventListener('click',showPeople));
+    view.el.querySelector('[data-cal-show-invite]').addEventListener('click', () => {
+      listScroll = view.el.scrollTop; returnPerson = ''; selectedAccount = ''; pane('invite'); view.el.scrollTop = 0;
+      view.el.querySelector('.cal-invite-form [name=name]').focus({preventScroll:true});
+    });
     const invitation = result => {
       const area = view.el.querySelector('[data-cal-invitation]'); area.hidden = false;
       area.querySelector('input').value = location.origin + '/messages/#invite=' + result.token;
@@ -823,10 +857,12 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     };
     const list = async () => {
       const result = await calendarRequest('/api/access'); if (!view.el.isConnected) return;
-      const accounts = new Map(result.users.map(account => [account.id, account]));
+      accounts.clear(); for (const account of result.users) accounts.set(account.id, account);
       keepPosition(view.el, () => {
-        view.el.querySelector('[data-cal-users]').innerHTML = result.users.map(account => `<article class="cal-account cal-person"><div><strong>${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin: full access' : account.pending ? 'Invitation pending' : 'Reading access included'}</small></div>${account.role !== 'owner' ? `${permissionSwitches(accountPermissions(account), account.id)}<p role="status" data-account-status></p><div class="cal-person-actions"><button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</article>`).join('');
+        drawPeople(); if (selectedAccount) drawPerson(selectedAccount);
       });
+    };
+    function bindPerson() {
       view.el.querySelectorAll('[data-account-permission][data-account]').forEach(control => control.addEventListener('change', async () => {
         const account = accounts.get(control.dataset.account), permissions = accountPermissions(account), key = control.dataset.accountPermission;
         const fieldset = control.closest('fieldset'), localStatus = control.closest('.cal-person').querySelector('[data-account-status]'); fieldset.disabled = true; localStatus.textContent = 'Saving access…';
@@ -837,16 +873,16 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
         } catch (error) {
           control.checked = permissions[key]; localStatus.textContent = error.message;
           if (error.status === 409) await list();
-        } finally { fieldset.disabled = false; if (control.isConnected) control.focus({ preventScroll: true }); }
+        } finally { fieldset.disabled = false; view.el.querySelector(`[data-account="${account.id}"][data-account-permission="${key}"]`)?.focus({preventScroll:true}); }
       }));
       view.el.querySelectorAll('[data-cal-revoke],[data-cal-reinvite]').forEach(button => button.addEventListener('click', async () => {
         const removing = !!button.dataset.calRevoke, id = button.dataset.calRevoke || button.dataset.calReinvite;
         if (!confirm(removing ? 'Remove this person’s account access?' : 'End this person’s sessions and create a new password invitation?')) return;
         button.disabled = true;
-        try { const result = await calendarRequest('/api/access/' + id, { method: removing ? 'DELETE' : 'POST' }); if (!removing) invitation(result); else status.textContent = 'Account access removed.'; await list(); }
+        try { const result = await calendarRequest('/api/access/' + id, { method: removing ? 'DELETE' : 'POST' }); await list(); if (!removing) { invitation(result); view.el.querySelector(`[data-cal-reinvite="${id}"]`)?.focus({preventScroll:true}); } else { showPeople(); status.textContent = 'Account access removed.'; } }
         catch (error) { status.textContent = error.message; button.disabled = false; }
       }));
-    };
+    }
     view.el.querySelector('form').addEventListener('submit', async event => {
       event.preventDefault(); const button = event.submitter; button.disabled = true;
       try {
