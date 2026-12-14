@@ -6205,3 +6205,28 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
 .luach-tool-arrow { margin-left:auto; color:#a18744; font:400 25px/1 Georgia,serif; }
 .luach-tool-owner { margin-top:6px; padding-top:16px; border-top:1px solid #e0ded3; }
 @media print { .luach-home-tools,.luach-tools-dialog { display:none!important; } }
+
+/* Tools open over the existing Home page, with one shared return path. */
+body.home-tools-open { overflow:hidden; }
+.luach-tools-dialog [hidden] { display:none!important; }
+.luach-tools-dialog.is-tool-screen[open] { display:flex; flex-direction:column; width:min(1400px,calc(100% - 32px)); height:calc(100dvh - 32px); max-height:none; padding:0; border:0; border-radius:16px; overflow:hidden; }
+.luach-tools-dialog.is-tool-screen > header { flex:none; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; min-height:64px; padding:8px 16px; background:#142b46; border-bottom:2px solid #cbb681; color:#fff; }
+.luach-tools-dialog.is-tool-screen h2 { font:700 22px/1.25 Georgia,serif; }
+.luach-tools-dialog.is-tool-screen .luach-tools-close { color:#fff; border-color:#b3975480; }
+.luach-tools-back { min-height:44px; padding:6px 8px; border:0; border-radius:8px; background:transparent; color:#f2e4be; font:600 13px/1.3 Arial,sans-serif; white-space:nowrap; }
+.luach-tools-back:hover { background:#ffffff12; }
+.luach-tools-dialog [data-tool-screen] { position:relative; flex:1; min-height:0; background:#faf7f0; }
+.luach-tool-frame { display:block; width:100%; height:100%; border:0; background:#faf7f0; opacity:0; pointer-events:none; }
+.luach-tool-frame.is-ready { opacity:1; pointer-events:auto; }
+.luach-tool-opening { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px; padding:24px; text-align:center; background:#faf7f0; color:#64707c; }
+.luach-tool-opening p { margin:0; }
+.luach-tool-opening button { min-height:44px; padding:8px 16px; border:1px solid #b39754; border-radius:10px; background:#fff; color:#142b46; font:600 14px Arial,sans-serif; }
+@media screen and (max-width:760px) {
+  .luach-tools-dialog.is-tool-screen[open] { inset:0; width:100%; height:100dvh; margin:0; border-radius:0; }
+  .luach-tools-dialog.is-tool-screen > header { padding:6px max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left)); padding-top:max(6px,env(safe-area-inset-top)); gap:8px; }
+  .luach-tools-dialog.is-tool-screen h2 { font-size:18px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .luach-tools-dialog.is-tool-screen[open] { animation:home-tool-arrive .18s ease-out; }
+  @keyframes home-tool-arrive { from { opacity:.7; transform:translateY(12px); } to { opacity:1; transform:none; } }
+}

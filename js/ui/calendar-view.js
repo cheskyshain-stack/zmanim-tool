@@ -406,10 +406,16 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     const requested = Number.isFinite(calendarSerial(target)) && dateAllowed(target);
     if (requested) { month = target.slice(0, 7); selected = target; }
     preferredDay = Number(selected.slice(8));
+    const wantsAccess = new URLSearchParams(location.search).get('access') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
+    // The Home tool opens account controls directly, without loading Calendar first.
+    if (wantsAccess && window.frameElement?.dataset.homeToolKey === 'access') {
+      const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
+      await access(); return;
+    }
     const loading = loadEvents();
     if (calendarRefresh?.focus) (updatesShell || container).querySelector('[data-cal-refresh]')?.focus({ preventScroll: true });
     await loading;
-    if (new URLSearchParams(location.search).get('access') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering) {
+    if (wantsAccess) {
       const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
       await access();
     }

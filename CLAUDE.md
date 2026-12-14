@@ -128,6 +128,18 @@ and its account controls. Recheck on return, account changes and while visible.
 Never embed account identity in the synchronous public home-opening script.
 tests/home-tools.cjs and tests/seats-pin-exceptions.cjs cover the homepage, exact PIN
 exceptions, old-session validation, scopes, socket checks and server sign-out.
+Selecting My tools now keeps Home mounted and opens the chosen tool in the same
+dialog with a shared navy title bar, Back to My tools and Close. Load only the selected
+same-origin page, preserve its own authentication, editing, downloads and printing,
+and hide its old site header on screen only. Wait for the actual tool before revealing
+it, including the direct People & access view, so loading and redirect pages do not flash.
+Keep ordinary links available for modified clicks. Browser Back returns through the
+tool list to Home. Warn before losing a message, screen or calendar draft; cancel
+keeps the open tool. Seating commits the current edit on home-tool-leave as well as
+pagehide. Detected revocation, sign-out and expiry remove the child page, even
+if it has a draft. Never warm private tool pages before a person selects one.
+Run tests/home-tools.cjs with SHUL_TV_SOURCE pointing to the matching TV checkout
+to include the real private screen and controls in the connected navigation checks.
 The TV lives on feature/tv-display in a different Cloudflare account. Shul Screen
 View at /tv/ requires the tv permission, including every live/offline data request.
 The former public IndexedDB and service-worker cache are retired and cleared.
