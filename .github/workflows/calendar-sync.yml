@@ -7,6 +7,7 @@ on:
       - 'worker/calendar/**'
       - 'js/account-permissions.js'
       - 'tests/account-permissions*'
+      - 'tests/seats-pin-exceptions.cjs'
       - 'js/calendar/simcha-*.js'
       - 'js/calendar/message-wording.js'
       - 'worker/traffic-calendar.js'
@@ -73,6 +74,8 @@ jobs:
         run: node tests/calendar-message-feeds.cjs
       - name: Verify independent account permissions and shared seating login
         run: node tests/account-permissions-service.cjs
+      - name: Verify restricted seating PIN exceptions and old session revocation
+        run: node tests/seats-pin-exceptions.cjs
       - name: Deploy only the existing calendar service
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.SHUL_SERVICES_DEPLOY_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}

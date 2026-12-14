@@ -106,13 +106,27 @@ reject stale saves, and never let a client create owner authority. Legacy role c
 and password resets still invalidate their sessions as before. The main owner always
 has full access. The seating service's SHUL_ACCOUNTS binding validates the same login
 on HTTP requests, incoming socket messages and outgoing broadcasts. Production
-SEATS_ACCOUNT_ACCESS_ONLY=true blocks every shared seating PIN and legacy seat token.
+SEATS_ACCOUNT_ACCESS_ONLY=true requires that account, except the temporary exact
+SEATS_PIN_NAMES profiles Yoel Mordechai Gottlieb and Rosenberg. Only these two may
+continue using the existing seating PIN and their unexpired stored PIN sessions.
+Normalize case and whitespace, never match part of a name. Check the allowlist on
+every HTTP/socket operation; all other old PIN sessions are denied. These exceptions
+grant seating only, never Yahrzeits, Messages, Calendar or TV. Do not change the PIN.
 Yahrzeit access uses its own switch with the same account and does not grant seating. data/seats-sync.json accounts:true opens
 Seats through the shul account, without another PIN. Gate /texts/ with scheduleMessages, /seats/ with seating and /yahrzeits/ with yahrzeits, rechecking on return and while open. Keep file-based offline
 schedule messages and legacy isolated Seats fixtures working. Never trust cached
 permissions as authorization. Verify independent combinations, direct requests,
 revocation, socket delivery and invitation controls with
 tests/account-permissions-service.cjs and tests/account-permissions-browser.cjs.
+The homepage shows My tools beside Info only after a private GET /api/session
+confirms extra account permissions, including calendar/messages-only managers.
+Regular reading accounts have no button. Keep this validation passive: do not pin
+a remembered login into the tab or open/read message feeds. The modal lists assigned
+tools only; owners also have People & access, linking directly to the Calendar tab
+and its account controls. Recheck on return, account changes and while visible.
+Never embed account identity in the synchronous public home-opening script.
+tests/home-tools.cjs and tests/seats-pin-exceptions.cjs cover the homepage, exact PIN
+exceptions, old-session validation, scopes, socket checks and server sign-out.
 The TV lives on feature/tv-display in a different Cloudflare account. Shul Screen
 View at /tv/ requires the tv permission, including every live/offline data request.
 The former public IndexedDB and service-worker cache are retired and cleared.

@@ -167,9 +167,9 @@ async function startChrome(profile,width) {
           if (scenario.lateSignIn) assert(!calls.some(call=>call.path==='/api/announcements'),'A prepared sign-in page cannot fetch private messages');
         } else if (mode === 'fallback') {
           await waitFor(() => calendarRequests.length > 0);
-          assert(calls.every(call=>call.method==='GET'&&call.path==='/api/announcements/status'),'Fallback prepares public files and the visible homepage badge only');
+          assert(calls.every(call=>call.method==='GET'&&['/api/announcements/status','/api/session'].includes(call.path)),'Fallback prepares public files, the homepage badge and verified tool permissions only');
         }
-        if(mode==='save-data'){await new Promise(resolve=>setTimeout(resolve,600));assert.equal(calendarRequests.length,0);assert(calls.every(call=>call.method==='GET'&&call.path==='/api/announcements/status'),'Save Data avoids preloading while allowing the visible homepage badge');}
+        if(mode==='save-data'){await new Promise(resolve=>setTimeout(resolve,600));assert.equal(calendarRequests.length,0);assert(calls.every(call=>call.method==='GET'&&['/api/announcements/status','/api/session'].includes(call.path)),'Save Data avoids preloading while allowing the homepage badge and tool permissions');}
         if(scenario.expires)await new Promise(resolve=>setTimeout(resolve,Math.max(0,expires-Date.now()+150)));
         if(scenario.signout)signout=true;
         if(scenario.lateSignIn || scenario.switchTo) {

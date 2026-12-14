@@ -2,7 +2,7 @@ import { escAttr, escText } from '../util.js';
 import { shulSessionExpiration } from '../session-expiration.js';
 import { seatsRedirectProfile } from './access.js';
 import { requireAccountAccess, watchAccountAccess } from '../account-access.js';
-import { calendarSession, calendarSessionWasCleared, calendarRequest } from '../calendar/api.js';
+import { calendarSession, calendarSessionWasCleared, calendarRequest, restoreCalendarSession } from '../calendar/api.js';
 
 export const SEATS_SESSION_KEY = 'lakewood-commons-seats-session-v1';
 export const SEATS_UNLOCK_KEY = 'lakewood-commons-seats-unlock';
@@ -50,12 +50,12 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
   const keys = requireOnline ? yahrzeitSessionKeys : seatsSessionKeys;
   const { sessionKey, onlineKey } = keys;
   const savedSession = storedSession(sessionKey);
-  let endpoint = '', configError = '', accounts = false;
+  let endpoint = '', configError = '', accounts = false, pinAccess = false;
   try {
     const response = await fetch('/data/seats-sync.json', { cache: 'no-store' });
     if (!response.ok) throw new Error();
     const config = await response.json();
-    accounts = config.accounts === true;
+    accounts = config.accounts === true; pinAccess = config.pinAccess === true && !requireOnline;
     if (config.endpoint) {
       const url = new URL(config.endpoint);
       if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error();
@@ -64,25 +64,27 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
   } catch { endpoint = savedSession?.endpoint || ''; configError = 'Could not connect to the website. Check your connection and try again.'; }
   if (accounts || savedSession?.account) {
     const permission = requireOnline ? 'yahrzeits' : 'seating';
-    const account = await requireAccountAccess(root, permission);
-    if (!account) return null;
-    const session = { version: 1, account: true, name: account.user.name, token: account.token, expires: account.expires, endpoint };
-    if (!requireOnline && await seatsRedirectProfile(session.name)) return null;
-    persist(session, keys); document.body.classList.remove('seats-locked');
-    const auth = seatsWatchSession(session, keys);
-    const stopAccessWatch = watchAccountAccess(root, permission, account, () => auth.lock());
-    const accountChanged = event => { if (calendarSessionWasCleared(event)) auth.lock(); };
-    window.addEventListener('storage', accountChanged);
-    const check = () => { if (calendarSession()?.token !== account.token) auth.lock(); };
-    window.addEventListener('focus', check);
-    return { ...auth, signOut: async () => {
-      stopAccessWatch();
-      try { await calendarRequest('/api/session', { method: 'DELETE' }); } catch { /* Local sign-out still works offline. */ }
-      calendarSession(null); auth.lock();
-    } };
+    const account = requireOnline || !pinAccess || restoreCalendarSession() ? await requireAccountAccess(root, permission, { quiet: pinAccess }) : null;
+    if (!account && !pinAccess) return null;
+    if (account) {
+      const session = { version: 1, account: true, name: account.user.name, token: account.token, expires: account.expires, endpoint };
+      if (!requireOnline && await seatsRedirectProfile(session.name)) return null;
+      persist(session, keys); document.body.classList.remove('seats-locked');
+      const auth = seatsWatchSession(session, keys);
+      const stopAccessWatch = watchAccountAccess(root, permission, account, () => auth.lock());
+      const accountChanged = event => { if (calendarSessionWasCleared(event)) auth.lock(); };
+      window.addEventListener('storage', accountChanged);
+      const check = () => { if (calendarSession()?.token !== account.token) auth.lock(); };
+      window.addEventListener('focus', check);
+      return { ...auth, signOut: async () => {
+        stopAccessWatch();
+        try { await calendarRequest('/api/session', { method: 'DELETE' }); } catch { /* Local sign-out still works offline. */ }
+        calendarSession(null); auth.lock();
+      } };
+    }
   }
   if (requireOnline && !endpoint) throw new Error(configError || 'The shared yahrzeit calendar is unavailable. Reload to try again.');
-  let session = savedSession, profile = session?.name || '';
+  let session = savedSession?.account ? null : savedSession, profile = session?.name || '';
   try {
     const saved = JSON.parse(localStorage.getItem('lakewood-commons-seats-shared-v1') || 'null');
     if (!requireOnline && !profile && typeof saved?.profile === 'string') profile = saved.profile;
@@ -95,9 +97,17 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
       else if (!endpoint && !configError && sessionStorage.getItem(SEATS_UNLOCK_KEY) === 'open') session = { version: 1, name: profile || 'Organizer', endpoint, expires: shulSessionExpiration(Date.now()) };
     }
   } catch { /* A malformed old session returns to the entry form. */ }
+  if (pinAccess && session) {
+    try {
+      const response = await fetch(endpoint + '/api/info', { headers: { Authorization: 'Bearer ' + session.token }, cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok || result.pinAccess !== true) session = null;
+      else session = { ...session, name: result.name, expires: result.expires };
+    } catch { session = null; }
+  }
   if (!seatsSessionValid(session, endpoint)) {
     document.body.classList.add('seats-locked');
-    root.innerHTML = `<section class="seats-lock no-print"><img class="seats-lock-photo" src="/assets/shul-240.jpg" alt="" width="240" height="141"><h1>${escText(title)}</h1><p>${escText(intro)}</p><form id="seats-unlock"><label for="seats-name">Your name</label><input id="seats-name" name="name" value="${escAttr(profile)}" maxlength="60" autocomplete="name" required><label for="seats-pin">PIN</label><input id="seats-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{${requireOnline ? '6,8' : '4,8'}}" maxlength="8" autocomplete="off" required aria-describedby="pin-message"><button class="primary" type="submit">Open ${escText(title)}</button><p id="pin-message" role="status" aria-live="polite"></p></form></section>`;
+    root.innerHTML = `<section class="seats-lock no-print"><img class="seats-lock-photo" src="/assets/shul-240.jpg" alt="" width="240" height="141"><h1>${escText(title)}</h1><p>${escText(intro)}</p><form id="seats-unlock"><label for="seats-name">Your name</label><input id="seats-name" name="name" value="${escAttr(profile)}" maxlength="60" autocomplete="name" required><label for="seats-pin">PIN</label><input id="seats-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{${requireOnline ? '6,8' : '4,8'}}" maxlength="8" autocomplete="off" required aria-describedby="pin-message"><button class="primary" type="submit">Open ${escText(title)}</button><p id="pin-message" role="status" aria-live="polite"></p></form>${pinAccess ? '<p class="field-note">PIN sign-in is limited to approved seating organizers.</p><p><a href="/messages/?return=%2Fseats%2F">Sign in with your shul account</a></p>' : ''}</section>`;
     if (configError) root.querySelector('#pin-message').textContent = configError;
     session = await new Promise(resolve => root.querySelector('form').addEventListener('submit', async event => {
       event.preventDefault();
@@ -120,7 +130,7 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
           result = { name, expires: shulSessionExpiration(Date.now()) };
         }
         if (!requireOnline && await seatsRedirectProfile(name)) { resolve(null); return; }
-        resolve({ ...result, name, endpoint, version: 1 });
+        resolve({ ...result, name: result.name || name, endpoint, version: 1 });
       } catch (error) {
         message.textContent = error instanceof TypeError || error instanceof SyntaxError ? 'Could not connect. Check your connection and try again.' : error.message;
         root.querySelector('#seats-pin').focus({ preventScroll: true });
@@ -129,7 +139,12 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
   }
   if (!session) return null;
   persist(session, keys); document.body.classList.remove('seats-locked');
-  return seatsWatchSession(session, keys);
+  const auth = seatsWatchSession(session, keys);
+  if (!pinAccess) return auth;
+  return { ...auth, signOut: async () => {
+    try { await fetch(endpoint + '/api/session', { method: 'DELETE', headers: { Authorization: 'Bearer ' + session.token }, cache: 'no-store' }); } catch { /* Local sign-out still works offline. */ }
+    auth.lock();
+  } };
 }
 
 function seatsWatchSession(session, keys) {

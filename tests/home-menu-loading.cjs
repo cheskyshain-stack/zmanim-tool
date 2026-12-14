@@ -35,7 +35,7 @@ const server = http.createServer((req, res) => {
       const button = page.locator('#main [data-community-calendar]');
       await button.waitFor({ state: 'visible' });
       assert.equal(await button.getAttribute('href'), '/messages/');
-      assert.equal(await button.locator('.luach-item-title').innerText(), 'Shul Messages');
+      assert.equal(await button.locator('.luach-item-title').innerText(), 'Shul Updates');
       assert.equal(await button.locator('svg.luach-item-icon path').count(), 2, 'Message bubble is present before application code');
       assert.equal(await page.locator('#main a[href="/calendar/"], #main a[href="/privacy/google-calendar/"]').count(), 0);
       assert.equal(await page.locator('#main .luach-menu a').count(), 3);
@@ -49,7 +49,7 @@ const server = http.createServer((req, res) => {
       if (mode === 'no-javascript') {
         await button.click();
         await page.waitForURL('**/messages/');
-        assert.equal(await page.locator('.cal-site-title').innerText(), 'Shul Messages', 'The initial link works without the application');
+        assert.equal(await page.locator('.cal-site-title').innerText(), 'Shul Updates', 'The initial link works without the application');
       } else {
         release();
         await page.locator('#main[data-home-ready="1"]').waitFor();

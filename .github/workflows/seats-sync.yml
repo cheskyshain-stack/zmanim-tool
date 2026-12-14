@@ -79,6 +79,11 @@ jobs:
           const login=await fetch(process.env.SEATS_API_URL+'/api/session',{method:'POST',headers,body:JSON.stringify({name:'Activation check',pin:privatePin})});
           assert.equal(login.status,403,'A PIN must not bypass account-controlled seating access.');
           assert.equal((await login.json()).code,'account-required');
+          for (const name of ['Yoel Mordechai Gottlieb','Rosenberg']) {
+            const approved=await fetch(process.env.SEATS_API_URL+'/api/session',{method:'POST',headers,body:JSON.stringify({name,pin:'not-a-pin'})});
+            assert.equal(approved.status,401,'Only the two approved profiles reach PIN validation.');
+            await approved.body.cancel();
+          }
           const forged=await fetch(process.env.SEATS_API_URL+'/api/plans',{headers:{...headers,Authorization:'Bearer '+'0'.repeat(64)}});
           assert.equal(forged.status,401,'The bound account service must reject an invalid account.');
           const yahrzeitPin=await fetch(process.env.SEATS_API_URL+'/api/session',{method:'POST',headers,body:JSON.stringify({name:'Activation check',pin:privatePin,scope:'yahrzeits'})});
@@ -112,7 +117,7 @@ jobs:
           git pull --ff-only origin main
           node --input-type=module <<'JS'
           import fs from 'node:fs';
-          fs.writeFileSync('data/seats-sync.json',JSON.stringify({endpoint:process.env.SEATS_API_URL,accounts:true})+'\n');
+          fs.writeFileSync('data/seats-sync.json',JSON.stringify({endpoint:process.env.SEATS_API_URL,accounts:true,pinAccess:true})+'\n');
           JS
           if ! git diff --quiet -- data/seats-sync.json; then
             git config user.name 'github-actions[bot]'

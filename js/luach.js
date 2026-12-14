@@ -31,6 +31,7 @@ import { preloadCalendar } from './calendar-preload.js';
 import { siteInfoDialogHtml, siteFooterHtml, wireSiteInfo } from './site-info.js';
 import { installFeedbackBadges } from './feedback-badges.js';
 import { installUpdatesBadges } from './updates-badges.js';
+import { installHomeTools } from './home-tools.js';
 import { createHomeCard } from './home-card.js';
 const { nextUpHtml, untilNextChange, markNextInline } = createHomeCard({ clock, meridiem, howFar, candleCountdown, escAttr, hebrewLang });
 
@@ -39,6 +40,7 @@ enableWebsitePreview(location.search);
 const main = document.getElementById('main');
 installFeedbackBadges(main);
 installUpdatesBadges(main);
+installHomeTools(main);
 /** Which week /week/ is currently showing, moved by Previous/This week/Next - see
  *  renderWeekPage. Module level rather than a closure inside it so a stale-tab reload
  *  (watchForStaleTab, saveRestorePoint) can read it without renderWeekPage knowing that

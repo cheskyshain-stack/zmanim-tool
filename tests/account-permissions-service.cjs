@@ -5,10 +5,11 @@ const runtime=path.resolve(__dirname,'../worker/calendar');
 const {build}=require(require.resolve('esbuild',{paths:[runtime]}));
 const {Miniflare,convertV4MiniflareOptions}=require(require.resolve('miniflare',{paths:[runtime]}));
 const empty={calendar:false,messages:false,scheduleMessages:false,seating:false,yahrzeits:false,tv:false};
-async function createAccountFixture(origin){
+async function createAccountFixture(origin,options={}){
  const calendar=await createMessagesFixture(origin);await calendar.configure({CALENDAR_MESSAGE_IMPORT_ENABLED:'false',CALENDAR_REMINDERS_ENABLED:'false',GOOGLE_CALENDAR_ENABLED:'false'});
  const bundle=await build({entryPoints:[path.resolve(__dirname,'../worker/seats/worker.js')],bundle:true,format:'esm',platform:'browser',write:false});
- const seats=new Miniflare(convertV4MiniflareOptions({name:'account-seats-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,SEATS_ACCOUNT_ACCESS_ONLY:'true'},serviceBindings:{SHUL_ACCOUNTS:request=>calendar.backend.dispatchFetch(request)},durableObjects:{SEATS_WORKSPACE:{className:'SeatsWorkspace',useSQLite:true}}}));await seats.ready;
+ const seatsOptions={name:'account-seats-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,SEATS_ACCOUNT_ACCESS_ONLY:'true',SEATS_PIN_NAMES:JSON.stringify(options.pinNames||[]),SEATS_PRIVATE_PIN:options.pinNames?.length?'654321':''},serviceBindings:{SHUL_ACCOUNTS:request=>calendar.backend.dispatchFetch(request)},durableObjects:{SEATS_WORKSPACE:{className:'SeatsWorkspace',useSQLite:true}}};
+ const seats=new Miniflare(convertV4MiniflareOptions(seatsOptions));await seats.ready;
  const seatCall=async(route,method='GET',body,token)=>{
   const response=await seats.dispatchFetch((await seats.ready).origin+route,{method,headers:{Origin:origin,...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
   return {status:response.status,body:await response.json()};
@@ -18,7 +19,7 @@ async function createAccountFixture(origin){
   const account=await calendar.call('/api/invitations/claim','POST',{token:invitation.body.token,password:calendar.password});assert.equal(account.status,200);return account.body;
  };
  const grant=async(account,permissions,revision)=>calendar.call('/api/access/'+account.user.id+'/permissions','POST',{permissions:{...empty,...permissions},revision:revision??(await calendar.call('/api/session','GET',null,account.token)).body.user.accessRevision},calendar.owner.token);
- return {...calendar,seats,seatCall,invite,grant,async dispose(){await seats.dispose();await calendar.backend.dispose();}};
+ return {...calendar,seats,seatCall,invite,grant,async configureSeats(bindings){Object.assign(seatsOptions.bindings,bindings);await seats.setOptions(convertV4MiniflareOptions(seatsOptions));await seats.ready;},async dispose(){await seats.dispose();await calendar.backend.dispose();}};
 }
 module.exports={createAccountFixture,empty};
 async function verify(){
