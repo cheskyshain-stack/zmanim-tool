@@ -1043,12 +1043,12 @@ const isReckoned = (times) => times.length > 1 && times.every((t) => t.name);
  *
  *  Shared so the two posters cannot drift apart on the parts that are the shul rather than
  *  the occasion. */
-function posterShell(settings, body, legend = [], { dense = false, pair = false, landscape = false, chartHead = false, onepage = false, sukkos = false, vasikin = false, modernVasikin = false, both = false, chanukah = false, halfpage = false, shacharis = false, asaraDetailed = false, rainNotice = false } = {}) {
+function posterShell(settings, body, legend = [], { dense = false, pair = false, landscape = false, chartHead = false, onepage = false, sukkos = false, vasikin = false, modernVasikin = false, both = false, chanukah = false, halfpage = false, shacharis = false, asara = false, asaraDetailed = false, rainNotice = false } = {}) {
   const rabbi = String(settings.headerRabbiLine || '').split('\n').filter(Boolean);
   const cls = `poster${dense ? ' is-dense' : ''}${pair ? ' is-pair' : ''}`
     + `${landscape ? ' is-landscape' : ''}${chartHead ? ' is-chart-head' : ''}`
     + `${onepage ? ' is-onepage' : ''}${sukkos ? ' is-sukkos' : ''}${vasikin ? ' is-vasikin' : ''}`
-    + `${modernVasikin ? ' is-modern-vasikin' : ''}${both ? ' is-both' : ''}${chanukah ? ' is-chanukah' : ''}${halfpage ? ' is-halfpage' : ''}${shacharis ? ' is-shacharis' : ''}${asaraDetailed ? ' is-asara-detailed' : ''}${rainNotice ? ' is-rain-notice' : ''}`;
+    + `${modernVasikin ? ' is-modern-vasikin' : ''}${both ? ' is-both' : ''}${chanukah ? ' is-chanukah' : ''}${halfpage ? ' is-halfpage' : ''}${shacharis ? ' is-shacharis' : ''}${asara ? ' is-asara' : ''}${asaraDetailed ? ' is-asara-detailed' : ''}${rainNotice ? ' is-rain-notice' : ''}`;
   const wordmark = `<img class="poster-wordmark" src="/assets/logo-text.png"
          alt="${escAttr(settings.shulName)}"${hebrewLang(settings.shulName)} width="1776" height="237">
     <div class="poster-subtitle"${hebrewLang(settings.headerSubtitle)}>${escAttr(settings.headerSubtitle)}</div>`;
@@ -1769,7 +1769,9 @@ function halfPageShell(poster, settings, title, sections, { asara = false, chanu
   const address = String(settings.footerAddress || '').trim().replace(/\s+(?=\d)/, '\n');
   const legend = shacharis ? (address ? [{ dir: 'ltr', text: address }] : [])
     : [...(poster.legend || []), { dir: 'ltr', text: ONEPAGE_TEXT.rounded }];
-  const html = posterShell(settings, body, legend, { onepage: true, chartHead: true, halfpage: true, shacharis, asaraDetailed: asara && asaraShacharis === 'locations' });
+  const html = posterShell(settings, body, legend, { onepage: true, chartHead: true, halfpage: true, shacharis,
+    asara: title === ASARA_TEXT.title || title === ASARA_TEXT.fridayTitle,
+    asaraDetailed: asara && asaraShacharis === 'locations' });
   if (standalone) return html;
   return `<div class="poster-half-sheet${chosenCopiesPerPage === 2 ? ' is-two-copies' : ''}">${html.repeat(chosenCopiesPerPage)}</div>`;
 }

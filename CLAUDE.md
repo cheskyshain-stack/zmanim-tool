@@ -545,6 +545,10 @@ these proportions to `.page`; weekly cards and posters retain their own header s
 The shared Rav block is 7pt bold with the same configured two-line wording, right-aligned
 beside the centered shul name on charts, weekly pages and every poster design. It does not
 scale with the schedule's body type. Framed posters put it above their decorative rule.
+New-design Asara B'Teves half-sheets, including the morning and written-location variants,
+use a smaller 5.5pt bold Rav block. Keep the same wording and right alignment; other
+letterheads retain 7pt. Identify the occasion explicitly, since other fast-day handouts
+share the Asara schedule body.
 Community subtitles are always bold, 2.75pt above body size with an 8.5pt minimum;
 framed posters use 16pt. Weekly and handout name/photo sizes are reduced by 10%,
 other poster headers by 15%, independently of the existing chart proportions above.
