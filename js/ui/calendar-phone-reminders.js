@@ -106,16 +106,43 @@ function showReminderSchedule(container, endpoint, initial, onSaved) {
   });
 }
 
+function installHelp() {
+  const direct = window.self === window.top && location.pathname === '/messages/';
+  return `<details class="cal-install-help"><summary>How to add this as an app</summary>
+    ${direct ? '' : '<p>First, open <a href="/messages/" target="_top">Shul Updates</a>.</p>'}
+    <div class="cal-install-devices" role="group" aria-label="Your phone"><button type="button" data-install-device="apple" aria-pressed="false">iPhone / iPad</button><button type="button" data-install-device="android" aria-pressed="false">Android</button></div>
+    <div data-install-steps="apple" hidden><ol>
+      <li>Open Shul Updates in <strong>Safari</strong>.</li>
+      <li>Tap <strong>Share</strong> (the square with an upward arrow). If you don’t see it, tap <strong>•••</strong>, then <strong>Share</strong>.</li>
+      <li>Scroll down and tap <strong>Add to Home Screen</strong>. If it’s missing, tap <strong>Edit Actions</strong> to add it.</li>
+      <li>If <strong>Open as Web App</strong> appears, turn it on. Tap <strong>Add</strong>.</li>
+      <li>Open the <strong>Shul Updates</strong> icon on your Home Screen. Sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
+    </ol><p class="cal-form-note">iPhone and iPad alerts need iOS / iPadOS 16.4 or later. If you opened this inside another app, use its menu to open it in Safari first.</p></div>
+    <div data-install-steps="android" hidden><ol>
+      <li>Open Shul Updates in <strong>Chrome</strong>.</li>
+      <li>Tap the <strong>⋮</strong> menu at the top right.</li>
+      <li>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>, then confirm <strong>Install</strong> or <strong>Add</strong>.</li>
+      <li>Open the <strong>Shul Updates</strong> icon on your Home Screen or in your apps. Sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
+    </ol><p class="cal-form-note">If Chrome shows Create shortcut, that adds a Home Screen shortcut. For alerts, open it in Chrome.</p></div>
+  </details>`;
+}
+
 export async function openCalendarPhoneReminders(dialog, publicKey, schedules = false, mode = 'simcha') {
   const messages = mode === 'messages', setting = messages ? 'message alerts' : 'phone reminders';
   const description = messages ? 'Get a notification on this phone when the Shul posts a new message. Sound follows your phone’s notification settings.'
     : schedules ? 'Get phone alerts for simchos. The default is 9:00 a.m. New York time, on the day of the simcha or on Friday for Shabbos. These settings apply to this device.' : 'Get a phone notification at 9:00 a.m. New York time on mornings when a simcha reminder is scheduled. This setting applies to this device.';
   const view = dialog(`<div class="cal-form"><div data-reminder-schedule hidden></div><p data-reminder-description>${description}</p>
     <div data-reminder-delivery hidden><p data-reminder-next class="cal-form-note"></p><p data-reminder-last class="cal-form-note" hidden></p></div>
-    <button type="button" data-reminder-test hidden>Send test alert</button><button type="button" class="cal-primary" disabled>Turn on ${setting}</button><p role="status" aria-live="polite"></p></div>`);
+    <button type="button" data-reminder-test hidden>Send test alert</button><button type="button" class="cal-primary" disabled>Turn on ${setting}</button><p role="status" aria-live="polite"></p>${messages ? installHelp() : ''}</div>`);
   view.title(messages ? 'Message alerts' : 'Phone reminders');
   const status = view.el.querySelector('[role=status]'), button = view.el.querySelector('.cal-primary');
   const test = view.el.querySelector('[data-reminder-test]'), delivery = view.el.querySelector('[data-reminder-delivery]');
+  const showDevice = device => {
+    view.el.querySelectorAll('[data-install-device]').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.installDevice === device)));
+    view.el.querySelectorAll('[data-install-steps]').forEach(item => { item.hidden = item.dataset.installSteps !== device; });
+  };
+  showDevice(/Android/i.test(navigator.userAgent) ? 'android' : 'apple');
+  view.el.querySelectorAll('[data-install-device]').forEach(item => item.addEventListener('click',() => showDevice(item.dataset.installDevice)));
   if (!supported()) {
     status.textContent = 'On iPhone or iPad, add Shul Updates to your Home Screen and open it from its icon. On Android, open it in Chrome.';
     return;

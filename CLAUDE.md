@@ -550,6 +550,13 @@ CDP `Page.getInstallabilityErrors` names the reason a site will not install, and
 be run in a persistent profile or the only answer you get is `in-incognito`.
 The private Calendar uses standalone on iPhone as well so its Home Screen app
 can receive opt-in phone reminders. It has no print action. Keep its separate identity.
+Message alerts includes a collapsed How to add this as an app guide, available even
+when browser push is unsupported. Show iPhone/iPad Safari or Android Chrome steps
+according to the device, with buttons to switch. Include Safari's More/Share path,
+Add to Home Screen, Open as Web App when offered, and returning through the app
+icon to opt in to alerts. Tools/admin users get a link to the direct Shul Updates
+page so they install its existing app identity. Reading the guide must not request
+notification permission or change any phone subscription.
 The public HTML `theme-color` remains cream (`#faf7f0`) for browser tabs and older
 installed app copies. The manifest `theme_color` is navy (`#142b46`), with the cream
 `background_color` retained. Keep the public head's `color-scheme: light` and the

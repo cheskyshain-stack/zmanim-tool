@@ -165,6 +165,14 @@
 .cal-form-actions, .cal-backup-actions { display:flex; flex-wrap:wrap; gap:.65rem; }
 .cal-form-note { margin:0; font-size:.75rem; line-height:1.55; color:#77807f; }
 .cal-form [role=status] { margin:0; }
+.cal-install-help { padding-top:.6rem; border-top:1px solid #dedccf; font-size:.9rem; }
+.cal-install-help summary { min-height:44px; align-content:center; cursor:pointer; color:#142b46; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+.cal-install-help a { color:#142b46; }
+.cal-install-devices { display:flex; gap:.5rem; margin:.6rem 0; }
+.cal-install-devices button { flex:1; font-size:.85rem; }
+.cal-install-devices button[aria-pressed=true] { background:#efe4bd; border-color:#a88c47; }
+.cal-install-help ol { margin:.75rem 0; padding-inline-start:1.4rem; }
+.cal-install-help li { margin-bottom:.65rem; }
 .cal-reminder-schedule { gap:.65rem; }
 .cal-reminder-schedule fieldset { min-width:0; padding:0; margin:0; border:0; }
 .cal-form .cal-reminder-toggle { position:relative; flex-direction:row; align-items:center; justify-content:space-between; min-height:44px; cursor:pointer; }
