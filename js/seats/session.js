@@ -75,9 +75,9 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
     window.addEventListener('storage', accountChanged);
     const check = () => { if (calendarSession()?.token !== account.token) auth.lock(); };
     window.addEventListener('focus', check);
-    return { ...auth, signOut: () => {
+    return { ...auth, signOut: async () => {
       stopAccessWatch();
-      calendarRequest('/api/session', { method: 'DELETE' }).catch(() => {});
+      try { await calendarRequest('/api/session', { method: 'DELETE' }); } catch { /* Local sign-out still works offline. */ }
       calendarSession(null); auth.lock();
     } };
   }
