@@ -61,7 +61,7 @@ async function handle(req, env) {
   const url = new URL(req.url);
   let path = url.pathname, who;
   if (['/tv/api/public', '/tv/api/offline'].includes(path)) {
-    who = await shulActor(req);
+    who = await shulActor(req, 'tvView');
     path = url.pathname = path.replace('/tv/api/', '/api/display/');
     req = new Request(url, req);
   }
@@ -85,7 +85,7 @@ async function handle(req, env) {
   const currentCalendar = async () => scheduleCalendar(await loadCongregationSchedule(req));
   if (path === '/api/display/offline' && req.method === 'GET') {
     who ||= env.LOCAL_DEVELOPMENT === 'true' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-      ? { expires: Date.now() + 60000 } : await shulActor(req);
+      ? { expires: Date.now() + 60000 } : await shulActor(req, 'tvView');
     const at=new Date().toISOString();
     const [items, appearance, published] = await Promise.all([
       publicSourceItems(env.DB, at), readAppearance(env.DB), loadCongregationSchedule(req),
@@ -94,7 +94,7 @@ async function handle(req, env) {
   }
   if (path === "/api/display/public" && req.method === "GET") {
     who ||= env.LOCAL_DEVELOPMENT === 'true' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-      ? { expires: Date.now() + 60000 } : await shulActor(req);
+      ? { expires: Date.now() + 60000 } : await shulActor(req, 'tvView');
     const at = new Date().toISOString();
     const [items, appearance, calendar] = await Promise.all([
       publicSourceItems(env.DB, at), readAppearance(env.DB), currentCalendar(),

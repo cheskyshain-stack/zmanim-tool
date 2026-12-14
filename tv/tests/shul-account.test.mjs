@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.js';
+import { shulActor } from '../src/auth.js';
+
+test('screen viewing uses a separate grant and cannot enter management', async () => {
+  const realFetch=globalThis.fetch,token='b'.repeat(64),origin='https://baismedrashoflakewoodcommons.org';
+  globalThis.fetch=async url=>String(url).endsWith('/api/tools/tvView')?Response.json({tool:'tvView',email:'reader@example.test',expires:Date.now()+60000}):Response.json({error:'No management'},{status:403});
+  try{
+    const headers={Authorization:'Bearer '+token,Origin:origin,'X-Display-Request':'1','Content-Type':'application/json'};
+    const reader=await shulActor(new Request(origin+'/tv/api/public',{headers}),'tvView');assert.deepEqual(reader.capabilities,[]);
+    for(const [path,method]of [['me','GET'],['items','POST'],['appearance','PUT']])assert.equal((await worker.fetch(new Request(origin+'/tv/controls/api/admin/'+path,{method,headers,...(method==='GET'?{}:{body:'{}'})}),{})).status,403);
+  }finally{globalThis.fetch=realFetch;}
+});
 
 test('shared shul login is checked per request and cannot manage account grants', async () => {
   const realFetch=globalThis.fetch, token='a'.repeat(64), origin='https://baismedrashoflakewoodcommons.org';

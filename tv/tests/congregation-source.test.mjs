@@ -34,7 +34,7 @@ test('live and offline TV schedules follow the congregation’s published settin
   const requested = [];
   let available = true;
   t.mock.method(globalThis, 'fetch', async url => {
-    if(String(url).includes('zmanim-calendar.cheskyshain.workers.dev/api/tools/tv'))return Response.json({tool:'tv',email:'synthetic@example.test',expires:Date.now()+60000});
+    if(String(url).includes('zmanim-calendar.cheskyshain.workers.dev/api/tools/tvView'))return Response.json({tool:'tvView',email:'synthetic@example.test',expires:Date.now()+60000});
     requested.push(url);
     return available ? Response.json(latest) : new Response('', { status: 503 });
   });
