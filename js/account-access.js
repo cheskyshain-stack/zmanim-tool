@@ -6,9 +6,10 @@ export const accountSignInLink = path => '/messages/?return=' + encodeURICompone
 export const accountReturnPath = value => ['/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/'].includes(value) ? value : '';
 
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
-export async function requireAccountAccess(root, permission) {
+export async function requireAccountAccess(root, permission, { quiet = false } = {}) {
   const path = location.pathname;
   const show = (title, message, action = 'Open Shul Updates', href = '/messages/') => {
+    if (quiet) return;
     root.innerHTML = `<section class="account-gate"><h2>${escText(title)}</h2><p>${escText(message)}</p><a href="${href}">${escText(action)}</a></section>`;
   };
   const session = restoreCalendarSession();

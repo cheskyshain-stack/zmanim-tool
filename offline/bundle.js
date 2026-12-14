@@ -317,9 +317,10 @@ const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path
 const accountReturnPath = value => ['/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/'].includes(value) ? value : '';
 
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
-async function requireAccountAccess(root, permission) {
+async function requireAccountAccess(root, permission, { quiet = false } = {}) {
   const path = location.pathname;
   const show = (title, message, action = 'Open Shul Updates', href = '/messages/') => {
+    if (quiet) return;
     root.innerHTML = `<section class="account-gate"><h2>${escText(title)}</h2><p>${escText(message)}</p><a href="${href}">${escText(action)}</a></section>`;
   };
   const session = restoreCalendarSession();
@@ -6140,6 +6141,10 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     const loading = loadEvents();
     if (calendarRefresh?.focus) (updatesShell || container).querySelector('[data-cal-refresh]')?.focus({ preventScroll: true });
     await loading;
+    if (new URLSearchParams(location.search).get('access') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering) {
+      const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
+      await access();
+    }
     if (openMessages && !disposed && user === session.user) {
       openMessages = false;
       const url = new URL(location.href);

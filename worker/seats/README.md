@@ -1,9 +1,19 @@
 Production access now uses the shared shul login. `SEATS_ACCOUNT_ACCESS_ONLY=true`
 validates each seating or Yahrzeit request through the existing `SHUL_ACCOUNTS`
 service binding. The owner assigns these tools independently under People & access.
-Both PIN sign-ins and old PIN sessions are rejected in this mode. Existing charts,
-names and yahrzeit records stay in their current Durable Object. The PIN behavior
-below remains available only in explicitly configured legacy local fixtures.
+Only the exact names in `SEATS_PIN_NAMES` may also use the existing seating PIN.
+The temporary production exceptions are Yoel Mordechai Gottlieb and Rosenberg.
+Case and repeated whitespace are normalized; partial names do not match. Their
+unexpired old PIN sessions remain valid. Every other old PIN session is rejected.
+The server checks the current allowlist on every request and socket operation;
+removing a name revokes that exception. PIN sessions never grant Yahrzeit or central
+account permissions. PIN sign-out deletes the server session and closes its sockets.
+`data/seats-sync.json` has `accounts:true,pinAccess:true` so assigned shul accounts
+still open directly, while approved PIN organizers keep the name/PIN entry form.
+Existing charts, names and yahrzeit records stay in their current Durable Object.
+The unrestricted PIN behavior below remains available only in explicitly configured
+legacy local fixtures. Verify both modes with `tests/seats-pin-exceptions.cjs` and
+`tests/account-permissions-service.cjs`.
 
 # Shared seating plans
 

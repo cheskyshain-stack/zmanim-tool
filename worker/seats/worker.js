@@ -6,6 +6,7 @@ import { SEATS_RESERVATION_MS } from '../../js/seats/reservation.js';
 import { shulSessionExpiration } from '../../js/session-expiration.js';
 import { YAHRZEIT_MAX_MEMBERS, yahrzeitMember } from '../../js/yahrzeits/model.js';
 import { yahrzeitPlanImport } from '../../js/yahrzeits/import.js';
+import { seatsApprovedPinName } from './pin-access.js';
 
 const SEATS_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const SEATS_SHARED_LIMIT = 2 * 1024 * 1024;
@@ -110,6 +111,11 @@ export class SeatsWorkspace {
   async session(token, scope = 'seats') {
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
     if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true') {
+      if (scope === 'seats') {
+        const saved = await this.ctx.storage.get('session:' + await seatsWorkerHash(token));
+        const approved = seatsApprovedPinName(this.env, saved?.name);
+        if (saved?.expires > Date.now() && (saved.scope || 'seats') === 'seats' && approved) return { ...saved, name: approved, pinToken: token };
+      }
       try {
         const tool = scope === 'yahrzeits' ? 'yahrzeits' : 'seating';
         const response = await this.env.SHUL_ACCOUNTS.fetch('https://accounts.internal/api/tools/' + tool, {
@@ -138,7 +144,8 @@ export class SeatsWorkspace {
         const body = await this.body(request), ip = request.headers.get('CF-Connecting-IP') || 'local';
         const scope = body.scope ?? 'seats';
         if (scope !== 'seats' && scope !== 'yahrzeits') return seatsWorkerJson({ error: 'Choose a sign-in page.' }, 400);
-        if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true') return seatsWorkerJson({ error: 'Sign in with your shul account. The administrator controls tool access.', code: 'account-required' }, 403);
+        const approved = scope === 'seats' ? seatsApprovedPinName(this.env, body.name) : '';
+        if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' && !approved) return seatsWorkerJson({ error: 'Use your shul account, or an organizer name approved for PIN sign-in.', code: 'account-required' }, 403);
         if (scope === 'yahrzeits' && !privatePin) return seatsWorkerJson({ error: 'Yahrzeit sign-in has not been set up yet.' }, 503);
         return await this.ctx.blockConcurrencyWhile(async () => {
           const key = 'attempt:' + await seatsWorkerHash(ip), now = Date.now();
@@ -148,7 +155,7 @@ export class SeatsWorkspace {
           const valid = privateAccess || scope === 'seats' && typeof body.pin === 'string' && /^\d{4}$/.test(body.pin)
             && await seatsWorkerHash(body.pin + 'lakewood-commons/seats/v1') === 'c5eebef6b017a917b05502fb6016a9dadfd75f31b2e48aa445175a5827a6cc55';
           if (!valid) { attempts.count++; await this.ctx.storage.put(key, attempts); return seatsWorkerJson({ error: 'That PIN did not match.' }, 401); }
-          const name = String(body.name || 'Organizer').trim().slice(0, 60) || 'Organizer';
+          const name = approved || String(body.name || 'Organizer').trim().slice(0, 60) || 'Organizer';
           const token = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, '0')).join('');
           const session = { name, expires: shulSessionExpiration(now) };
           const privateProof = scope === 'yahrzeits' ? await seatsWorkerHash(privatePin + ':' + token) : '';
@@ -171,7 +178,12 @@ export class SeatsWorkspace {
     }
     const session = await this.session(token);
     if (!session) return seatsWorkerJson({ error: 'Enter the Seats PIN to open shared plans.' }, 401);
-    if (url.pathname === '/api/info' && request.method === 'GET') return seatsWorkerJson({ chartDates: true, changeHistory: true, sharedNameFiles: true, deleteFiles: true, editNameFiles: true, trash60Days: true, printNotes: true, seatReservationMinutes: 30, yahrzeits: this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' || Boolean(privatePin), yahrzeitMemberImport: true, yahrzeitActivity: true });
+    if (url.pathname === '/api/session' && request.method === 'DELETE' && session.pinToken) {
+      await this.ctx.storage.delete('session:' + await seatsWorkerHash(token));
+      for (const peer of this.peers()) if (peer.pinToken === token) peer.socket.close(1008, 'Signed out.');
+      return seatsWorkerJson({ signedOut: true });
+    }
+    if (url.pathname === '/api/info' && request.method === 'GET') return seatsWorkerJson({ chartDates: true, changeHistory: true, sharedNameFiles: true, deleteFiles: true, editNameFiles: true, trash60Days: true, printNotes: true, seatReservationMinutes: 30, yahrzeits: this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' || Boolean(privatePin), yahrzeitMemberImport: true, yahrzeitActivity: true, pinAccess: !!session.pinToken, name: session.name, expires: session.expires });
     if (url.pathname === '/api/trash' && request.method === 'GET') {
       const files = [];
       for (const [prefix, type] of [['plan:', 'chart'], ['names:', 'names']]) {
@@ -317,7 +329,7 @@ export class SeatsWorkspace {
     if (this.env.SEATS_ACCOUNT_ACCESS_ONLY !== 'true') { for (const peer of this.peers()) this.send(peer.socket, message); return; }
     this.ctx.waitUntil((async () => {
       for (const peer of this.peers()) {
-        if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' && (!peer.accountToken || !await this.session(peer.accountToken))) { peer.socket.close(1008, 'Your seating access has ended.'); continue; }
+        if (!await this.session(peer.accountToken || peer.pinToken)) { peer.socket.close(1008, 'Your seating access has ended.'); continue; }
         this.send(peer.socket, message);
       }
     })());
@@ -430,7 +442,7 @@ export class SeatsWorkspace {
         this.send(socket, { type: 'ready' }); this.expireReservations(); this.presence(); return;
       }
       if (!meta?.authenticated || meta.expires <= Date.now()) { socket.close(1008, 'Sign in again.'); return; }
-      if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' && (!meta.accountToken || !await this.session(meta.accountToken))) { socket.close(1008, 'Your seating access has ended.'); return; }
+      if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' && !await this.session(meta.accountToken || meta.pinToken)) { socket.close(1008, 'Your seating access has ended.'); return; }
       this.expireReservations();
       if (message.type === 'ping') { this.send(socket, { type: 'pong' }); return; }
       if (message.type === 'watch') {
