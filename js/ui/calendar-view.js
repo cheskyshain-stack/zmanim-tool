@@ -33,7 +33,7 @@ const calFullDate = iso => new Intl.DateTimeFormat('en-US', { weekday: 'long', m
 
 // The same view is used by the main admin and the restricted calendar account page.
 // With no service configured, only the main admin gets a clearly labelled device preview.
-export function renderCalendar(host, settings, tables, { standalone = false, management = '', setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true, updates = false, initialTab = 'messages' } = {}) {
+export function renderCalendar(host, settings, tables, { standalone = false, management = '', setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true, updates = false, initialTab = 'messages', onPageTitle = null } = {}) {
   let container = host, updatesShell = null, stopUpdatesPull = null, unreadStatus = { unread: 0, unavailable: false };
   let tablesRequest = null;
   const calendarTables = () => tables ? Promise.resolve(tables) : tablesRequest || (tablesRequest = loadTables().then(value => tables = value).finally(() => { tablesRequest = null; }));
@@ -115,6 +115,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
   }
   function ensureUpdatesShell() {
     if (!updates || !user) return;
+    onPageTitle?.(focused ? 'Manage ' + management : messagesOnly ? 'Messages' : 'Calendar');
     if (!updatesShell?.isConnected) {
       stopUpdatesPull?.();
       host.classList.add('cal-updates');
@@ -930,6 +931,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
     try { await list(); } catch (error) { status.textContent = error.message; }
   }
   function signIn(error = '') {
+    onPageTitle?.('Shul Updates');
     stopUpdatesPull?.(); stopUpdatesPull = null;
     eventMessages.clear();
     if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
