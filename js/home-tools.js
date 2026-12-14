@@ -56,6 +56,7 @@ export function installHomeTools(main) {
     else if (previous && (!permitted || previous.id !== task.id)) screen.suspend();
     const title = permitted ? task.label : 'My tools';
     page.querySelector('h1').textContent = title;
+    document.title = title + ' · Lakewood Commons';
     const back = page.querySelector('[data-tools-back]'); back.href = selected ? '/tools/' : '/'; back.textContent = selected ? '‹ My tools' : '‹ Home'; back.setAttribute('aria-label',selected ? 'Back to My tools' : 'Back to Home');
     page.querySelector('[data-tools-home]').hidden = !selected;
     const menu = page.querySelector('[data-tools-menu]'), host = page.querySelector('[data-tool-screen]');

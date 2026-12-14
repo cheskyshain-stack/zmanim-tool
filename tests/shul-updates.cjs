@@ -39,6 +39,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    await page.goto(origin+'/messages/?tab=calendar');await page.locator('.shul-calendar .cal-day').first().waitFor({timeout:10000}).catch(async error=>{console.log(await page.locator('body').innerText(),errors);console.log(await page.evaluate(()=>({html:document.querySelector('main').innerHTML.slice(-5000),classes:document.body.className,main:document.querySelector('main').getBoundingClientRect().toJSON(),calendar:document.querySelector('.shul-calendar')?.getBoundingClientRect().toJSON()})));await page.screenshot({path:path.join(out,'failure.png'),fullPage:true});throw error;});
    await page.waitForTimeout(350);assert.equal(reads.length,0);assert.equal(opens.length,0,'Calendar alone does not open or read messages');
    assert.equal(await page.locator('.cal-updates-title').innerText(),'Shul Updates');
+   assert.equal(await page.locator('.cal-site-title').innerText(),'Calendar');assert.equal(await page.title(),'Calendar · Lakewood Commons');
    const top=await page.evaluate(()=>({cap:document.querySelector('.cal-editor-header').getBoundingClientRect().bottom,tabs:document.querySelector('.cal-updates-tabs').getBoundingClientRect().top}));
    assert(top.tabs-top.cap<=14,'Tabs sit directly below the site header');
    assert.equal(await page.locator('[data-cal-refresh]').count(),1,'One shared refresh button');
@@ -49,6 +50,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    assert(!await page.locator('body').innerText().then(text=>text.includes(privateEvent.description)),'Viewer cannot see private information');
    await page.locator('[data-cal-options]').click();assert.equal(await page.locator('[data-cal-add]').count(),0);assert.equal(await page.locator('[data-cal-google]').count(),0);await page.locator('dialog[open] [data-cal-close]').click();
    await page.locator('[data-updates-tab=messages]').click();await page.locator('[data-announcement-id="updates-linked-message"]').waitFor();
+   assert.equal(await page.locator('.cal-site-title').innerText(),'Messages');assert.equal(await page.title(),'Messages · Lakewood Commons');
    const feed=page.locator('.cal-announcement-feed');const original=await feed.elementHandle();
    const divider=page.locator('.cal-unread-divider');await divider.waitFor();
    const position=await feed.evaluate(el=>el.scrollTop);

@@ -39,6 +39,7 @@ else refreshReminders();
     const config = await response.json();
     if (reopening) return;
     disposeCalendar = renderCalendar(calendarHost, resolveSettings(config.settings), null, { standalone: true, management, setupToken: calendarSetupToken, inviteToken: calendarInviteToken, googleReturnState: calendarLink.get('google-calendar') || '', congregationPreview: calendarCongregationPreview,
+      onPageTitle: title => { document.querySelector('.cal-site-title').textContent = title; document.title = title + ' · Lakewood Commons'; },
       reminderDate: calendarQuery.get('simcha') || '', reminderEventId: calendarQuery.get('event') || '', reminderPost: calendarQuery.get('post') === '1',
       openMessages: calendarQuery.get('messages') === '1', updates: true, initialTab: calendarQuery.get('tab') === 'calendar' ? 'calendar' : 'messages' });
   } catch (error) { calendarHost.textContent = error.message || 'Shul Updates could not be loaded. Reload to try again.'; }

@@ -159,6 +159,10 @@ tests/home-tools.cjs and tests/seats-pin-exceptions.cjs cover the homepage, exac
 exceptions, old-session validation, scopes, socket checks and server sign-out.
 My tools is a real page with its own /tools/ address, a Home link and no modal.
 Individual tools use /tools/?tool=... with a shared navy title bar and Back to My tools.
+Keep the visible page heading and the browser title naming the selected tool. The
+regular Shul Updates reader's top heading says Messages or Calendar as tabs change;
+the login page returns to Shul Updates. Keep these short labels in the existing header
+rather than adding a second large heading above the tabs.
 Refresh reopens the selected tool after validating the login. After My tools opens,
 prepare only its server-verified permitted same-origin pages, two background loads
 at a time, and prioritize a clicked tool immediately. Preserve each tool's own authentication, editing, downloads and printing,
