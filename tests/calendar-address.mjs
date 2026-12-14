@@ -35,8 +35,13 @@ test('installed calendar identity stays the same while the starting address chan
   assert.deepEqual(previous, canonical);
   assert.deepEqual(JSON.parse(await readFile(new URL('../messages/site.webmanifest', import.meta.url), 'utf8')), canonical);
   assert.equal(canonical.id, '/admin/calendar/');
-  assert.equal(canonical.start_url, '/messages/');
-  assert.equal(canonical.scope, '/messages/');
+  assert.equal(canonical.start_url, '/?app-theme=navy-v1');
+  assert.equal(canonical.scope, '/');
+  const home = JSON.parse(await readFile(new URL('../site.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(home.id, '/');
+  assert.equal(home.start_url, '/?app-theme=navy-v1');
+  assert.equal(home.scope, '/');
+  assert.equal(home.display, 'standalone', 'The main Home Screen app can receive iPhone alerts');
   const registration = await readFile(new URL('../js/ui/calendar-phone-reminders.js', import.meta.url), 'utf8');
   assert.match(registration, /const calendarPath = '\/admin\/calendar\/';/);
 });

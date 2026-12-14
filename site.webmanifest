@@ -6,7 +6,7 @@
   "start_url": "/?app-theme=navy-v1",
   "scope": "/",
   "display_override": ["standalone"],
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#faf7f0",
   "theme_color": "#142b46",
   "dir": "auto",

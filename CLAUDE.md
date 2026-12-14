@@ -539,10 +539,10 @@ that fakes a tint is a row of magic numbers nobody can check. The icon links liv
 manifest cannot be fetched over `file://` at all.
 
 Calendar, Seating and Yahrzeit have their own installable identities. The manifests
-use `/seats/` and `/yahrzeits/` as their respective id, scope and start_url. Calendar
-keeps its installed id `/admin/calendar/`, with start_url and scope `/calendar/`.
-The old manifest is copied from the canonical manifest by the builder. Each installation
-opens its own tool. Their matching navy, cream and gold
+use `/seats/` and `/yahrzeits/` as their respective id, scope and start_url. Shul Updates
+keeps its installed id `/admin/calendar/` and now opens the main page with root scope.
+The old manifest is copied from the canonical manifest by the builder. Seating and
+Yahrzeit open their respective tools. Their matching navy, cream and gold
 artwork lives under `icons/calendar/`, `icons/seats/` and `icons/yahrzeits/`.
 Run `node scripts/make-tool-icons.cjs` with the test Playwright and Chrome setup after
 editing a source SVG. Pass a tool folder name to rebuild only its art. Commit the
@@ -552,30 +552,32 @@ maskable versions with all artwork inside the central 80%-diameter safe circle,
 and manifest icon URLs versioned when changing artwork. Leave the original
 Zmanim/admin icons and application identities intact.
 
-The print-capable apps carry `"display_override": ["standalone"]` **and** `"display": "browser"`,
-and that pair is load-bearing, not a leftover. Android reads `display_override`, so Chrome
-installs the site as a real app: no Chrome badge on the icon, and the launcher gets the
-maskable icon instead of zooming and cropping the plain one. Safari does not implement
-`display_override` and falls through to `browser`, so an iPhone keeps opening it in Safari
-with the address bar, because a standalone window on an iPhone cannot print at all.
-Collapsing the two into a plain `"display": "standalone"` would take printing away from
-every iPhone that has it on a home screen. Ask Chrome rather than guessing at any of this:
-CDP `Page.getInstallabilityErrors` names the reason a site will not install, and it has to
-be run in a persistent profile or the only answer you get is `in-incognito`.
-The private Calendar uses standalone on iPhone as well so its Home Screen app
-can receive opt-in phone reminders. It has no print action. Keep its separate identity.
+The main shul app now uses standalone display on iPhone as well as Android so the
+main Home Screen app can receive opt-in message alerts. Keep its id `/`, root scope,
+navy theme and home start URL. Legacy Shul Updates apps retain id `/admin/calendar/`
+and their subscriptions, but now start at the same home page with root scope.
+Seating/admin/Yahrzeit keep their own existing identities and print-capable manifests.
+iOS Home Screen web views cannot print natively. The small ios-print-navigation
+script sends print-capable public pages and tools to the browser before the person
+chooses a chart or edits a document. Keep Messages, Calendar, Info, My tools and the
+ordinary home navigation in the main app. Only iOS installed contexts use this
+handoff; normal Safari, Android and desktop printing retain their native paths.
+Do not reintroduce the retired raster-PDF exporter or cache private print snapshots.
+The public clock stays account-free and the print-navigation bootstrap makes no
+network or storage requests. Verify the manifest and installed navigation with
+`tests/installed-system-bars.cjs` and the existing print checks.
 Message alerts includes a collapsed How to add this as an app guide, available even
 when browser push is unsupported. Show iPhone/iPad Safari or Android Chrome steps
 according to the device, with buttons to switch. Include Safari's More/Share path,
 Add to Home Screen, Open as Web App when offered, and returning through the app
-icon to opt in to alerts. Tools/admin users get a link to the direct Shul Updates
-page so they install its existing app identity. Reading the guide must not request
+icon, then opening Shul Updates to opt in to alerts. Both device guides and their
+browser links install the main page, never a separate Messages app. Reading the guide must not request
 notification permission or change any phone subscription.
 The Safari and Chrome names in the install steps are clickable. Use an explicit-tap
 Android intent targeting com.android.chrome with a clean HTTPS browser fallback,
 Chrome's googlechrome/googlechromes links on iOS, and x-safari-https for supported
 Apple devices. iOS 16 and unsupported devices use Copy link instructions without
-trying an unsupported Safari scheme. Always pass only /messages/ at this site's
+trying an unsupported Safari scheme. Always pass only / at this site's
 origin, never a query, invitation fragment or session token. Keep a Copy link fallback
 after the tap, with selected manual-copy text when clipboard access is refused.
 Do not claim a phone accepted the browser handoff based on desktop emulation.

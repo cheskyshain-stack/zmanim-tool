@@ -5487,30 +5487,28 @@ function showReminderSchedule(container, endpoint, initial, onSaved) {
 }
 
 function installHelp() {
-  const direct = window.self === window.top && location.pathname === '/messages/';
   return `<details class="cal-install-help"><summary>How to add this as an app</summary>
-    ${direct ? '' : '<p>First, open <a href="/messages/" target="_top">Shul Updates</a>.</p>'}
     <div class="cal-install-devices" role="group" aria-label="Your phone"><button type="button" data-install-device="apple" aria-pressed="false">iPhone / iPad</button><button type="button" data-install-device="android" aria-pressed="false">Android</button></div>
-    <div class="cal-install-browser-fallback" data-install-browser-fallback hidden><p class="cal-form-note" data-install-browser-status role="status"></p><button type="button" data-install-copy>Copy link</button><input type="text" readonly aria-label="Shul Updates link" data-install-url hidden></div>
+    <div class="cal-install-browser-fallback" data-install-browser-fallback hidden><p class="cal-form-note" data-install-browser-status role="status"></p><button type="button" data-install-copy>Copy link</button><input type="text" readonly aria-label="Shul website link" data-install-url hidden></div>
     <div data-install-steps="apple" hidden><ol>
-      <li>Open Shul Updates in <a href="/messages/" target="_top" rel="noreferrer" data-install-browser="safari">Safari</a>.</li>
+      <li>Open the <a href="/" target="_top">main page</a> in <a href="/" target="_top" rel="noreferrer" data-install-browser="safari">Safari</a>.</li>
       <li>Tap <strong>Share</strong> (the square with an upward arrow). If you don’t see it, tap <strong>•••</strong>, then <strong>Share</strong>.</li>
       <li>Scroll down and tap <strong>Add to Home Screen</strong>. If it’s missing, tap <strong>Edit Actions</strong> to add it.</li>
       <li>If <strong>Open as Web App</strong> appears, turn it on. Tap <strong>Add</strong>.</li>
-      <li>Open the <strong>Shul Updates</strong> icon on your Home Screen. Sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
+      <li>Open the shul icon on your Home Screen. Tap <strong>Shul Updates</strong>, sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
     </ol><p class="cal-form-note">iPhone and iPad alerts need iOS / iPadOS 16.4 or later. If you opened this inside another app, use its menu to open it in Safari first.</p></div>
     <div data-install-steps="android" hidden><ol>
-      <li>Open Shul Updates in <a href="/messages/" target="_top" rel="noreferrer" data-install-browser="chrome">Chrome</a>.</li>
+      <li>Open the <a href="/" target="_top">main page</a> in <a href="/" target="_top" rel="noreferrer" data-install-browser="chrome">Chrome</a>.</li>
       <li>Tap the <strong>⋮</strong> menu at the top right.</li>
       <li>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>, then confirm <strong>Install</strong> or <strong>Add</strong>.</li>
-      <li>Open the <strong>Shul Updates</strong> icon on your Home Screen or in your apps. Sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
+      <li>Open the shul icon on your Home Screen or in your apps. Tap <strong>Shul Updates</strong>, sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
     </ol><p class="cal-form-note">If Chrome shows Create shortcut, that adds a Home Screen shortcut. For alerts, open it in Chrome.</p></div>
   </details>`;
 }
 
 function wireInstallHelp(view) {
   // Pass only the public app address to another browser, never account links or tokens.
-  const app = new URL('/messages/', location.origin), ua = navigator.userAgent;
+  const app = new URL('/', location.origin), ua = navigator.userAgent;
   const apple = /iPhone|iPad|iPod/i.test(ua) || /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
   const appleVersion = Number(/(?:CPU(?: iPhone)? OS|iPhone OS) (\d+)/i.exec(ua)?.[1] || (apple ? /Version\/(\d+)/.exec(ua)?.[1] : 0));
   const fallback = view.querySelector('[data-install-browser-fallback]'), status = view.querySelector('[data-install-browser-status]'), copy = view.querySelector('[data-install-copy]'), address = view.querySelector('[data-install-url]');
@@ -5558,7 +5556,7 @@ async function openCalendarPhoneReminders(dialog, publicKey, schedules = false, 
   const test = view.el.querySelector('[data-reminder-test]'), delivery = view.el.querySelector('[data-reminder-delivery]');
   if (messages) wireInstallHelp(view.el);
   if (!supported()) {
-    status.textContent = 'On iPhone or iPad, add Shul Updates to your Home Screen and open it from its icon. On Android, open it in Chrome.';
+    status.textContent = 'Add the shul website to your Home Screen and open its icon. Then choose Shul Updates to turn on alerts. Use Safari on iPhone or iPad, or Chrome on Android.';
     return;
   }
   try {
@@ -7065,6 +7063,43 @@ function openChartPrintOptions(root, { layout, canStack, buttonId, onPrint, prev
   return dispose;
 }
 
+// ==== ui/ios-print-navigation.js ====
+// iOS Home Screen apps receive push, but their web view cannot open native print.
+// Open print-capable pages in the browser before the person edits or chooses a layout.
+function iosPrintPageHref(value) {
+  const ua = navigator.userAgent;
+  const apple = /iPhone|iPad|iPod/i.test(ua) || /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  if (!apple || !(navigator.standalone || window.matchMedia('(display-mode: standalone)').matches)) return '';
+  const url = new URL(value,location.href);
+  const printable = ['/chart/','/schedules/','/admin/','/seats/','/yahrzeits/'].includes(url.pathname)
+    || url.pathname === '/tools/' && ['seating','yahrzeits'].includes(url.searchParams.get('tool'));
+  if (url.origin !== location.origin || !printable) return '';
+  const version = Number(/(?:CPU(?: iPhone)? OS|iPhone OS) (\d+)/i.exec(ua)?.[1] || /Version\/(\d+)/.exec(ua)?.[1]);
+  return url.protocol === 'https:' && (!version || version >= 17) ? url.href.replace(/^https:/,'x-safari-https:') : url.href;
+}
+
+function openIOSPrintPage(value) {
+  const href = iosPrintPageHref(value);
+  if (!href) return false;
+  window.open(href,'_blank','noopener,noreferrer');
+  return true;
+}
+
+function installIOSPrintNavigation() {
+  if (document._iosPrintNavigation) return;
+  document._iosPrintNavigation = true;
+  document.addEventListener('click',event => {
+    if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('a[href]');
+    if (!link || link.hasAttribute('download') || link.getAttribute('href')?.startsWith('#')) return;
+    const href = iosPrintPageHref(link.href);
+    if (!href) return;
+    link.href = href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  },true);
+}
+
+if (typeof document !== 'undefined') installIOSPrintNavigation();
+
 // ==== ui/nav-helpers.js ====
 // Small pieces of navigation that more than one view needs.
 //
@@ -7156,7 +7191,7 @@ function wireSwipe(container, onPrev, onNext) {
  *  and an absolute path would resolve against the root of the disk. */
 function wireSecretDoor(el, href, taps = 3, withinMs = 750) {
   if (!el || !/^https?:$/.test(location.protocol)) return;
-  wireSecretTaps(el, () => { location.href = href; }, taps, withinMs);
+  wireSecretTaps(el, () => { if (!openIOSPrintPage(href)) location.href = href; }, taps, withinMs);
 }
 
 /** The counting behind the door above, on its own so the same gesture can open something
@@ -13722,6 +13757,7 @@ function ensurePrintTitleEvents() {
 // Android can return from print() while its native preview is still open.
 // Keep the suggested name until afterprint, rather than restoring it on return.
 function printDocument(name = currentPrintName) {
+  if (['/chart/','/schedules/'].includes(location.pathname) && openIOSPrintPage(location.href)) return;
   ensurePrintTitleEvents();
   applyPrintTitle(name);
   beginPublicPrintRequest();

@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = process.env.SYSTEM_BARS_ORIGIN || 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await chromium.launch({ executablePath:process.env.CHROME_BIN || '/usr/bin/chromium', headless: true });
   const errors = [];
   try {
     for (const fixture of [
@@ -53,7 +53,7 @@ const server = http.createServer((req, res) => {
       const cdp = await context.newCDPSession(page);
       await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: fixture.bottom, top: fixture.top || 0 } });
       await page.goto(origin + '/?count=off' + (fixture.navyLaunch ? '&app-theme=navy-v1' : ''));
-      await page.locator('.luach-menu').waitFor();
+      await page.locator('#main[data-home-ready="1"]').waitFor();
       if (fixture.name === 'android-browser') {
         const result = await cdp.send('Page.getAppManifest');
         assert(!result.errors.some(error => error.critical), 'Chrome accepts the updated app manifest');
@@ -61,7 +61,7 @@ const server = http.createServer((req, res) => {
         assert.equal(manifest.id, '/', 'App identity is stable');
         assert.equal(manifest.start_url, '/?app-theme=navy-v1');
         assert.equal(manifest.theme_color, '#142b46', 'Native saved bars and launch version update in the same manifest');
-        assert.equal(manifest.display, 'browser', 'Keep iPhone printing');
+        assert.equal(manifest.display, 'standalone', 'The main app supports iPhone notifications');
         assert.deepEqual(manifest.display_override, ['standalone']);
       }
       if (await page.locator('.luach-announce-close').isVisible().catch(() => false)) await page.locator('.luach-announce-close').click();
@@ -76,12 +76,12 @@ const server = http.createServer((req, res) => {
       if (fixture.name === 'updated-app') {
         assert.equal(await page.locator('body').evaluate(element => getComputedStyle(element).paddingBottom), '0px', 'No guessed bottom strip');
         await page.reload();
-        await page.locator('.luach-menu').waitFor();
+        await page.locator('#main[data-home-ready="1"]').waitFor();
         assert.equal(await theme.getAttribute('content'), '#142b46', 'The installed theme survives a reload without the launch parameter');
         await page.locator('.luach-menu a[href="/donate/"]').click();
-        await page.getByRole('tab', { name: 'Card · ACH', exact: true }).waitFor();
+        await page.locator('.luach-give-page').waitFor();
         await page.reload();
-        await page.getByRole('tab', { name: 'Card · ACH', exact: true }).waitFor();
+        await page.locator('.luach-give-page').waitFor();
         assert.equal(await theme.getAttribute('content'), '#142b46', 'The installed theme survives direct route reloads');
       }
       if (fixture.name === 'browser-launch-link') {
@@ -101,14 +101,14 @@ const server = http.createServer((req, res) => {
           assert.equal(await theme.getAttribute('content'), '#142b46');
         }
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        const footer = await page.locator('.luach-site-footer').boundingBox();
-        assert(footer.y + footer.height <= 844 - 48, 'Footer can scroll clear of system buttons');
+        const lastControl = await page.locator('#main .luach-menu a:visible').last().boundingBox();
+        assert(lastControl.y + lastControl.height <= 844 - 48, 'The last home control can scroll clear of system buttons');
         if (process.env.SYSTEM_BARS_ARTIFACTS) {
           fs.mkdirSync(process.env.SYSTEM_BARS_ARTIFACTS, { recursive: true });
           await page.screenshot({ path: path.join(process.env.SYSTEM_BARS_ARTIFACTS, 'android-app.png') });
         }
         await page.locator('.luach-menu a[href="/donate/"]').click();
-        await page.getByRole('tab', { name: 'Card · ACH', exact: true }).waitFor();
+        await page.locator('.luach-give-page').waitFor();
         assert.equal(await page.locator('.luach-system-area').count(), 1, 'Page changes preserve one system background');
         assert.equal(await theme.getAttribute('content'), '#142b46');
         await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 0, top: 0 } });
