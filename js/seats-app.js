@@ -869,11 +869,13 @@ function seatsStart(root, auth, updates) {
   });
   window.addEventListener('beforeprint', () => { printing = true; editor.flush(); commitPrintNotes(); document.body.classList.toggle('seats-print-error', screen === 'editor' && overflowTables.size > 0); });
   window.addEventListener('afterprint', () => { printing = false; document.body.classList.remove('seats-print-error'); sharing?.flush(); });
-  window.addEventListener('pagehide', () => {
+  const leaveSeats = () => {
     const name = root.querySelector('#chart-name')?.value.trim();
     if (name && name !== plan().name) change(() => { plan().name = name.slice(0, 80); }, null, false);
     editor.flush(); commitPrintNotes(); save();
-  });
+  };
+  window.addEventListener('pagehide', leaveSeats);
+  window.addEventListener('home-tool-leave', leaveSeats);
   sharing = seatsCreateSharing({
     onDialogChange: () => navigation?.sync(),
     getState: () => state, getLocalPlans: savedPlans, canPublish: () => seatsHasContent(plan()), isBusy: () => Boolean(drag || pinching || printing), notify: alertMessage,
