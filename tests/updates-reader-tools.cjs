@@ -34,8 +34,8 @@ const { chromium } = require('playwright'), { createAccountFixture } = require('
       await context.addInitScript(session => { localStorage.setItem('zmanim-nocount', '1'); localStorage.setItem('lakewood-commons-calendar-session-v1', JSON.stringify(session)); if (navigator.connection) Object.defineProperty(navigator.connection, 'saveData', { get: () => true }); }, session);
       await context.route('**/*', route => route.request().url().startsWith(origin + '/') || route.request().url().startsWith(fixture.endpoint + '/') ? route.continue() : route.abort());
       const page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
-      const eventRequests = [], reads = [];
-      page.on('request', request => { const url = new URL(request.url()); if (url.pathname === '/api/events') eventRequests.push(url); if (url.pathname === '/api/announcements/read') reads.push(url); });
+      const eventRequests = [], reads = [], requests = [];
+      page.on('request', request => { requests.push(request); const url = new URL(request.url()); if (url.pathname === '/api/events') eventRequests.push(url); if (url.pathname === '/api/announcements/read') reads.push(url); });
       await page.goto(origin + '/messages/?manage=messages&management=calendar');
       await page.locator('[data-announcement-id="reader-tool-message"]').waitFor();
       assert.equal(await page.locator('.cal-announcement-compose').isVisible(), false, name + ' reads without a composer');
@@ -58,9 +58,16 @@ const { chromium } = require('playwright'), { createAccountFixture } = require('
         await page.goto(origin + '/tools/?tool=' + tool);
         if (!permitted) { await page.getByText('This tool is not available to your account.', { exact: true }).waitFor(); assert.equal(await page.locator('.luach-tool-frame.is-current').count(), 0); continue; }
         await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();
+        if (name === 'owner') { await page.reload(); await page.locator('.luach-tool-frame.is-current.is-ready').waitFor(); }
         assert.equal(await page.locator('.luach-tools-page h1').innerText(), 'Manage ' + tool);
         const frame = page.frameLocator('.luach-tool-frame.is-current');
+        const child = await(await page.locator('.luach-tool-frame.is-current').elementHandle()).contentFrame();
+        assert.equal(await frame.locator('[data-updates-tab],[role=tablist]').count(), 0, 'Management opens one focused tool');
+        assert.equal(await frame.locator('.cal-updates-panel').count(), 1);
+        assert.equal(await frame.locator('.cal-updates-panel').getAttribute('aria-label'), 'Manage ' + tool);
         if (tool === 'calendar') {
+          assert.equal(await frame.locator('.cal-messages-page,#updates-messages-panel').count(), 0);
+          assert(!requests.some(request => request.frame() === child && new URL(request.url()).pathname.startsWith('/api/announcements')), 'Manage calendar does not fetch a message feed');
           await frame.locator('[data-cal-day="' + today + '"]').click();
           await frame.getByText('Management-only note', { exact: true }).waitFor();
           await frame.locator('dialog[open] [data-cal-add]').click();
@@ -69,16 +76,17 @@ const { chromium } = require('playwright'), { createAccountFixture } = require('
           await frame.locator('dialog[open]').waitFor({ state: 'detached' });
           const records = await fixture.call('/api/events?from=' + today + '&to=' + today, 'GET', null, session.token);
           assert(records.body.events.some(item => [item.title,item.description].join('\n').includes('Tool calendar entry ' + name)), 'Manage calendar saves through the real service');
-          await frame.locator('[data-updates-tab=messages]').click(); await frame.locator('.cal-announcement-feed').waitFor();
-          assert.equal(await frame.locator('.cal-announcement-compose').isVisible(), false, 'Manage calendar does not enable message editing');
         } else {
+          assert.equal(await frame.locator('.shul-calendar,#updates-calendar-panel').count(), 0);
+          assert(!requests.some(request => request.frame() === child && new URL(request.url()).pathname === '/api/events'), 'Manage messages does not fetch a calendar');
           const text = 'Tool message entry ' + name;
           await frame.locator('.cal-announcement-compose textarea').fill(text); await frame.locator('.cal-announcement-compose [type=submit]').click();
           const posted = frame.locator('.cal-announcement-message').filter({ has: frame.getByText(text, { exact: true }) }); await posted.waitFor();
           const card = frame.locator('[data-announcement-id="' + await posted.getAttribute('data-announcement-id') + '"]');
           await card.locator('[data-cal-edit-announcement]').click(); await card.locator('textarea[name=text]').fill(text + ' updated'); await card.getByRole('button', { name: 'Save changes', exact: true }).click(); await card.getByText(text + ' updated', { exact: true }).waitFor();
           page.once('dialog', dialog => dialog.accept()); await card.locator('[data-cal-delete-announcement]').click(); await card.waitFor({ state: 'detached' });
-          await frame.locator('[data-updates-tab=calendar]').click(); await frame.locator('.cal-day').first().waitFor(); await frame.locator('[data-cal-options]').click(); assert.equal(await frame.locator('dialog[open] [data-cal-add]').count(), 0, 'Manage messages does not enable calendar editing');
+          await frame.locator('[data-cal-options]').click(); assert.equal(await frame.locator('dialog[open] [data-cal-add]').count(), 0);
+          assert.equal(await frame.locator('[data-cal-message-connections] button').count(), name === 'owner' ? 3 : 0, 'Message connections belong to the owner message tool');
         }
       }
       await context.close(); console.log(name + ': ordinary reading, private-detail filtering and assigned management tools passed');

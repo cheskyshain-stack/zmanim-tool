@@ -100,7 +100,16 @@ account, including owners and managers. Posting, scheduling a post's date, editi
 deleting, private calendar information and owner View as controls belong in My tools.
 The Manage messages and Manage calendar child pages receive their management context
 from the My tools frame and enable only that tool's assigned controls, using the real
-server-verified account grants. Direct /messages/ links, including tab=calendar, never
+server-verified account grants. Each management page contains only its own panel,
+without Messages/Calendar tabs or the other panel's feed requests. Keep both tabs on
+the ordinary Shul Updates reading page and the original private admin editor.
+The existing My tools preparation still warms separate permitted documents for fast
+entry. Do not remove useful steps within a tool, such as seating charts, calendar
+event editing, Yahrzeit members or reports. The old Seating-to-Yahrzeit shortcut is
+removed; Schedule messages returns to My tools. People & access keeps account actions
+and sign-in history. Its old LC Text/SMS/share-message connection buttons now belong
+in the owner's Manage messages Account menu under Message connections.
+Direct /messages/ links, including tab=calendar, never
 enable management through a query parameter. Keep normal message reads, unread markers,
 alerts, refresh and sign-out working for owners in the reading view; this is not an
 admin preview. Legacy access=1 and inbox=1 shortcuts go to their My tools pages.

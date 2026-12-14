@@ -5847,7 +5847,9 @@ function renderCalendar(host, settings, tables, { standalone = false, management
   let container = host, updatesShell = null, stopUpdatesPull = null, unreadStatus = { unread: 0, unavailable: false };
   let tablesRequest = null;
   const calendarTables = () => tables ? Promise.resolve(tables) : tablesRequest || (tablesRequest = loadTables().then(value => tables = value).finally(() => { tablesRequest = null; }));
-  if (updates) messagesOnly = openMessages || !(initialTab === 'calendar' || reminderDate || googleReturnState);
+  const focused = standalone && ['calendar','messages'].includes(management);
+  if (focused) { messagesOnly = management === 'messages'; openMessages = false; }
+  else if (updates) messagesOnly = openMessages || !(initialTab === 'calendar' || reminderDate || googleReturnState);
   // The public tabs are the real reading experience for everyone, including owners.
   // My tools chooses the management context; stored server grants still authorize it.
   const congregation = standalone && (congregationPreview || !management);
@@ -5932,6 +5934,16 @@ function renderCalendar(host, settings, tables, { standalone = false, management
           <button type="button" role="tab" id="updates-calendar-tab" aria-controls="updates-calendar-panel" data-updates-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/></svg><span>Calendar</span></button>
         </div><button type="button" class="cal-updates-account" data-cal-options data-cal-message-options aria-label="Account options" title="Account">⋯</button></div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
       updatesShell = host.querySelector('.cal-updates-shell');
+      if (focused) {
+        updatesShell.querySelector('.cal-updates-tabs').remove();
+        updatesShell.querySelector(`#updates-${messagesOnly ? 'calendar' : 'messages'}-panel`).remove();
+        const panel = updatesShell.querySelector('.cal-updates-panel');
+        panel.hidden = false; panel.setAttribute('role','region'); panel.removeAttribute('aria-labelledby');
+        panel.setAttribute('aria-label','Manage ' + management);
+        updatesShell.querySelector('h2').textContent = 'Manage ' + management;
+        updatesShell.querySelector('.cal-updates-bar').classList.add('cal-tool-bar');
+        updatesShell.querySelector('[data-cal-refresh]').setAttribute('aria-label','Refresh ' + management);
+      }
       updatesShell.querySelector('[data-cal-refresh]').addEventListener('click', refreshCalendar);
       updatesShell.querySelector('[data-cal-options]').addEventListener('click', calendarOptions);
       stopUpdatesPull = wirePullRefresh(updatesShell, { canPull: () => {
@@ -5940,7 +5952,7 @@ function renderCalendar(host, settings, tables, { standalone = false, management
         return !messagesOnly || !!feed && feed.scrollTop <= 0;
       }, refresh: refreshCalendar });
       updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => button.addEventListener('click', () => switchUpdatesTab(button.dataset.updatesTab)));
-      updatesShell.querySelector('[role="tablist"]').addEventListener('keydown', event => {
+      updatesShell.querySelector('[role="tablist"]')?.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         switchUpdatesTab(event.key === 'Home' ? 'messages' : event.key === 'End' ? 'calendar' : messagesOnly ? 'calendar' : 'messages');
@@ -5952,7 +5964,10 @@ function renderCalendar(host, settings, tables, { standalone = false, management
       const active = button.dataset.updatesTab === tab;
       button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
     });
-    for (const name of ['messages', 'calendar']) updatesShell.querySelector(`#updates-${name}-panel`).hidden = name !== tab;
+    for (const name of ['messages', 'calendar']) {
+      const panel = updatesShell.querySelector(`#updates-${name}-panel`);
+      if (panel) panel.hidden = name !== tab;
+    }
     container = updatesShell.querySelector(`#updates-${tab}-panel`);
     if (standalone) {
       document.body.classList.toggle('cal-messages-body', messagesOnly);
@@ -5961,7 +5976,7 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     paintUpdatesUnread();
   }
   function switchUpdatesTab(tab) {
-    if (!user || !updates || !['messages', 'calendar'].includes(tab) || messagesOnly === (tab === 'messages')) return;
+    if (!user || !updates || focused || !['messages', 'calendar'].includes(tab) || messagesOnly === (tab === 'messages')) return;
     const feed = updatesShell.querySelector('.cal-announcement-feed');
     if (messagesOnly && feed) feed.dataset.updatesScroll = feed.scrollTop;
     requestNumber++; busy = false;
@@ -6133,10 +6148,24 @@ function renderCalendar(host, settings, tables, { standalone = false, management
       if (!closed && view.el.isConnected) view.el.querySelector('[data-cal-feedback]').textContent = 'Suggestions could not be opened. Close and try again.';
     }
   }
+  function wireMessageConnections(scope, close) {
+    const actions = [
+      ['LC Text connection','calEmailImport',() => openCalendarEmailImport({ dialog, timeZone: settings.timezone.id })],
+      ['Shul SMS connection','calSmsImport',() => openCalendarSmsImport({ dialog, timeZone: settings.timezone.id })],
+      ['Share messages','calMessageFeeds',() => openCalendarMessageFeeds({ dialog, timeZone: settings.timezone.id })],
+    ];
+    if (!messagesOnly && automaticCalendar) actions.push(['Simchos from messages','calSimchaImport',() => openCalendarSimchaImport({ dialog, onSaved: loadEvents })]);
+    for (const [label,key,open] of actions) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset[key] = '';
+      button.addEventListener('click',() => { close(); open(); }); scope.append(button);
+    }
+  }
   function calendarOptions() {
     if (messagesOnly) {
-      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}<div class="cal-options-actions"><button type="button" data-cal-signout>Sign out</button></div>`);
+      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}${management === 'messages' && user.role === 'owner' && !previewing() ? '<details class="cal-extra"><summary>Message connections</summary><div class="cal-person-actions" data-cal-message-connections></div></details>' : ''}<div class="cal-options-actions"><button type="button" data-cal-signout>Sign out</button></div>`);
       view.title('Account'); bindViewChoice(view.el, view.close);
+      const connections = view.el.querySelector('[data-cal-message-connections]');
+      if (connections) wireMessageConnections(connections, view.close);
       view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
       return;
     }
@@ -6192,10 +6221,10 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     reminderSchedules = session.reminderSchedules === true;
     eventAudienceDetails = session.eventAudienceDetails === true;
     messageAlerts = session.messageAlerts === true;
-    if (updates && messagesOnly && !navigator.connection?.saveData) calendarTables().catch(() => {});
+    if (updates && !focused && messagesOnly && !navigator.connection?.saveData) calendarTables().catch(() => {});
     const { calendarRefresh, ...historyState } = history.state || {};
     if (calendarRefresh) {
-      if (updates && ['messages', 'calendar'].includes(calendarRefresh.tab)) messagesOnly = calendarRefresh.tab === 'messages';
+      if (updates && !focused && ['messages', 'calendar'].includes(calendarRefresh.tab)) messagesOnly = calendarRefresh.tab === 'messages';
       history.replaceState(historyState, '');
       if (user.role === 'owner' && !congregation) {
         if (['owner','editor','viewer'].includes(calendarRefresh.role)) previewRole = calendarRefresh.role;
@@ -6461,7 +6490,7 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     if (document.prerendering) document.addEventListener('prerenderingchange', announceCalendarOpen, { once: true });
     else announceCalendarOpen();
     if (messagesOnly && !updates) announcements.stop();
-    announcements.start(user, { previewRole: previewing() ? previewRole : '', readOnly: congregation || standalone && management !== 'messages' });
+    if (!focused || messagesOnly) announcements.start(user, { previewRole: previewing() ? previewRole : '', readOnly: congregation || standalone && management !== 'messages' });
     if (messagesOnly) { draw(); return; }
     if (!tables) {
       ensureUpdatesShell();
@@ -6611,27 +6640,14 @@ function renderCalendar(host, settings, tables, { standalone = false, management
       const view = dialog('<p>Your account can read messages and view the calendar. The shul administrator chooses your other tools.</p>'); view.title('Your access'); return;
     }
     const permissionSwitches = (permissions, id = '') => `<fieldset class="cal-access-switches"><legend>Tools</legend>${ACCOUNT_PERMISSIONS.map(item => `<label><span><strong>${calEscape(item.label)}</strong><small>${calEscape(item.description)}</small></span><input type="checkbox" role="switch" name="permission-${item.key}" data-account-permission="${item.key}"${id ? ` data-account="${escAttr(id)}"` : ''} ${permissions[item.key] ? 'checked' : ''}></label>`).join('')}</fieldset>`;
-    const view = dialog('<p role="status" class="cal-error" data-cal-access-status></p><section data-cal-access-list><div class="cal-people-toolbar"><input type="search" data-cal-people-search aria-label="Search people" placeholder="Search people…" autocomplete="off"><button type="button" data-cal-show-invite>+ Invite a person</button></div><div data-cal-users>Loading accounts…</div><details class="cal-access-more"><summary>History &amp; connections</summary><div class="cal-person-actions" data-cal-access-more></div></details>' + previewBackupMarkup() + '</section><section data-cal-person-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><div data-cal-person-detail></div></section><section data-cal-invite-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form></section><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>');
+    const view = dialog('<p role="status" class="cal-error" data-cal-access-status></p><section data-cal-access-list><div class="cal-people-toolbar"><input type="search" data-cal-people-search aria-label="Search people" placeholder="Search people…" autocomplete="off"><button type="button" data-cal-show-invite>+ Invite a person</button></div><div data-cal-users>Loading accounts…</div><details class="cal-access-more"><summary>' + (management === 'access' ? 'History' : 'History &amp; connections') + '</summary><div class="cal-person-actions" data-cal-access-more></div></details>' + previewBackupMarkup() + '</section><section data-cal-person-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><div data-cal-person-detail></div></section><section data-cal-invite-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form></section><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>');
     bindPreviewBackup(view.el);
     view.title('People & access');
     view.el.classList.add('cal-access-dialog');
     const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'Sign-in history';
     view.el.querySelector('[data-cal-access-more]').append(historyButton);
     historyButton.addEventListener('click', () => { view.close(); openCalendarActivity({ dialog, timeZone: settings.timezone.id }); });
-    if (!previewing()) {
-      const inboxButton = document.createElement('button'); inboxButton.type = 'button'; inboxButton.textContent = 'LC Text connection'; inboxButton.dataset.calEmailImport = '';
-      historyButton.after(inboxButton);
-      const simchaButton = document.createElement('button'); simchaButton.type = 'button'; simchaButton.textContent = 'Simchos from messages'; simchaButton.dataset.calSimchaImport = '';
-      if (!messagesOnly && automaticCalendar) inboxButton.after(simchaButton);
-      simchaButton.addEventListener('click', () => { view.close(); openCalendarSimchaImport({dialog,onSaved:loadEvents}); });
-      inboxButton.addEventListener('click', () => { view.close(); openCalendarEmailImport({ dialog, timeZone: settings.timezone.id }); });
-      const smsButton = document.createElement('button'); smsButton.type = 'button'; smsButton.textContent = 'Shul SMS connection'; smsButton.dataset.calSmsImport = '';
-      inboxButton.after(smsButton);
-      smsButton.addEventListener('click', () => { view.close(); openCalendarSmsImport({ dialog, timeZone: settings.timezone.id }); });
-      const feedsButton = document.createElement('button'); feedsButton.type = 'button'; feedsButton.textContent = 'Share messages'; feedsButton.dataset.calMessageFeeds = '';
-      smsButton.after(feedsButton);
-      feedsButton.addEventListener('click', () => { view.close(); openCalendarMessageFeeds({ dialog, timeZone: settings.timezone.id }); });
-    }
+    if (!standalone && !previewing()) wireMessageConnections(view.el.querySelector('[data-cal-access-more]'), view.close);
     const status = view.el.querySelector('[data-cal-access-status]');
     const accounts = new Map();
     let selectedAccount = '', listScroll = 0, returnPerson = '';

@@ -8,7 +8,7 @@
 //
 // This is a page rather than a button on each sheet, and that is the point of it: the person
 // who sends the messages is not the person who prints the boards, and the address can be handed
-// to them on its own. Its only return link opens the separately authenticated calendar editor.
+// to them on its own. Its return link goes back to My tools.
 // Access to this tool is assigned by the owner through the shared shul login.
 
 import { weekIndex, rowFor } from '../sheets/rows.js';
