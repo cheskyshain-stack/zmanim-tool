@@ -157,8 +157,9 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
       assert.equal(modules.length, 0, 'Feedback stays out of normal message loading');
       await page.locator('[data-cal-message-options]').click();
       const entry = page.locator('[data-cal-feedback-inbox]');
-      assert.equal(await entry.count(), session.user.role === 'owner' ? 1 : 0);
-      if (session.user.role === 'owner') { await entry.click(); await page.locator('.cal-dialog .site-feedback-card').first().waitFor(); await overflow(); await page.locator('.cal-dialog').screenshot({ path: path.join(output, 'messages-owner-inbox.png') }); await page.locator('.cal-dialog [data-cal-close]').click(); assert.equal(await page.locator('.cal-dialog[open]').count(), 0); }
+      assert.equal(await entry.count(), 0, 'The inbox is in My tools, outside the account menu');
+      await page.locator('dialog[open] [data-cal-close]').click();
+      if (session.user.role === 'owner') { await page.goto(origin + '/messages/?inbox=1'); await page.locator('.cal-dialog .site-feedback-card').first().waitFor(); await overflow(); await page.locator('.cal-dialog').screenshot({ path: path.join(output, 'messages-owner-inbox.png') }); await page.locator('.cal-dialog [data-cal-close]').click(); assert.equal(await page.locator('.cal-dialog[open]').count(), 0); }
       checks.push(stage); await context.close();
     }
     assert.equal((await call('/api/feedback', 'GET', null, owner.token)).body.messages.length, 30);

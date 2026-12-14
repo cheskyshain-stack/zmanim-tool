@@ -31,6 +31,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
  }
  const manager=await fixture.invite('HomeManager',{calendar:true,messages:true}),organizer=await fixture.invite('HomeSeating',{seating:true}),screenReader=await fixture.invite('HomeScreenReader',{tvView:true});
  assert.equal((await fixture.call('/api/announcements','POST',{id:'prepared-tools-unread',text:'Prepared tools must leave this unread.'},fixture.owner.token)).status,201);
+ assert.equal((await fixture.call('/api/feedback','POST',{id:require('node:crypto').randomUUID(),message:'A suggestion for the owner tools inbox.'})).status,201);
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
  const open=async(session,width=375)=>{
   const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
@@ -44,7 +45,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
  const home=async page=>{await page.goto(origin+'/');await page.locator('#main[data-home-ready="1"]').waitFor();await page.evaluate(()=>document.querySelector('.luach-announce[open]')?.close());};
  const passive=calls=>{assert(!calls.some(call=>call.method!=='GET'),'Home and My tools make no activity/read writes');assert(!calls.some(call=>call.path==='/api/announcements'||call.path==='/api/events'),'Home does not open private feeds');};
  try{
-  for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','People & access']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']]]){
+  for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','People & access','Comments & suggestions']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']]]){
    const current=await open(session);const {page}=current;await home(page);await page.locator('[data-home-tools]:not([hidden])').waitFor();
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),key),null,'Passive home validation does not pin the remembered login');
    if(session===fixture.owner){
@@ -85,6 +86,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
      tool=await enter('Screen controls');await tool.locator('#admin h1').waitFor();assert.equal(await tool.locator('.admin-header').isVisible(),false);await page.screenshot({path:path.join(out,'connected-screen-controls-phone.png')});await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
      tool=await enter('Shul Screen View');await tool.locator('.tv-stage').waitFor();await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     }
+    tool=await enter('Comments & suggestions');await tool.locator('.site-feedback-card').waitFor();assert.equal(await tool.locator('.cal-feedback-dialog > header').isVisible(),false);assert.equal(await tool.locator('.cal-announcement-feed,.cal-day').count(),0,'The inbox shortcut opens directly');assert.equal((await fixture.call('/api/feedback/summary','GET',null,fixture.owner.token)).body.unread,1,'Preparing and opening the inbox does not mark suggestions read');await page.screenshot({path:path.join(out,'connected-suggestions-phone.png')});await tool.getByRole('button',{name:'Send a note',exact:true}).click();await tool.locator('[data-feedback-form] textarea').fill('Unsent suggestion');page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'Back to My tools',exact:true}).click();assert.equal(await tool.locator('[data-feedback-form] textarea').inputValue(),'Unsent suggestion');await tool.locator('[data-feedback-form] textarea').fill('');await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     await page.getByRole('link',{name:'Back to Home',exact:true}).click();await page.waitForURL(origin+'/');assert.equal(await page.locator('.luach-tool-frame').count(),0,'Leaving My tools discards all prepared private pages');assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');
     await page.locator('.luach-menu a[href="/week/"]').click();await page.locator('.reader-schedule-links').waitFor();assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');await page.goBack();await page.locator('#main.is-home [data-home-tools]').waitFor({state:'visible'});
    }else{

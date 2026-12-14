@@ -43,6 +43,8 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    assert(top.tabs-top.cap<=14,'Tabs sit directly below the site header');
    assert.equal(await page.locator('[data-cal-refresh]').count(),1,'One shared refresh button');
    assert.equal(await page.locator('.cal-updates-tabs [role=tab]').count(),2);
+   assert.equal(await page.getByRole('button',{name:'Account options',exact:true}).count(),1,'Both tabs have one shared account menu');
+   const accountButton=await page.locator('.cal-updates-bar [data-cal-options]').elementHandle();
    assert.equal(await page.locator('[data-updates-unread]').innerText(),'13');
    assert(!await page.locator('body').innerText().then(text=>text.includes(privateEvent.description)),'Viewer cannot see private information');
    await page.locator('[data-cal-options]').click();assert.equal(await page.locator('[data-cal-add]').count(),0);assert.equal(await page.locator('[data-cal-google]').count(),0);await page.locator('dialog[open] [data-cal-close]').click();
@@ -53,6 +55,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    assert.equal(await page.locator('.cal-announcement-compose').isVisible(),false);
    if(width<=375)await page.screenshot({path:path.join(out,'messages-'+width+'.png')});
    await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();
+   assert(await accountButton.evaluate(el=>el===document.querySelector('.cal-updates-bar [data-cal-options]')),'The account button survives tab switches and calendar redraws');await page.locator('[data-cal-options]').click();assert(await page.locator('dialog[open] [data-cal-signout]').isVisible());assert.equal(await page.locator('dialog[open] a,[data-cal-access],[data-cal-feedback-inbox]').count(),0);await page.locator('dialog[open] [data-cal-close]').click();
    if(width<=375)await page.screenshot({path:path.join(out,'calendar-'+width+'.png')});
    await page.locator('[data-updates-tab=messages]').click();assert(await original.evaluate(node=>node===document.querySelector('.cal-announcement-feed')),'Tab retains the same feed');
    assert.equal(await divider.count(),1,'Unread divider survives switching tabs');
@@ -97,7 +100,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
     await feed.evaluate(el=>el.scrollTop=300);const navigations=sessions.length;box=await feed.boundingBox();
     await touchSwipe(page,box.x+box.width*.5,box.y+30,0,90);await page.waitForTimeout(100);assert.equal(sessions.length,navigations,'Scrolling older messages does not refresh');
    }
-   await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-signout]').click();await page.locator('.cal-login').waitFor();
+   if(width===375)await page.locator('[data-updates-tab=calendar]').click();await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-signout]').click();await page.locator('.cal-login').waitFor();
    assert.equal(await page.locator('.cal-updates-tabs,.cal-event-card,.cal-announcement-message').count(),0,'Sign-out clears both private panels');
    assert.match(await page.locator('.cal-login').innerText(),/Shul Updates sign in/);
    if(width===375){
@@ -109,6 +112,20 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    }
    await context.close();
   }
+  // Account controls remain usable while Calendar is loading or cannot load.
+  const delayed=await browser.newContext({viewport:{width:375,height:800},hasTouch:true,isMobile:true,serviceWorkers:'block'});
+  await delayed.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));Object.defineProperty(navigator.connection,'saveData',{get:()=>true});},fixture.viewer);
+  const delayedPage=await delayed.newPage();delayedPage.on('pageerror',error=>errors.push(error.message));let releaseEvents;
+  await delayedPage.route(fixture.endpoint+'/api/events?*',route=>new Promise(resolve=>{releaseEvents=async()=>{await route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':origin},json:{error:'Synthetic calendar outage'}});resolve();};}));
+  await delayedPage.goto(origin+'/messages/');await delayedPage.locator('.cal-announcement-feed').waitFor();
+  const persistentMenu=await delayedPage.getByRole('button',{name:'Account options',exact:true}).elementHandle(),menuBox=await persistentMenu.boundingBox();
+  const loadingEvents=delayedPage.waitForRequest(request=>request.url().startsWith(fixture.endpoint+'/api/events?'));
+  await delayedPage.locator('[data-updates-tab=calendar]').tap();await loadingEvents;
+  await delayedPage.getByRole('button',{name:'Account options',exact:true}).tap();assert(await delayedPage.locator('dialog[open] [data-cal-signout]').isVisible(),'Account opens during Calendar loading');
+  assert.deepEqual(await persistentMenu.boundingBox(),menuBox,'Account stays in the same location on both tabs');
+  await releaseEvents();await delayedPage.locator('.cal-reader-status').filter({hasText:'Synthetic calendar outage'}).waitFor();
+  assert(await persistentMenu.evaluate(el=>el.isConnected),'Calendar failure does not replace the account button');
+  await delayedPage.locator('dialog[open] [data-cal-close]').tap();await delayedPage.getByRole('button',{name:'Account options',exact:true}).tap();await delayedPage.locator('dialog[open] [data-cal-signout]').tap();await delayedPage.locator('.cal-login').waitFor();assert.equal(await delayedPage.locator('.cal-updates-shell').count(),0);await delayed.close();
   const context=await browser.newContext({viewport:{width:375,height:850},serviceWorkers:'block'});
   await context.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()}));},owner);
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/messages/');

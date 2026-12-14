@@ -21,14 +21,15 @@ const tasks = [
   ['tvView','Shul Screen View','/tv/','screen'],
   ['tv','Screen controls','/tv/controls/','screen-controls'],
   ['access','People & access','/messages/?tab=calendar&access=1','access'],
+  ['feedback','Comments & suggestions','/messages/?inbox=1','suggestions'],
 ].map(([key,label,href,id]) => ({key,label,href,id,url:'/tools/?tool=' + id}));
-const icon = key => `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key === 'tv' ? 'tvView' : key]}</svg>`;
+const icon = key => `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key === 'tv' ? 'tvView' : key === 'feedback' ? 'messages' : key]}</svg>`;
 
 /** Home checks stay passive. The separate tools page uses the same verified account. */
 export function installHomeTools(main) {
   let token = '', user = null, pending = null, lastAttempt = 0, page = null, screen = null, pageURL = '', drawn = '', disposed = false;
   const currentToken = () => disposed || document.prerendering || new URLSearchParams(location.search).has('website-preview') ? '' : (calendarSession() || rememberedCalendarSession())?.token || '';
-  const allowed = task => !!user && (task.key === 'access' ? user.role === 'owner' : hasAccountPermission(user,task.key));
+  const allowed = task => !!user && (['access','feedback'].includes(task.key) ? user.role === 'owner' : hasAccountPermission(user,task.key));
   const available = () => tasks.some(allowed);
   const navigate = url => { const link = document.createElement('a'); link.href = url; document.body.append(link); link.click(); link.remove(); };
   const isPage = () => page?.isConnected && main.classList.contains('is-tools');
@@ -95,7 +96,7 @@ export function installHomeTools(main) {
     main.replaceChildren(page);
     screen = createHomeToolScreen(page,{
       onBack:() => navigate('/tools/'), onHome:() => navigate('/'), onNavigate:url => navigate(url.href),
-      onTool:(url,check = false) => { const task = tasks.find(item => { const target = new URL(item.href,location.href); return target.pathname === url.pathname && target.searchParams.get('tab') === url.searchParams.get('tab') && target.searchParams.get('access') === url.searchParams.get('access'); }); if (!task || !allowed(task)) return false; if (!check) navigate(task.url); return true; },
+      onTool:(url,check = false) => { const task = tasks.find(item => { const target = new URL(item.href,location.href); return target.pathname === url.pathname && ['tab','access','inbox'].every(key => target.searchParams.get(key) === url.searchParams.get(key)); }); if (!task || !allowed(task)) return false; if (!check) navigate(task.url); return true; },
     });
     paint(); void refresh(true);
   }
