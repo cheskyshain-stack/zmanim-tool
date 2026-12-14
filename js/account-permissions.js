@@ -5,7 +5,7 @@ export const ACCOUNT_PERMISSIONS = [
   { key: 'scheduleMessages', label: 'Schedule messages', description: 'Prepare and copy schedule messages.' },
   { key: 'seating', label: 'Manage seating', description: 'Arrange seats and manage shared seating charts.' },
   { key: 'yahrzeits', label: 'Yahrzeit Calendar', description: 'Manage members and their yahrzeit dates.' },
-  { key: 'tv', label: 'Shul View controls', description: 'Manage the TV announcements, dedications and display.' },
+  { key: 'tv', label: 'Shul Screen View', description: 'Open and manage the shul screen.' },
 ];
 
 export function accountPermissions(user) {

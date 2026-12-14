@@ -47,9 +47,9 @@ export function renderGuide(container, onOpenTab) {
       </div>
     </details>
     <details class="panel">
-      <summary>Shul View and the website</summary>
+      <summary>Shul Screen View and the website</summary>
       <div class="panel-body">
-        <p><strong>Shul View controls</strong> manages announcements, Parnes Hayom, and screen settings. Use its calendar to preview a date, or choose <strong>Open Shul View</strong> to see the live screen.</p>
+        <p><strong>Shul Screen View controls</strong> manages announcements, Parnes Hayom, and screen settings. Use its calendar to preview a date, or choose <strong>Open Shul Screen View</strong> to see the live screen.</p>
         <p><strong>Website schedule status</strong> shows which schedules appear on the website and when they change. <strong>Site statistics</strong> shows website traffic and admin activity for your selected dates.</p>
       </div>
     </details>

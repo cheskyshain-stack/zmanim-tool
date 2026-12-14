@@ -6,7 +6,7 @@ const ACCOUNT_PERMISSIONS = [
   { key: 'scheduleMessages', label: 'Schedule messages', description: 'Prepare and copy schedule messages.' },
   { key: 'seating', label: 'Manage seating', description: 'Arrange seats and manage shared seating charts.' },
   { key: 'yahrzeits', label: 'Yahrzeit Calendar', description: 'Manage members and their yahrzeit dates.' },
-  { key: 'tv', label: 'Shul View controls', description: 'Manage the TV announcements, dedications and display.' },
+  { key: 'tv', label: 'Shul Screen View', description: 'Open and manage the shul screen.' },
 ];
 
 function accountPermissions(user) {
@@ -314,7 +314,7 @@ function differsFromSchedule(a, b) {
 
 // ==== account-access.js ====
 const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-const accountReturnPath = value => ['/seats/', '/texts/', '/yahrzeits/', '/tv/controls/'].includes(value) ? value : '';
+const accountReturnPath = value => ['/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/'].includes(value) ? value : '';
 
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
 async function requireAccountAccess(root, permission) {
@@ -3803,7 +3803,7 @@ const ADMIN_NAV_SECTIONS = [
     { tab: 'calendar', icon: 'calendar', description: 'Read and manage private messages from the shul.' },
     { tab: 'preview', icon: 'site', description: 'Choose a date and time to see how the congregation website will look.' },
     { tab: 'donations', icon: 'donations', description: 'Try the proposed card and ACH donation form. Preview only, no payments.' },
-    { href: '/admin/display/', label: 'Shul View controls', icon: 'screen', description: 'Edit announcements, Parnes Hayom, screen settings, and date previews.' },
+    { href: '/admin/display/', label: 'Shul Screen View controls', icon: 'screen', description: 'Edit announcements, Parnes Hayom, screen settings, and date previews.' },
     { href: '/texts/', label: 'Schedule messages', icon: 'texts', description: 'Prepare and copy schedule messages to share.' },
     { href: '/seats/', label: 'Seats', icon: 'generate', description: 'Arrange tables, assign names, and print the shul seating plan.' },
     { href: '/yahrzeits/', label: 'Yahrzeit Calendar', icon: 'calendar', description: 'Track members’ yahrzeits using their Hebrew dates.' },
@@ -3828,8 +3828,8 @@ function renderAdminHome(container, onOpenTab) {
       <h2>Admin home</h2>
       <p>Schedules, announcements, and the tools that keep the shul informed.</p>
       <div class="admin-home-quick-links">
-        <a class="admin-home-primary" href="/admin/display/">Shul View controls <span aria-hidden="true">&rarr;</span></a>
-        <a href="/tv/">Open Shul View</a>
+        <a class="admin-home-primary" href="/admin/display/">Shul Screen View controls <span aria-hidden="true">&rarr;</span></a>
+        <a href="/tv/">Shul Screen View</a>
         <a href="/">Open website</a>
       </div>
     </header>
@@ -3838,7 +3838,7 @@ function renderAdminHome(container, onOpenTab) {
       ${section.items.map(admHomeLink).join('')}
       ${section.title === 'Schedules' ? '<div class="admin-home-secondary"><a href="#generate" data-admin-tab="generate">Print layouts</a><a href="#saved" data-admin-tab="saved">Saved copies</a></div>' : ''}
     </section>`).join('')}</div>
-    <p class="admin-home-note">Saved copies and schedule settings are kept in this browser. Use Schedule settings to export a backup. Screen announcements are managed separately in Shul View controls.</p>
+    <p class="admin-home-note">Saved copies and schedule settings are kept in this browser. Use Schedule settings to export a backup. Screen announcements are managed separately in Shul Screen View controls.</p>
   </div>`;
   container.querySelectorAll('[data-admin-tab]').forEach((link) => link.addEventListener('click', (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -6052,10 +6052,10 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     }
   }
   function calendarOptions() {
-    const tools = `<a href="/messages/">Read messages</a><a href="/messages/?tab=calendar">View calendar</a><a href="/tv/">Open Shul View</a>${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tv') ? '<a href="/tv/controls/">Shul View controls</a>' : ''}`;
+    const tools = `${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tv') ? '<a href="/tv/">Shul Screen View</a><a href="/tv/controls/">Shul Screen View controls</a>' : ''}`;
     if (messagesOnly) {
-      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}<h3>Your tools</h3><div class="cal-options-actions">${tools}${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
-      view.title('Account & tools'); bindViewChoice(view.el, view.close);
+      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}${tools ? '<h3>Your tools</h3>' : ''}<div class="cal-options-actions">${tools}${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
+      view.title(tools ? 'Account & tools' : 'Account'); bindViewChoice(view.el, view.close);
       view.el.querySelector('[data-cal-access]')?.addEventListener('click', () => { view.close(); access(); });
       view.el.querySelector('[data-cal-feedback-inbox]')?.addEventListener('click', () => { view.close(); feedbackInbox(); });
       view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
@@ -17361,9 +17361,9 @@ function renderGuide(container, onOpenTab) {
       </div>
     </details>
     <details class="panel">
-      <summary>Shul View and the website</summary>
+      <summary>Shul Screen View and the website</summary>
       <div class="panel-body">
-        <p><strong>Shul View controls</strong> manages announcements, Parnes Hayom, and screen settings. Use its calendar to preview a date, or choose <strong>Open Shul View</strong> to see the live screen.</p>
+        <p><strong>Shul Screen View controls</strong> manages announcements, Parnes Hayom, and screen settings. Use its calendar to preview a date, or choose <strong>Open Shul Screen View</strong> to see the live screen.</p>
         <p><strong>Website schedule status</strong> shows which schedules appear on the website and when they change. <strong>Site statistics</strong> shows website traffic and admin activity for your selected dates.</p>
       </div>
     </details>
@@ -27424,7 +27424,7 @@ const TRAFFIC_RANGES = [
 ];
 const TRAFFIC_PAGES = {
   '/': 'Home', '/week/': 'Weekly zmanim', '/chart/': 'Zmanim chart',
-  '/schedules/': 'Special schedules', '/donate/': 'Donate', '/tv/': 'Shul View',
+  '/schedules/': 'Special schedules', '/donate/': 'Donate', '/tv/': 'Shul Screen View',
   '/display/': 'Former display address', '/texts/': 'Schedule messages', '/admin/': 'Admin', '/admin/index.html': 'Admin',
   '/seats/': 'Seats', '/seats/index.html': 'Seats', '/texts/index.html': 'Schedule messages', '/messages/': 'Shul Updates', '/messages/index.html': 'Shul Updates', '/calendar/': 'Shul Updates', '/calendar/index.html': 'Shul Updates', '/admin/calendar/': 'Shul Updates', '/admin/calendar/index.html': 'Shul Updates',
 };
@@ -27768,7 +27768,7 @@ function trafficMethodology(data, range) {
   const retryAt = trafficCooldown(data);
   return `<details class="traffic-panel traffic-method"><summary>How these numbers work and collection status</summary><div class="traffic-method-content">
     <h3>What is counted</h3><dl class="traffic-definition-list">
-      <div><dt>Pages included</dt><dd>This report counts Home, Weekly Zmanim, Zmanim Chart, Special Schedules, Donate, Schedule messages, unlocked Seats and signed-in Shul Updates page opens. Seats, Schedule messages and the former calendar tracking began with the November 5, 2026 update; earlier opens were not recorded. Admin tracking began October 1, 2026. Shul View uses a separate service and is not tracked here. Historical records can include the site's former address.</dd></div>
+      <div><dt>Pages included</dt><dd>This report counts Home, Weekly Zmanim, Zmanim Chart, Special Schedules, Donate, Schedule messages, unlocked Seats and signed-in Shul Updates page opens. Seats, Schedule messages and the former calendar tracking began with the November 5, 2026 update; earlier opens were not recorded. Admin tracking began October 1, 2026. Shul Screen View uses a separate service and is not tracked here. Historical records can include the site's former address.</dd></div>
       <div><dt>Admin page opens</dt><dd>Page views of /admin/ or /admin/index.html after the admin is unlocked or its remembered access is accepted. Reloads can count again; changing tabs within the admin does not. The existing browser exclusion also applies. Counts can be delayed and do not reveal names, identities, or individual actions. Earlier admin activity was not recorded.</dd></div>
       <div><dt>Page views</dt><dd>Views reported by the website's Cloudflare Web Analytics beacon, including repeated views. This is the primary count used in every chart and percentage.</dd></div>
       <div><dt>Entry visits</dt><dd>Cloudflare counts a visit when a page view arrives from another site or without a referrer. This is not a unique-person count or a count of everyone in the shul. Repeat entries can count again.</dd></div>
@@ -28232,7 +28232,7 @@ function renderNav() {
       ${link({ tab: 'home' })}
       ${ADMIN_NAV_SECTIONS.map(section => `<section class="admin-nav-group" aria-label="${section.title}"><h2 class="admin-nav-label">${section.title}</h2>${section.items.map(link).join('')}</section>`).join('')}
       <div class="admin-nav-public-links">
-        <a class="nav-btn" href="/tv/">${icon('screen')}<span>Open Shul View</span></a>
+        <a class="nav-btn" href="/tv/">${icon('screen')}<span>Open Shul Screen View</span></a>
         <a class="nav-btn" href="/">${icon('site')}<span>Open website</span></a>
       </div>
     </div>`;

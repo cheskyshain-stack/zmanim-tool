@@ -321,10 +321,10 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     }
   }
   function calendarOptions() {
-    const tools = `<a href="/messages/">Read messages</a><a href="/messages/?tab=calendar">View calendar</a><a href="/tv/">Open Shul View</a>${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tv') ? '<a href="/tv/controls/">Shul View controls</a>' : ''}`;
+    const tools = `${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tv') ? '<a href="/tv/">Shul Screen View</a><a href="/tv/controls/">Shul Screen View controls</a>' : ''}`;
     if (messagesOnly) {
-      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}<h3>Your tools</h3><div class="cal-options-actions">${tools}${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
-      view.title('Account & tools'); bindViewChoice(view.el, view.close);
+      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}${tools ? '<h3>Your tools</h3>' : ''}<div class="cal-options-actions">${tools}${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
+      view.title(tools ? 'Account & tools' : 'Account'); bindViewChoice(view.el, view.close);
       view.el.querySelector('[data-cal-access]')?.addEventListener('click', () => { view.close(); access(); });
       view.el.querySelector('[data-cal-feedback-inbox]')?.addEventListener('click', () => { view.close(); feedbackInbox(); });
       view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
