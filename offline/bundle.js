@@ -869,10 +869,14 @@ async function copyToClipboard(text) {
     box.style.top = '0';
     box.style.opacity = '0';
     box.style.pointerEvents = 'none';
-    document.body.appendChild(box);
+    // Content outside a modal is inert: it cannot receive focus or selection.
+    // Some browsers still report copy success there while retaining the old clipboard.
+    const host = document.activeElement?.closest('dialog[open]') || document.querySelector('dialog[open]') || document.body;
+    host.appendChild(box);
     const ok = keepPosition(document.body, () => {
       try {
         box.focus({ preventScroll: true });
+        if (document.activeElement !== box) return false;
         box.select();
         box.setSelectionRange(0, text.length); // iOS ignores select() on a readonly field
         return document.execCommand('copy');
@@ -5527,10 +5531,9 @@ function wireInstallHelp(view) {
     else if (chrome && apple) href = app.href.replace(/^http(s?):/,(_, secure) => secure ? 'googlechromes:' : 'googlechrome:');
     else if (!chrome && app.protocol === 'https:' && (apple && (!appleVersion || appleVersion >= 17) || !apple && /Macintosh/i.test(ua))) href = app.href.replace(/^https:/,'x-safari-https:');
     link.href = href;
-    link.addEventListener('click',event => {
+    link.addEventListener('click',() => {
       browser = chrome ? 'Chrome' : 'Safari'; fallback.hidden = false; address.hidden = true; copy.textContent = 'Copy link';
       const native = href !== app.href;
-      if (!native) event.preventDefault();
       status.textContent = native ? `If ${browser} doesn’t open, copy the link and paste it into ${browser}.` : `Copy the link, then paste it into ${browser}.`;
       // Keep the browser handoff on this explicit tap; timers lose the user gesture.
     });

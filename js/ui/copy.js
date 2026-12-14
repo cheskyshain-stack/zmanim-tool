@@ -45,10 +45,14 @@ export async function copyToClipboard(text) {
     box.style.top = '0';
     box.style.opacity = '0';
     box.style.pointerEvents = 'none';
-    document.body.appendChild(box);
+    // Content outside a modal is inert: it cannot receive focus or selection.
+    // Some browsers still report copy success there while retaining the old clipboard.
+    const host = document.activeElement?.closest('dialog[open]') || document.querySelector('dialog[open]') || document.body;
+    host.appendChild(box);
     const ok = keepPosition(document.body, () => {
       try {
         box.focus({ preventScroll: true });
+        if (document.activeElement !== box) return false;
         box.select();
         box.setSelectionRange(0, text.length); // iOS ignores select() on a readonly field
         return document.execCommand('copy');

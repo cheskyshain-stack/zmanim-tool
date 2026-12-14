@@ -42,6 +42,10 @@ test('installed calendar identity stays the same while the starting address chan
   assert.equal(home.start_url, '/?app-theme=navy-v1');
   assert.equal(home.scope, '/');
   assert.equal(home.display, 'standalone', 'The main Home Screen app can receive iPhone alerts');
+  const messages = await readFile(new URL('../messages/index.html', import.meta.url), 'utf8');
+  assert.match(messages, /rel="manifest" href="\/site\.webmanifest"/, 'New installs from Shul Updates use the main app identity');
+  assert.match(messages, /rel="apple-touch-icon"[^>]*href="\/icons\/apple-touch-icon\.png"/);
+  assert.match(messages, /name="apple-mobile-web-app-title" content="LC Zmanim"/);
   const registration = await readFile(new URL('../js/ui/calendar-phone-reminders.js', import.meta.url), 'utf8');
   assert.match(registration, /const calendarPath = '\/admin\/calendar\/';/);
 });
