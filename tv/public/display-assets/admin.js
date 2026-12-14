@@ -84,7 +84,7 @@ async function dashboard() {
       <div class="screen-mode-switch" role="group" aria-label="Display management view"><button id="screen-layout" aria-pressed="${!saved}">Screen layout</button><button id="saved-items" aria-pressed="${saved}">Saved items</button>${!saved ? '<button id="refresh-screen">Refresh screen</button>' : ''}</div>
       <div id="error" class="error" role="alert"></div>
       ${saved ? `<div class="toolbar">${[["showing", "Showing now"], ["scheduled", "Scheduled"], ["draft", "Drafts"], ["expired", "Expired"], ["hidden", "Hidden"], ["archived", "Archive"]].map(([k, v]) => `<button data-filter="${k}" aria-pressed="${filter === k}">${v} <span>${items.filter((i) => (i.phase || phase(i, new Date().toISOString())) === k).length}</span></button>`).join("")}</div><label>Find an item<input id="search" type="search" placeholder="Search title, internal name or sponsor" value="${esc(search)}"></label><div id="list"></div>` : '<section id="screen-editor" aria-label="Edit announcements on the screen"><p class="notice" role="status">Loading your screen…</p></section>'}
-      <p class="identity">${esc(me.email)} · All scheduling uses America/New_York · <a href="${shulAccount ? '/messages/' : '/cdn-cgi/access/logout'}">${shulAccount ? 'Account & tools' : 'Sign out'}</a></p>`);
+      <p class="identity">${esc(me.email)} · All scheduling uses America/New_York · <a href="${shulAccount ? '/tools/' : '/cdn-cgi/access/logout'}">${shulAccount ? 'My tools' : 'Sign out'}</a></p>`);
     document.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => edit({ kind: b.dataset.new, status: "draft", data: {} }));
     document.querySelectorAll("[data-filter]").forEach((b) => b.onclick = () => {
       filter = b.dataset.filter;

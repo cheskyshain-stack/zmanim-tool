@@ -2012,3 +2012,10 @@ see the lock back on.
 They test on an Android phone as well as a desktop, so mobile is not an afterthought.
 And they are direct: if they say a fix did not work, believe them and go measure, rather
 than re-explaining why it should have.
+
+Screen permissions now separate viewing and management. Protected live/offline board
+requests ask the central account service for /api/tools/tvView. Screen controls continue
+to require /api/tools/tv and receive management capabilities only after that check.
+A viewing token never authorizes an admin read or write. Existing managers retain
+viewing through the central helper. Deploy the new central endpoint before this TV
+Worker. Shared-account controls link back to the full /tools/ page on the main site.
