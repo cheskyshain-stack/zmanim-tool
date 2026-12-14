@@ -123,14 +123,19 @@ permissions as authorization. Verify independent combinations, direct requests,
 revocation, socket delivery and invitation controls with
 tests/account-permissions-service.cjs and tests/account-permissions-browser.cjs.
 The homepage shows a compact My tools row below Shul Updates, with only Info in
-the header. Show the row only after a private GET /api/session
-confirms extra account permissions, including calendar/messages-only managers.
-Regular reading accounts have no button. Keep this validation passive: do not pin
+the header. A tiny separate inline home-tools-link script shows the public link
+immediately from a valid saved sign-in with extra tools, including calendar/messages-only
+managers. This is only a display hint: My tools and its private documents still wait
+for a private GET /api/session to verify the current grants. The full controller
+keeps the hint visible while that check is pending, then follows its result. Guests,
+expired logins and regular reading accounts have no button. Keep validation passive: do not pin
 a remembered login into the tab or open/read message feeds. The row links to /tools/,
 a full page listing assigned tools only. Owners also have People & access and
 Comments & suggestions, with direct full-page inbox access. Recheck
 on return, account changes and while visible.
-Never embed account identity in the synchronous public home-opening script.
+Keep home-opening's public clock account-free. The separate link script reads only
+browser-held sign-in data, makes no requests, writes no storage and stops its listeners
+when the full tool controller takes over. Never embed private account data in HTML.
 tests/home-tools.cjs and tests/seats-pin-exceptions.cjs cover the homepage, exact PIN
 exceptions, old-session validation, scopes, socket checks and server sign-out.
 My tools is a real page with its own /tools/ address, a Home link and no modal.
