@@ -1,3 +1,12 @@
+Account permissions are now independent: calendar, messages, scheduleMessages,
+seating, yahrzeits and tv. Reading Messages and the community calendar remains
+available to every account. Only the owner can create invitations and save access
+switches through POST /api/access/:id/permissions, with the current accessRevision.
+Changes preserve existing logins and pending invitations; every protected request
+uses the current stored permissions. Existing editor accounts retain their original
+three tools. The owner always has all tools. The seating service uses the existing
+account token, and the separate TV service verifies /api/tools/tv over HTTPS.
+
 # Private Shul Messages service
 
 As of November 27, 2026, Shul Messages at `/messages/` uses this same service,

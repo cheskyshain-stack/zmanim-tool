@@ -29,6 +29,7 @@ async function openYahrzeitCalendar() {
     intro: 'Enter your name and the private organizer PIN.',
     scope: 'yahrzeits',
   });
+  if (!auth) return;
   const { endpoint, token } = auth.session;
   if (!endpoint || !token) throw new Error('The shared yahrzeit calendar is unavailable. Reload to try again.');
   const request = async (path = '', method = 'GET', body) => {
@@ -571,7 +572,7 @@ async function openYahrzeitCalendar() {
       catch { /* The refresh still works. */ }
       location.reload();
     }
-    if (action.dataset.yrLogout !== undefined) auth.lock();
+    if (action.dataset.yrLogout !== undefined) auth.signOut ? auth.signOut() : auth.lock();
     if (action.dataset.yrEdit) {
       const member = members.find(item => item.id === action.dataset.yrEdit);
       if (member) openMemberForm(member);

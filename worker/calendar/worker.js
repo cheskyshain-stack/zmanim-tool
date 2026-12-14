@@ -1,6 +1,7 @@
 import { manageGoogle, googleCallback, runGoogleSync } from './google-calendar.js';
 import { syncSimchaMessage, reviewSimchaMessage } from './simcha-import.js';
 import { removeMessageEvents } from './remove-message-events.js';
+import { accountPermissions, hasAccountPermission, validatedAccountPermissions } from '../../js/account-permissions.js';
 import { DurableObject } from 'cloudflare:workers';
 import { calendarEvent, calendarSerial } from '../../js/calendar/model.js';
 import { calendarAnnouncementText, calendarAnnouncementView, calendarAnnouncementDate, calendarAnnouncementAddedAt, CALENDAR_ANNOUNCEMENT_HISTORY_DAYS } from '../../js/calendar/announcement-model.js';
@@ -26,7 +27,7 @@ const email = value => typeof value === 'string' && value.trim().length <= 254 &
 const name = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 60 ? value.trim() : fail('Enter a name of up to 60 characters.');
 const simchaRemindersEnabled = env => env.CALENDAR_EVENTS_ENABLED !== 'false' && env.CALENDAR_REMINDERS_ENABLED !== 'false';
 const messageImportsEnabled = env => env.CALENDAR_EVENTS_ENABLED !== 'false' && env.CALENDAR_MESSAGE_IMPORT_ENABLED !== 'false';
-const userView = user => ({ id: user.id, name: user.name, email: user.email, role: user.role, active: user.active, pending: !user.password });
+const userView = user => ({ id: user.id, name: user.name, email: user.email, role: user.role, active: user.active, pending: !user.password, permissions: accountPermissions(user), accessRevision: user.accessRevision || 0 });
 const identifier = value => /^[a-zA-Z0-9_-]{8,100}$/.test(value || '');
 const activityTypes = ['signIns', 'registrations', 'eventsCreated', 'eventsEdited', 'eventsDeleted', 'announcementsPosted', 'announcementsEdited', 'announcementsDeleted', 'announcementOpens'];
 const activityFields = (types, at = new Date().toISOString(), audience) => ({ ['activity:' + at + ':' + crypto.randomUUID()]: { at, types, ...(audience ? { audience } : {}) } });
@@ -259,7 +260,7 @@ export class CommunityCalendar extends DurableObject {
     return json({ entries, nextBefore: rows.size > 50 ? entries.at(-1).sequence : null });
   }
   announcementHistorySince(user, url) {
-    return user.role === 'viewer' || url?.searchParams.get('view') === 'congregation'
+    return !hasAccountPermission(user, 'messages') || url?.searchParams.get('view') === 'congregation'
       ? new Date(midnight(shiftDate(civilDate(Date.now()), 1 - CALENDAR_ANNOUNCEMENT_HISTORY_DAYS))).toISOString() : null;
   }
   async announcementStatus(user, url) {
@@ -268,7 +269,7 @@ export class CommunityCalendar extends DurableObject {
     const read = await this.ctx.storage.list({ prefix }), deleted = await this.ctx.storage.list({ prefix: 'announcement-deleted:' });
     const seen = new Set([...read.keys()].map(key => key.slice(prefix.length)));
     for (const key of deleted.keys()) seen.add(key.slice('announcement-deleted:'.length));
-    const admin = ['owner', 'editor'].includes(user.role);
+    const admin = hasAccountPermission(user, 'messages');
     const historySince = this.announcementHistorySince(user, url);
     const unread = historySince ? [...(await this.ctx.storage.list({ prefix: announcementDatePrefix, start: announcementDatePrefix + historySince })).values()].filter(id => !seen.has(id)).length : Math.max(0, total - seen.size);
     this.statusTime = Math.max(Date.now(), (this.statusTime || 0) + 1);
@@ -315,7 +316,7 @@ export class CommunityCalendar extends DurableObject {
     }
     const removal = /^\/api\/announcements\/([^/]+)$/.exec(url.pathname);
     if (removal && method === 'PUT') {
-      if (!['owner', 'editor'].includes(user.role)) fail('Only calendar admins can edit announcements.', 403);
+      if (!hasAccountPermission(user, 'messages')) fail('Your account cannot edit messages.', 403);
       const id = removal[1]; if (!identifier(id)) fail('Choose a valid announcement.');
       const key = 'announcement:' + id, old = await storage.get(key);
       if (!old || old.deletedAt) fail('That announcement was not found.', 404);
@@ -341,7 +342,7 @@ export class CommunityCalendar extends DurableObject {
       return json({ message: calendarAnnouncementView(message), ...await status() });
     }
     if (removal && method === 'DELETE') {
-      if (!['owner', 'editor'].includes(user.role)) fail('Only calendar admins can delete announcements.', 403);
+      if (!hasAccountPermission(user, 'messages')) fail('Your account cannot delete messages.', 403);
       const id = removal[1]; if (!identifier(id)) fail('Choose a valid announcement.');
       const key = 'announcement:' + id, message = await storage.get(key);
       if (!message) fail('That announcement was not found.', 404);
@@ -366,7 +367,7 @@ export class CommunityCalendar extends DurableObject {
     }
     if (url.pathname !== '/api/announcements') return json({ error: 'Announcement page not found.' }, 404);
     if (method === 'POST') {
-      if (!['owner', 'editor'].includes(user.role)) fail('Only calendar admins can post announcements.', 403);
+      if (!hasAccountPermission(user, 'messages')) fail('Your account cannot send messages.', 403);
       const body = await this.body(request);
       if (typeof body.id !== 'string' || !identifier(body.id)) fail('Reload the announcement form and try again.');
       let text; try { text = calendarAnnouncementText(body.text); } catch (error) { fail(error.message); }
@@ -575,7 +576,7 @@ export class CommunityCalendar extends DurableObject {
       await recordPrintRequest(this.ctx.storage, body);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -644,6 +645,13 @@ export class CommunityCalendar extends DurableObject {
     if (path === '/api/announcements' || path.startsWith('/api/announcements/')) return this.announcements(request, user, url);
     if (path === '/api/phone-reminders' || path.startsWith('/api/phone-reminders/')) return this.phoneReminders(request, user, path);
     if (path === '/api/session' && method === 'GET') return json(await this.sessionInfo(user));
+    const toolAccess = /^\/api\/tools\/(seating|yahrzeits|tv)$/.exec(path);
+    if (toolAccess && method === 'GET') {
+      const tool = toolAccess[1];
+      if (!hasAccountPermission(user, tool)) fail('Your account does not have access to this tool.', 403);
+      const session = await this.ctx.storage.get('session:' + await hash(request.headers.get('Authorization').slice(7)));
+      return json({ id: user.id, name: user.name, email: user.email, owner: user.role === 'owner', expires: session.expires, tool });
+    }
     if (path === '/api/session' && method === 'DELETE') {
       await this.ctx.storage.delete('session:' + await hash(request.headers.get('Authorization').slice(7)));
       return json({ signedOut: true });
@@ -653,11 +661,30 @@ export class CommunityCalendar extends DurableObject {
       const body = await this.body(request), address = email(body.email), displayName = name(body.name);
       const users = [...(await this.ctx.storage.list({ prefix: 'user:' })).values()];
       if (users.some(value => value.active && value.email === address)) fail('That email already has calendar access.', 409);
-      if (users.filter(value => value.active && value.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
-      const editor = { id: crypto.randomUUID(), email: address, name: displayName, role: 'editor', active: true, version: 1, password: null };
+      const permissions = body.permissions === undefined ? undefined : validatedAccountPermissions(body.permissions);
+      if (users.filter(value => value.active).length >= 2000) fail('Remove an unused account before adding another.', 409);
+      if ((!permissions || permissions.calendar || permissions.messages) && users.filter(value => value.active && value.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
+      const editor = { id: crypto.randomUUID(), email: address, name: displayName, role: permissions && !permissions.calendar && !permissions.messages ? 'viewer' : 'editor', ...(permissions ? { permissions } : {}), active: true, version: 1, password: null };
       const token = random();
       await this.ctx.storage.put({ ['user:' + editor.id]: editor, ['invite:' + await hash(token)]: { userId: editor.id, version: editor.version, expires: Date.now() + 7 * 86400000 } });
       return json({ user: userView(editor), token }, 201);
+    }
+    const permissionChange = /^\/api\/access\/([a-zA-Z0-9_-]+)\/permissions$/.exec(path);
+    if (permissionChange && method === 'POST') {
+      const body = await this.body(request), permissions = validatedAccountPermissions(body.permissions);
+      return this.ctx.storage.transaction(async transaction => {
+        const account = await transaction.get('user:' + permissionChange[1]);
+        if (!account?.active) fail('That account was not found.', 404);
+        if (account.role === 'owner') fail('The main admin always has full access.');
+        if (body.revision !== (account.accessRevision || 0)) fail('Access changed on another device. Reload these switches.', 409);
+        if (account.role === 'viewer' && (permissions.calendar || permissions.messages)) {
+          const users = await transaction.list({ prefix: 'user:' });
+          if ([...users.values()].filter(value => value.active && value.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
+        }
+        const next = { ...account, permissions, role: permissions.calendar || permissions.messages ? 'editor' : 'viewer', accessRevision: (account.accessRevision || 0) + 1 };
+        await transaction.put('user:' + next.id, next);
+        return json({ user: userView(next) });
+      });
     }
     const roleChange = /^\/api\/access\/([a-zA-Z0-9_-]+)\/role$/.exec(path);
     if (roleChange && method === 'POST') {
@@ -670,7 +697,7 @@ export class CommunityCalendar extends DurableObject {
         const users = [...(await this.ctx.storage.list({ prefix: 'user:' })).values()];
         if (users.filter(user => user.active && user.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
       }
-      const next = { ...account, role: body.role, version: account.version + 1 };
+      const next = { ...account, role: body.role, permissions: accountPermissions({ role: body.role }), accessRevision: (account.accessRevision || 0) + 1, version: account.version + 1 };
       await this.ctx.storage.put('user:' + next.id, next);
       return json({ user: userView(next) });
     }
@@ -715,12 +742,12 @@ export class CommunityCalendar extends DurableObject {
       const from = url.searchParams.get('from'), to = url.searchParams.get('to');
       if (!Number.isFinite(calendarSerial(from)) || !Number.isFinite(calendarSerial(to)) || calendarSerial(to) < calendarSerial(from) || calendarSerial(to) - calendarSerial(from) > 62) fail('Choose a calendar month.');
       const events = [...(await this.ctx.storage.list({ prefix: 'event:' })).values()].filter(event => !event.deletedAt && event.date <= to && event.endDate >= from);
-      const canSeeAdminEvents = ['owner', 'editor'].includes(user.role) && url.searchParams.get('view') !== 'congregation';
+      const canSeeAdminEvents = hasAccountPermission(user, 'calendar') && url.searchParams.get('view') !== 'congregation';
       return json({ events: canSeeAdminEvents ? events : events.filter(event => event.visibility !== 'admins').map(({ adminDetails, ...event }) => event) });
     }
     const entry = /^\/api\/events\/([a-zA-Z0-9_-]+)$/.exec(path);
     if (entry && ['PUT', 'DELETE'].includes(method)) {
-      if (!['owner', 'editor'].includes(user.role)) fail('Only calendar admins can add or change events.', 403);
+      if (!hasAccountPermission(user, 'calendar')) fail('Your account cannot manage calendar events.', 403);
       await this.limited(request, 'event-write', 120);
       if (!identifier(entry[1])) fail('That event was not found.', 404);
       // A complete event can include two details fields and the older summary fields.

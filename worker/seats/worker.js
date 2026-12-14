@@ -109,6 +109,18 @@ export class SeatsWorkspace {
   }
   async session(token, scope = 'seats') {
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
+    if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true') {
+      try {
+        const tool = scope === 'yahrzeits' ? 'yahrzeits' : 'seating';
+        const response = await this.env.SHUL_ACCOUNTS.fetch('https://accounts.internal/api/tools/' + tool, {
+          headers: { Origin: this.env.ALLOWED_ORIGIN, Authorization: 'Bearer ' + token },
+        });
+        if (!response.ok) return null;
+        const account = await response.json();
+        if (account.tool !== tool || typeof account.name !== 'string' || !(account.expires > Date.now())) return null;
+        return { name: account.name, expires: account.expires, accountToken: token };
+      } catch { return null; }
+    }
     const session = await this.ctx.storage.get('session:' + await seatsWorkerHash(token));
     return session?.expires > Date.now() && (session.scope || 'seats') === scope ? session : null;
   }
@@ -126,6 +138,7 @@ export class SeatsWorkspace {
         const body = await this.body(request), ip = request.headers.get('CF-Connecting-IP') || 'local';
         const scope = body.scope ?? 'seats';
         if (scope !== 'seats' && scope !== 'yahrzeits') return seatsWorkerJson({ error: 'Choose a sign-in page.' }, 400);
+        if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true') return seatsWorkerJson({ error: 'Sign in with your shul account. The administrator controls tool access.', code: 'account-required' }, 403);
         if (scope === 'yahrzeits' && !privatePin) return seatsWorkerJson({ error: 'Yahrzeit sign-in has not been set up yet.' }, 503);
         return await this.ctx.blockConcurrencyWhile(async () => {
           const key = 'attempt:' + await seatsWorkerHash(ip), now = Date.now();
@@ -150,15 +163,15 @@ export class SeatsWorkspace {
     if (url.pathname === '/api/yahrzeits' || url.pathname.startsWith('/api/yahrzeits/')) {
       const session = await this.session(token, 'yahrzeits');
       if (!session) return seatsWorkerJson({ error: 'Sign in to the Yahrzeit Calendar.' }, 401);
-      if (!privatePin) return seatsWorkerJson({ error: 'Yahrzeit sign-in has not been set up yet.' }, 503);
-      if (session.privateProof !== await seatsWorkerHash(privatePin + ':' + token)) {
+      if (!privatePin && this.env.SEATS_ACCOUNT_ACCESS_ONLY !== 'true') return seatsWorkerJson({ error: 'Yahrzeit sign-in has not been set up yet.' }, 503);
+      if (this.env.SEATS_ACCOUNT_ACCESS_ONLY !== 'true' && session.privateProof !== await seatsWorkerHash(privatePin + ':' + token)) {
         return seatsWorkerJson({ error: 'Sign in with the current private organizer PIN to open the Yahrzeit Calendar.', code: 'yahrzeit-sign-in' }, 403);
       }
       return this.yahrzeits(request, url.pathname, session.name);
     }
     const session = await this.session(token);
     if (!session) return seatsWorkerJson({ error: 'Enter the Seats PIN to open shared plans.' }, 401);
-    if (url.pathname === '/api/info' && request.method === 'GET') return seatsWorkerJson({ chartDates: true, changeHistory: true, sharedNameFiles: true, deleteFiles: true, editNameFiles: true, trash60Days: true, printNotes: true, seatReservationMinutes: 30, yahrzeits: Boolean(privatePin), yahrzeitMemberImport: true, yahrzeitActivity: true });
+    if (url.pathname === '/api/info' && request.method === 'GET') return seatsWorkerJson({ chartDates: true, changeHistory: true, sharedNameFiles: true, deleteFiles: true, editNameFiles: true, trash60Days: true, printNotes: true, seatReservationMinutes: 30, yahrzeits: this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' || Boolean(privatePin), yahrzeitMemberImport: true, yahrzeitActivity: true });
     if (url.pathname === '/api/trash' && request.method === 'GET') {
       const files = [];
       for (const [prefix, type] of [['plan:', 'chart'], ['names:', 'names']]) {
@@ -300,7 +313,15 @@ export class SeatsWorkspace {
     return this.ctx.getWebSockets().map(socket => ({ socket, ...socket.deserializeAttachment() })).filter(peer => peer.socket.readyState === WebSocket.OPEN && peer.authenticated && peer.expires > Date.now())
       .map(peer => ({ ...peer, seat: peer.seatExpiresAt > Date.now() ? peer.seat : null }));
   }
-  broadcast(message) { for (const peer of this.peers()) this.send(peer.socket, message); }
+  broadcast(message) {
+    if (this.env.SEATS_ACCOUNT_ACCESS_ONLY !== 'true') { for (const peer of this.peers()) this.send(peer.socket, message); return; }
+    this.ctx.waitUntil((async () => {
+      for (const peer of this.peers()) {
+        if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' && (!peer.accountToken || !await this.session(peer.accountToken))) { peer.socket.close(1008, 'Your seating access has ended.'); continue; }
+        this.send(peer.socket, message);
+      }
+    })());
+  }
   presence() { this.broadcast({ type: 'presence', at: Date.now(), peers: this.peers().map(({ clientId, name, planId, seat, seatExpiresAt }) => ({ clientId, name, planId, seat, seatExpiresAt })) }); }
   expireReservations() {
     let expired = false;
@@ -409,6 +430,7 @@ export class SeatsWorkspace {
         this.send(socket, { type: 'ready' }); this.expireReservations(); this.presence(); return;
       }
       if (!meta?.authenticated || meta.expires <= Date.now()) { socket.close(1008, 'Sign in again.'); return; }
+      if (this.env.SEATS_ACCOUNT_ACCESS_ONLY === 'true' && (!meta.accountToken || !await this.session(meta.accountToken))) { socket.close(1008, 'Your seating access has ended.'); return; }
       this.expireReservations();
       if (message.type === 'ping') { this.send(socket, { type: 'pong' }); return; }
       if (message.type === 'watch') {

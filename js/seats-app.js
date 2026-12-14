@@ -694,7 +694,7 @@ function seatsStart(root, auth, updates) {
     'seat-list': showSeatList,
     'back-to-chart': showChart,
     'download-seated-list': () => download('seated-names.csv', seatsRosterCsv(seatsRosterRows(plan(), nameOrder)), 'text/csv;charset=utf-8'),
-    logout: () => auth.lock(),
+    logout: () => auth.signOut ? auth.signOut() : auth.lock(),
     'rename-plan': () => { const name = window.prompt('Page name', plan().name); if (name?.trim()) change(() => { plan().name = name.trim().slice(0, 80); }, 'Page renamed.'); },
     'new-plan': createChart,
     backup: () => { editor.flush(); const snapshot = storedState(); if (!snapshot) return alertMessage('Add names or change the setup before downloading a chart backup.'); const chartRecords = Object.fromEntries(snapshot.plans.map(plan => [plan.id, { ...records.info(plan.id), ...(sharing?.metadata(plan.id) || {}) }])); download('seats-backup.json', JSON.stringify({ ...snapshot, chartRecords }, null, 2), 'application/json'); },
@@ -877,7 +877,7 @@ function seatsStart(root, auth, updates) {
   sharing = seatsCreateSharing({
     onDialogChange: () => navigation?.sync(),
     getState: () => state, getLocalPlans: savedPlans, canPublish: () => seatsHasContent(plan()), isBusy: () => Boolean(drag || pinching || printing), notify: alertMessage,
-    activatePage, copyChart, restoreBackup: () => actions.restore(), newChart: () => actions['new-plan'](), initialName: auth.session.name, onSignInRequired: () => auth.lock(), onSignOut: () => auth.lock(), getRecord: id => records.info(id),
+    activatePage, copyChart, restoreBackup: () => actions.restore(), newChart: () => actions['new-plan'](), initialName: auth.session.name, onSignInRequired: () => auth.lock(), onSignOut: () => auth.signOut ? auth.signOut() : auth.lock(), getRecord: id => records.info(id),
     pickNamesFile: () => root.querySelector('#names-file').click(),
     useNames: (names, name) => { if (!change(() => { const result = seatsAddNames(plan(), names); notice = name + ': ' + result.added + ' names added; ' + result.duplicates + ' existing names skipped.'; })) throw new Error(notice); },
     keepDeletedCopy: (id, metadata) => { const existing = records.info(id); records.restore(id, { ...existing, ...metadata, history: [...existing.history, ...(metadata.history || [])] }); save(); renderInPlace(); },

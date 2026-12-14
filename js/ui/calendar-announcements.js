@@ -2,6 +2,7 @@ import { calendarRequest, calendarSession } from '../calendar/api.js';
 import { calendarAnnouncementText, calendarAnnouncementDate, calendarAnnouncementOrder, calendarAnnouncementLocalTime, calendarAnnouncementInstant } from '../calendar/announcement-model.js';
 import { calendarMessageHtml } from './calendar-message-wording.js';
 import { escText, escAttr } from '../util.js';
+import { hasAccountPermission } from '../account-permissions.js';
 
 export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messageAlertsAvailable, openMessageAlerts, isActive = () => true, onUnreadChange, eventLink, openEvent }) {
   let actor = null, timer = null, button = null, active = null;
@@ -57,7 +58,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     }
     deletedCount = Math.max(deletedCount, value.deletedCount || 0);
     editCount = Math.max(editCount, value.editCount || 0);
-    const editor = ['owner', 'editor'].includes(actor?.role);
+    const editor = hasAccountPermission(actor, 'messages');
     canPost = editor && value.canPost === true; canDelete = editor && value.canDelete === true; canEdit = editor && value.canEdit === true; unavailable = false; paint();
   }
   function failed(error, id) {
@@ -123,7 +124,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     const role = readOnly ? 'viewer' : previewRole || user.role, preview = !!previewRole;
     const token = calendarSession()?.token;
     if (actor?.id === user.id && actor.role === role && actor.preview === preview && actor.token === token) return;
-    stop(); actor = { ...user, role, preview, token };
+    stop(); actor = { ...user, ...(readOnly || previewRole ? { permissions: undefined } : {}), role, preview, token };
     document.addEventListener('visibilitychange', visible); window.addEventListener('focus', visible);
     timer = setInterval(refresh, 30000); preload();
   }
@@ -193,7 +194,9 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     const newButton = view.el.querySelector('[data-cal-new-announcements]');
     const current = () => matches(id) && active?.view === view && view.el.isConnected;
     const atLatest = () => feed.scrollHeight - feed.clientHeight - feed.scrollTop <= 16;
-    const scrollToLatest = () => { feed.scrollTop = feed.scrollHeight; };
+    const scrollToLatest = (smooth = false) => {
+      feed.scrollTo({ top: feed.scrollHeight, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+    };
     const scrollToUnread = () => {
       const first = [...list.querySelectorAll('[data-announcement-id]')].find(node => !messages.get(node.dataset.announcementId)?.read);
       if (!first) { scrollToLatest(); return; }
@@ -422,7 +425,8 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
         const firstLoad = !pageLoaded;
         pageLoaded = true;
         if (messageStatus.dataset.source === 'load') notice('');
-        const restorePosition = append ? rememberFeedPosition(false) : follow || latest ? scrollToLatest : scrollToUnread;
+        const previousTop = feed.scrollTop;
+        const restorePosition = append ? rememberFeedPosition(false) : latest ? () => { feed.scrollTop = previousTop; scrollToLatest(true); } : follow ? scrollToLatest : scrollToUnread;
         const previous = new Map(messages);
         const oldFirst = [...previous.values()].sort(calendarAnnouncementOrder).at(-1);
         const fetchedFirst = [...found.values()].sort(calendarAnnouncementOrder).at(-1);
@@ -499,7 +503,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     older.addEventListener('click', () => load(true));
     newButton.addEventListener('click', () => load());
     view.el.querySelector('[data-cal-latest]')?.addEventListener('click', () => {
-      if (total > active.latest) load(false, false, null, { latest: true }); else { scrollToLatest(); observe(); }
+      if (total > active.latest) load(false, false, null, { latest: true }); else { scrollToLatest(true); observe(); }
     });
     retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
     let openRecorded = false;

@@ -1,0 +1,50 @@
+import { calendarRequest, calendarSession, restoreCalendarSession } from './calendar/api.js';
+import { hasAccountPermission } from './account-permissions.js';
+import { escText } from './util.js';
+
+export const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
+export const accountReturnPath = value => ['/seats/', '/texts/', '/yahrzeits/', '/tv/controls/'].includes(value) ? value : '';
+
+/** Validate the shared account before opening a delegated tool. Never trust stored switches. */
+export async function requireAccountAccess(root, permission) {
+  const path = location.pathname;
+  const show = (title, message, action = 'Open Shul Updates', href = '/messages/') => {
+    root.innerHTML = `<section class="account-gate"><h2>${escText(title)}</h2><p>${escText(message)}</p><a href="${href}">${escText(action)}</a></section>`;
+  };
+  const session = restoreCalendarSession();
+  if (!session) { show('Sign in', 'Use your shul account to open this tool.', 'Sign in', accountSignInLink(path)); return null; }
+  try {
+    const info = await calendarRequest('/api/session');
+    if (calendarSession()?.token !== session.token) return null;
+    const current = { ...session, ...info };
+    calendarSession(current);
+    if (!hasAccountPermission(info.user, permission)) { show('Access needed', 'Please ask the shul administrator to give your account access to this tool.'); return null; }
+    return current;
+  } catch (error) {
+    if (error.status === 401) show('Sign in', 'Your session has ended.', 'Sign in', accountSignInLink(path));
+    else {
+      show('Could not check access', 'Check your connection and try again.', 'Try again', path);
+    }
+    return null;
+  }
+}
+
+/** Recheck delegated tools on return and while open. A revoked tool keeps no active view. */
+export function watchAccountAccess(root, permission, account, onLost) {
+  let stopped = false, checking = false;
+  const stop = () => { stopped = true; clearInterval(timer); window.removeEventListener('focus', check); window.removeEventListener('storage', check); document.removeEventListener('visibilitychange', check); };
+  const lost = () => { stop(); if (onLost) onLost(); else requireAccountAccess(root, permission); };
+  const check = async () => {
+    if (stopped || checking || document.hidden) return;
+    if (calendarSession()?.token !== account.token) { lost(); return; }
+    checking = true;
+    try {
+      const info = await calendarRequest('/api/session');
+      if (!stopped && (calendarSession()?.token !== account.token || !hasAccountPermission(info.user, permission))) lost();
+    } catch (error) { if (!stopped && error.status === 401) lost(); }
+    finally { checking = false; }
+  };
+  const timer = setInterval(check, 30000);
+  window.addEventListener('focus', check); window.addEventListener('storage', check); document.addEventListener('visibilitychange', check);
+  return stop;
+}

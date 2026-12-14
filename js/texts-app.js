@@ -1,29 +1,23 @@
-// The entry for /texts/, the messages page.
-//
-// A second, much smaller program than the admin: it loads the same state, the same settings and
-// the same calendar tables, and then draws one screen. No tabs, no routing, and above all no way
-// into the main admin. Its Back to calendar link returns to the separately authenticated
-// calendar editor; sending schedule messages still needs no calendar account.
-//
-// **No PIN here, deliberately, and not by omission.** The admin asks for four digits because
-// somebody wandering into the generator can change the shul's boards. Nothing on this page
-// changes anything: it reads the same state and prints messages that are about to be sent to
-// the whole congregation anyway. Putting a gate in front of it would only mean the person it
-// was built for has to be given the admin's PIN, which is the opposite of the point. See
-// ui/lock.js for what those four digits are and are not worth.
+// Schedule messages use the same account as Shul Updates, with owner-assigned access.
 
 import { loadState } from './storage.js';
 import { resolveSettings } from './settings.js';
 import { loadTables, showDataError } from './data-loader.js';
 import { renderTexts } from './ui/texts-view.js';
 import { installPublicPrintTracking } from './print-tracking.js';
+import { requireAccountAccess, watchAccountAccess } from './account-access.js';
 
 installPublicPrintTracking();
 
 const main = document.getElementById('main');
 
 
-function start() {
+async function start() {
+  if (location.protocol !== 'file:') {
+    const account = await requireAccountAccess(main, 'scheduleMessages');
+    if (!account) return;
+    watchAccountAccess(main, 'scheduleMessages', account);
+  }
   /* Two catches, not one, and that is the point of the shape.
      They were one, and it said the data files had failed to load whatever had actually gone
      wrong. A mistake inside the drawing then reported itself as a fetch problem, on a page that

@@ -16,7 +16,7 @@ const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
   const probe=net.createServer();await new Promise(resolve=>probe.listen(0,'127.0.0.1',resolve));const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));backend='http://127.0.0.1:'+port;
   const binary=process.env.SEATS_WRANGLER_BIN;if(!binary)throw new Error('Set SEATS_WRANGLER_BIN to the Wrangler executable.');
-  worker=spawn(binary,['dev','--config','worker/seats/wrangler.jsonc','--local','--port',String(port),'--inspector-port','0','--persist-to',path.join(output,'worker-data'),'--var','ALLOWED_ORIGIN:'+origin],{cwd:path.resolve(__dirname,'..'),env:{...process.env,WRANGLER_SEND_METRICS:'false'},stdio:['ignore','pipe','pipe']});
+  worker=spawn(binary,['dev','--config','worker/seats/wrangler.jsonc','--local','--port',String(port),'--inspector-port','0','--persist-to',path.join(output,'worker-data'),'--var','SEATS_ACCOUNT_ACCESS_ONLY:false','--var','ALLOWED_ORIGIN:'+origin],{cwd:path.resolve(__dirname,'..'),env:{...process.env,WRANGLER_SEND_METRICS:'false'},stdio:['ignore','pipe','pipe']});
   worker.stdout.on('data',chunk=>{logs+=chunk});worker.stderr.on('data',chunk=>{logs+=chunk});
   const api=async(route,options={})=>fetch(backend+route,{...options,headers:{Origin:origin,'Content-Type':'application/json',...options.headers}});
   let booted=false;for(let attempt=0;attempt<100;attempt++){try{if((await api('/api/plans')).status===401){booted=true;break}}catch{}await pause(200)}
