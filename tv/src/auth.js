@@ -6,6 +6,24 @@ export class ApiError extends Error {
   }
 }
 export const CAPABILITIES = ["full", "announcements", "dedications", "schedules"];
+// This service lives in a different Cloudflare account from the shared shul login.
+// Verify the opaque token with its original service on every protected request.
+export async function shulActor(request) {
+  const token = request.headers.get('Authorization');
+  if (!/^Bearer [a-f0-9]{64}$/.test(token || '')) throw new ApiError(401, 'Sign in with your shul account.');
+  let response;
+  try {
+    response = await fetch('https://zmanim-calendar.cheskyshain.workers.dev/api/tools/tv', {
+      headers: { Authorization: token, Origin: 'https://baismedrashoflakewoodcommons.org' },
+      cache: 'no-store', signal: AbortSignal.timeout(8000), redirect: 'manual',
+    });
+  } catch { throw new ApiError(503, 'Could not check your shul account. Try again.'); }
+  if (!response.ok) throw new ApiError(response.status === 403 ? 403 : response.status === 401 ? 401 : 503,
+    response.status === 403 ? 'Ask the shul administrator for Shul View access.' : 'Your shul account could not be verified.');
+  const account = await response.json();
+  if (account.tool !== 'tv' || !(account.expires > Date.now()) || typeof account.email !== 'string') throw new ApiError(401, 'Sign in with your shul account.');
+  return { email: account.email, capabilities: ['full'], shulAccount: true };
+}
 let signingKeys, signingDomain;
 export async function identity(request, env) {
   const host = new URL(request.url).hostname;
