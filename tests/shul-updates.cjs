@@ -22,17 +22,26 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
  assert.equal((await call('/api/events/'+privateEvent.id,'PUT',privateEvent,owner.token)).status,201);
  assert.equal((await call('/api/events/manual-public-event','PUT',{...privateEvent,id:'manual-public-event',type:'kiddush',title:'Manual kiddush',date:shabbos,endDate:shabbos,description:'Manually entered calendar information',visibility:'everyone'},owner.token)).status,201);
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
+ const touchSwipe=async(page,x,y,dx,dy)=>{
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+  for(let step=1;step<=8;step++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx*step/8,y:y+dy*step/8}]});await page.waitForTimeout(20);}
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();
+ };
  try{
-  for(const width of [375,655,1280]){
+  for(const width of [320,375,655,1280]){
    const session=(await call('/api/register','POST',{name:'Viewer '+width,email:'viewer'+width+'@example.test',password})).body;
-   const context=await browser.newContext({viewport:{width,height:width===375?800:950},serviceWorkers:'block'});
+   const context=await browser.newContext({viewport:{width,height:width===375?800:950},hasTouch:width===375,isMobile:width===375,serviceWorkers:'block'});
    await context.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));},session);
    const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
    const reads=[],opens=[],sessions=[],eventRequests=[];
    page.on('request',request=>{const url=new URL(request.url());if(url.pathname==='/api/announcements/read')reads.push(request);if(url.pathname==='/api/announcements/open')opens.push(request);if(url.pathname==='/api/session')sessions.push(request);if(url.pathname==='/api/events')eventRequests.push(request);});
    await page.goto(origin+'/messages/?tab=calendar');await page.locator('.shul-calendar .cal-day').first().waitFor({timeout:10000}).catch(async error=>{console.log(await page.locator('body').innerText(),errors);console.log(await page.evaluate(()=>({html:document.querySelector('main').innerHTML.slice(-5000),classes:document.body.className,main:document.querySelector('main').getBoundingClientRect().toJSON(),calendar:document.querySelector('.shul-calendar')?.getBoundingClientRect().toJSON()})));await page.screenshot({path:path.join(out,'failure.png'),fullPage:true});throw error;});
    await page.waitForTimeout(350);assert.equal(reads.length,0);assert.equal(opens.length,0,'Calendar alone does not open or read messages');
-   assert.equal(await page.locator('.cal-updates-heading h2').innerText(),'Shul Updates');
+   assert.equal(await page.locator('.cal-updates-title').innerText(),'Shul Updates');
+   const top=await page.evaluate(()=>({cap:document.querySelector('.cal-editor-header').getBoundingClientRect().bottom,tabs:document.querySelector('.cal-updates-tabs').getBoundingClientRect().top}));
+   assert(top.tabs-top.cap<=14,'Tabs sit directly below the site header');
+   assert.equal(await page.locator('[data-cal-refresh]').count(),1,'One shared refresh button');
    assert.equal(await page.locator('.cal-updates-tabs [role=tab]').count(),2);
    assert.equal(await page.locator('[data-updates-unread]').innerText(),'13');
    assert(!await page.locator('body').innerText().then(text=>text.includes(privateEvent.description)),'Viewer cannot see private information');
@@ -42,9 +51,9 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    const divider=page.locator('.cal-unread-divider');await divider.waitFor();
    const position=await feed.evaluate(el=>el.scrollTop);
    assert.equal(await page.locator('.cal-announcement-compose').isVisible(),false);
-   if(width===375)await page.screenshot({path:path.join(out,'messages-375.png')});
+   if(width<=375)await page.screenshot({path:path.join(out,'messages-'+width+'.png')});
    await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();
-   if(width===375)await page.screenshot({path:path.join(out,'calendar-375.png')});
+   if(width<=375)await page.screenshot({path:path.join(out,'calendar-'+width+'.png')});
    await page.locator('[data-updates-tab=messages]').click();assert(await original.evaluate(node=>node===document.querySelector('.cal-announcement-feed')),'Tab retains the same feed');
    assert.equal(await divider.count(),1,'Unread divider survives switching tabs');
    assert(Math.abs(await feed.evaluate(el=>el.scrollTop)-position)<3,'Feed scroll position retained');
@@ -59,6 +68,27 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    assert(!geometry.overflow,JSON.stringify(geometry));assert(geometry.bar<=geometry.height+1&&geometry.feed>200,JSON.stringify(geometry));
    await page.setViewportSize({width,height:460});await page.waitForTimeout(100);assert(await page.locator('.cal-messages-toolbar').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1));
    await page.setViewportSize({width,height:950});
+   if(width===375){
+    assert.equal((await call('/api/announcements/updates-message-000','PUT',{text:'Fresh message content after refresh',revision:1,operationId:'refresh-message-operation'},owner.token)).status,200);
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('[data-cal-refresh]').click()]);
+    await page.getByText('Fresh message content after refresh',{exact:true}).waitFor();assert.equal(await page.locator('[data-updates-tab=messages]').getAttribute('aria-selected'),'true');
+    await page.locator('[data-updates-tab=calendar]').click();await page.locator('[data-cal-day="'+shabbos+'"]').click();await page.locator('dialog[open] [data-cal-close]').click();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('[data-cal-refresh]').click()]);
+    await page.locator('[data-cal-day="'+shabbos+'"]').waitFor();assert.equal(await page.locator('[data-updates-tab=calendar]').getAttribute('aria-selected'),'true');assert.equal(await page.locator('[data-cal-day="'+shabbos+'"]').getAttribute('aria-pressed'),'true','Calendar selection survives refresh');
+    const before=await page.locator('.cal-month-title').innerText();let box=await page.locator('.cal-grid-wrap').boundingBox();
+    await touchSwipe(page,box.x+box.width*.78,box.y+box.height*.45,-box.width*.55,0);
+    await page.waitForFunction(previous=>document.querySelector('.cal-month-title').textContent!==previous,before);
+    const month=await page.locator('.cal-month-title').innerText();box=await page.locator('.cal-grid-wrap').boundingBox();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),touchSwipe(page,box.x+box.width*.5,box.y+20,0,110)]);
+    await page.locator('.cal-month-title').waitFor();assert.equal(await page.locator('.cal-month-title').innerText(),month,'Calendar pull refresh retains month');
+    assert.equal(await page.locator('dialog[open]').count(),0,'Pull does not click a calendar day');
+    await page.locator('[data-updates-tab=messages]').click();await page.locator('[data-announcement-id="updates-linked-message"]').waitFor();
+    await feed.evaluate(el=>el.scrollTop=0);box=await feed.boundingBox();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),touchSwipe(page,box.x+box.width*.5,box.y+15,0,110)]);
+    await page.locator('.cal-messages-page').waitFor();assert.equal(await page.locator('[data-updates-tab=messages]').getAttribute('aria-selected'),'true');
+    await feed.evaluate(el=>el.scrollTop=300);const navigations=sessions.length;box=await feed.boundingBox();
+    await touchSwipe(page,box.x+box.width*.5,box.y+30,0,90);await page.waitForTimeout(100);assert.equal(sessions.length,navigations,'Scrolling older messages does not refresh');
+   }
    await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-signout]').click();await page.locator('.cal-login').waitFor();
    assert.equal(await page.locator('.cal-updates-tabs,.cal-event-card,.cal-announcement-message').count(),0,'Sign-out clears both private panels');
    assert.match(await page.locator('.cal-login').innerText(),/Shul Updates sign in/);
@@ -76,7 +106,11 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/messages/');
   const textarea=page.locator('textarea[name=message]');await textarea.waitFor();await textarea.fill('Unsent message draft');
   await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();await page.locator('[data-updates-tab=messages]').click();assert.equal(await textarea.inputValue(),'Unsent message draft');
-  await textarea.fill('');await page.locator('[data-updates-tab=calendar]').click();await page.locator('[data-cal-options]').click();assert(await page.locator('dialog[open] [data-cal-add]').isVisible());await page.locator('dialog[open] [data-cal-close]').click();
+  let prompts=0;const cancel=async dialog=>{prompts++;await dialog.dismiss();};page.once('dialog',cancel);
+  await page.locator('[data-cal-refresh]').click();assert.equal(await textarea.inputValue(),'Unsent message draft');assert.equal(prompts,1,'Refresh asks before discarding a draft');
+  page.on('dialog',async dialog=>{prompts++;await dialog.accept();});
+  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.locator('[data-cal-refresh]').click()]);await textarea.waitFor();assert.equal(await textarea.inputValue(),'');assert.equal(prompts,2,'Only one confirmation for the accepted refresh');
+  await page.locator('[data-updates-tab=calendar]').click();await page.locator('[data-cal-options]').click();assert(await page.locator('dialog[open] [data-cal-add]').isVisible());await page.locator('dialog[open] [data-cal-close]').click();
   await page.goto(origin+'/admin/#calendar');await page.locator('[data-updates-tab=calendar]').waitFor();assert.match(await page.locator('main').innerText(),/Shul Updates/);
   await page.goto(origin+'/');await page.locator('[data-community-calendar]').waitFor();assert.match(await page.locator('[data-community-calendar]').innerText(),/Shul Updates/);assert.equal(await page.locator('[data-community-calendar]').getAttribute('href'),'/messages/');
   await context.close();
@@ -93,6 +127,6 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
   await homePage.locator('[data-updates-home-unread]').waitFor({state:'detached'});
   assert.equal(await homePage.evaluate(()=>sessionStorage.getItem('lakewood-commons-calendar-session-v1')),null,'Sign-out in another tab clears the passive badge account');
   await homeContext.close();
-  assert.deepEqual(errors,[]);console.log('Shul Updates passed: real authenticated service, one login for both tabs, no calendar-only reads, unread divider and scroll/draft retention, manual event separation, private fields, account roles, logout cleanup, mobile/desktop/short viewports and homepage. Screenshots: '+out);
+  assert.deepEqual(errors,[]);console.log('Shul Updates passed: real authenticated service, shared refresh and touch pulls, preserved tab/month/date, guarded drafts, horizontal month swipes and feed scrolling, one login, no calendar-only reads, unread/scroll retention, manual event separation, private fields, roles, logout cleanup, 320/375/655/1280 widths, short viewports and homepage. Screenshots: '+out);
  }finally{await browser.close();await fixture.backend.dispose();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

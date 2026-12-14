@@ -371,11 +371,16 @@
 /* One authenticated area, with independent panels so tabs retain the feed and drafts. */
 .cal-updates [hidden] { display:none !important; }
 .cal-editor-body main.cal-updates { max-width:56rem; width:100%; margin:0 auto; padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left)); }
-.cal-updates-shell { display:flex; flex-direction:column; height:100%; min-height:0; }
-.cal-updates-heading { flex:none; padding:20px 8px 0; }
-.cal-updates-heading h2 { margin:0; font:700 32px/1.2 Georgia,serif; color:#142b46; }
-.cal-updates-heading p { margin:6px 0 0; font:400 14px/1.5 Arial,sans-serif; color:#64707c; }
-.cal-updates-tabs { flex:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:4px; margin:18px 4px 12px; border:1px solid #e3dfd3; border-radius:15px; background:#eeeae1; }
+.cal-updates-shell { position:relative; display:flex; flex-direction:column; height:100%; min-height:0; }
+.cal-updates-title { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
+.cal-updates-bar { display:flex; flex:none; align-items:center; gap:8px; margin:10px 4px; }
+.cal-updates-tabs { flex:1; min-width:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding:4px; border:1px solid #e3dfd3; border-radius:15px; background:#eeeae1; }
+.cal-updates-refresh { display:grid; place-items:center; flex:none; width:44px; min-height:48px; padding:0; border:1px solid #dfddd3; border-radius:12px; background:#fff; color:#142b46; cursor:pointer; }
+.cal-updates-refresh svg { width:20px; height:20px; }
+.cal-updates-refresh:focus-visible { outline:3px solid #a88b43; outline-offset:2px; }
+.cal-updates-pull { position:absolute; z-index:2; top:72px; left:50%; transform:translateX(-50%); padding:5px 12px; border:1px solid #ded6c5; border-radius:999px; background:#faf7f0; color:#64707c; font:600 12px/1.5 Arial,sans-serif; white-space:nowrap; pointer-events:none; }
+.cal-updates-pull.is-ready { color:#806223; border-color:#b39754; }
+.cal-messages-body:has(.cal-updates) { overscroll-behavior-y:none; }
 .cal-updates-tabs button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:9px 6px; border:1px solid transparent; border-radius:11px; background:transparent; color:#142b46; font:700 14px/1.4 Arial,sans-serif; cursor:pointer; }
 .cal-updates-tabs button[aria-selected=true] { background:#fff; border-color:#b39754; box-shadow:0 2px 5px #142b460b; }
 .cal-updates-tabs button:focus-visible { outline:3px solid #a88b43; outline-offset:2px; }
@@ -396,8 +401,7 @@
 .cal-updates .cal-message-event svg { width:16px; height:16px; flex:none; }
 .cal-updates .cal-messages-toolbar { border-top-width:1px; }
 @media(max-height:520px) {
-  .cal-updates-heading { padding-top:8px; }
-  .cal-updates-heading h2 { font-size:23px; }
-  .cal-updates-heading p { display:none; }
-  .cal-updates-tabs { margin-top:8px; margin-bottom:6px; }
+  .cal-updates-bar { margin-block:6px; }
 }
+
+@media(max-width:360px) { .cal-updates-tabs svg { display:none; } }
