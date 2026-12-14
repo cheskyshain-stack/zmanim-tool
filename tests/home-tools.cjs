@@ -30,11 +30,14 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
   }}));await tv.ready;const db=await tv.getD1Database('DB');for(const file of fs.readdirSync(path.join(tvSource,'tv/migrations')).sort())if(file.endsWith('.sql'))await db.exec(fs.readFileSync(path.join(tvSource,'tv/migrations',file),'utf8').replace(/\n/g,' '));
  }
  const manager=await fixture.invite('HomeManager',{calendar:true,messages:true}),organizer=await fixture.invite('HomeSeating',{seating:true}),screenReader=await fixture.invite('HomeScreenReader',{tvView:true});
+ assert.equal((await fixture.call('/api/announcements','POST',{id:'prepared-tools-unread',text:'Prepared tools must leave this unread.'},fixture.owner.token)).status,201);
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
  const open=async(session,width=375)=>{
   const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
   await context.addInitScript(({session,key})=>{localStorage.setItem('zmanim-nocount','1');if(session)localStorage.setItem(key,JSON.stringify(session));Object.defineProperty(navigator.connection,'saveData',{get:()=>true});},{session,key});
   const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));const calls=[];
+  await context.route(origin+'/**',async route=>{if(route.request().isNavigationRequest()&&route.request().frame().parentFrame())await new Promise(resolve=>setTimeout(resolve,400));await route.continue();});
+  await context.route('https://static.cloudflareinsights.com/**',route=>route.fulfill({contentType:'text/javascript',body:''}));
   page.on('request',request=>{if(request.url().startsWith(fixture.calendarEndpoint))calls.push({path:new URL(request.url()).pathname,method:request.method()});});
   return {page,context,calls};
  };
@@ -52,20 +55,24 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
    }
    passive(current.calls);await page.evaluate(()=>window.homeContinuity='home-is-still-here');await page.locator('[data-home-tools]').click();await page.waitForURL('**/tools/');await page.locator('[data-tools-links]').waitFor();
    assert.equal(await page.locator('dialog[open]').count(),0,'My tools is a page, never a pop-up');assert.deepEqual(await page.locator('[data-tools-links] a span:first-of-type').allTextContents(),labels);
+   await page.waitForFunction(count=>document.querySelectorAll('.luach-tool-frame.is-ready').length===count,tv?labels.length:labels.filter(label=>!['Shul Screen View','Screen controls'].includes(label)).length);
+   assert(!current.calls.some(call=>call.method!=='GET'),'Preparing permitted pages makes no activity/read writes');
+   assert.equal(await page.locator('.luach-tool-frame.is-current').count(),0,'Prepared pages stay hidden');
+   for(const frame of page.frames().filter(frame=>frame.parentFrame()))await frame.evaluate(()=>window.preparedDocument=true);
    if(session===fixture.owner){
     await page.screenshot({path:path.join(out,'my-tools-page-phone.png'),fullPage:true});
     const enter=async name=>{
-     await page.getByRole('link',{name,exact:true}).click();await page.locator('.luach-tool-frame.is-ready').waitFor();assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');assert.equal(new URL(page.url()).pathname,'/tools/');
+     const started=Date.now();await page.getByRole('link',{name,exact:true}).click();await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();assert(Date.now()-started<350,'A prepared page opens before a cold 400ms document load could complete');assert.equal(await page.frameLocator('.luach-tool-frame.is-current').locator('body').evaluate(()=>window.preparedDocument),true,'Revealing a prepared tool preserves its browsing context');assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');assert.equal(new URL(page.url()).pathname,'/tools/');
      for(const width of [320,760,1280]){await page.setViewportSize({width,height:850});const box=await page.locator('.luach-tools-page').boundingBox();assert(box.x>=0&&box.x+box.width<=width+1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
-     await page.setViewportSize({width:375,height:850});return page.frameLocator('.luach-tool-frame');
+     await page.setViewportSize({width:375,height:850});return page.frameLocator('.luach-tool-frame.is-current');
     };
     let tool=await enter('People & access');await tool.locator('[data-cal-person-open]').first().waitFor();assert.equal(await tool.locator('[data-account-permission]:visible').count(),0);await tool.locator('[data-cal-person-open="'+organizer.user.id+'"]').click();assert.equal(await tool.locator('[data-account-permission]:visible').count(),7);await tool.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await tool.locator('.cal-editor-header').isVisible(),false);assert.equal(await tool.locator('.cal-access-dialog > header').isVisible(),false);
-    assert(!current.calls.some(call=>call.path==='/api/events'),'People & access skips loading the calendar');
+    assert.equal(await tool.locator('.cal-day').count(),0,'People & access skips its own calendar');
     assert(!current.calls.some(call=>['/api/announcements/open','/api/announcements/read'].includes(call.path)),'Owner access shortcut does not open/read Messages');await page.screenshot({path:path.join(out,'connected-people-phone.png')});
     await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     tool=await enter('Manage calendar');await tool.locator('.cal-day').first().waitFor();await page.screenshot({path:path.join(out,'connected-calendar-phone.png')});await page.goBack();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     tool=await enter('Manage messages');await tool.locator('.cal-messages-page').waitFor();await tool.locator('.cal-announcement-compose textarea').fill('Unsent local browser draft');
-    page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'Back to My tools',exact:true}).click();assert.equal(await tool.locator('.cal-announcement-compose textarea').inputValue(),'Unsent local browser draft');assert.equal(await page.locator('.luach-tool-frame').count(),1,'Cancel keeps the unsent message');
+    page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'Back to My tools',exact:true}).click();assert.equal(await tool.locator('.cal-announcement-compose textarea').inputValue(),'Unsent local browser draft');assert.equal(await page.locator('.luach-tool-frame.is-current').count(),1,'Cancel keeps the unsent message');
     await tool.locator('.cal-announcement-compose textarea').fill('');await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     tool=await enter('Schedule messages');await tool.locator('.tx-page').waitFor();assert.equal(await tool.locator('.tx-site-header').isVisible(),false);await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     tool=await enter('Yahrzeit Calendar');await tool.locator('.yr-card').waitFor();await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
@@ -78,18 +85,24 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
      tool=await enter('Screen controls');await tool.locator('#admin h1').waitFor();assert.equal(await tool.locator('.admin-header').isVisible(),false);await page.screenshot({path:path.join(out,'connected-screen-controls-phone.png')});await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
      tool=await enter('Shul Screen View');await tool.locator('.tv-stage').waitFor();await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     }
-    await page.getByRole('link',{name:'Back to Home',exact:true}).click();await page.waitForURL(origin+'/');assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');
+    await page.getByRole('link',{name:'Back to Home',exact:true}).click();await page.waitForURL(origin+'/');assert.equal(await page.locator('.luach-tool-frame').count(),0,'Leaving My tools discards all prepared private pages');assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');
     await page.locator('.luach-menu a[href="/week/"]').click();await page.locator('.reader-schedule-links').waitFor();assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');await page.goBack();await page.locator('#main.is-home [data-home-tools]').waitFor({state:'visible'});
    }else{
+    if(session===manager){
+     assert.equal((await fixture.call('/api/announcements/status','GET',null,session.token)).body.unread,1,'Hidden preparation preserves the unread message');
+     const reading=page.waitForRequest(request=>request.url().includes('/api/announcements/read')&&request.method()==='POST');
+     await page.getByRole('link',{name:'Manage messages',exact:true}).click();await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();await reading;
+     assert(current.calls.some(call=>call.path==='/api/announcements/open'),'Actual activation records the message feed opening');
+    }
     if(session===screenReader&&tv){
-     await page.getByRole('link',{name:'Shul Screen View',exact:true}).click();await page.locator('.luach-tool-frame.is-ready').waitFor();await page.frameLocator('.luach-tool-frame').locator('.tv-stage').waitFor();
+     await page.getByRole('link',{name:'Shul Screen View',exact:true}).click();await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();await page.frameLocator('.luach-tool-frame.is-current').locator('.tv-stage').waitFor();
      for(const method of ['GET','POST']){const response=await tv.dispatchFetch(origin+'/tv/controls/api/admin/'+(method==='GET'?'me':'items'),{method,headers:{Authorization:'Bearer '+session.token,Origin:origin,'X-Display-Request':'1','Content-Type':'application/json'},...(method==='POST'?{body:'{}'}:{})});assert.equal(response.status,403,'View-only screen access cannot reach management or write directly');}
      await page.goto(origin+'/tv/controls/');await page.getByText('Ask the shul administrator for permission to manage the shul screen.',{exact:true}).waitFor();assert.equal(await page.locator('[data-new=announcement]').count(),0);
-     await page.goto(origin+'/tools/?tool=screen-controls');await page.getByText('This tool is not available to your account.',{exact:true}).waitFor();assert.equal(await page.locator('.luach-tool-frame').count(),0);
-     await page.getByRole('link',{name:'Shul Screen View',exact:true}).click();await page.locator('.luach-tool-frame.is-ready').waitFor();await page.reload();await page.locator('.luach-tool-frame.is-ready').waitFor();assert.equal(new URL(page.url()).searchParams.get('tool'),'screen','Refresh restores the selected tool page');
+     await page.goto(origin+'/tools/?tool=screen-controls');await page.getByText('This tool is not available to your account.',{exact:true}).waitFor();assert.equal(await page.locator('.luach-tool-frame.is-current').count(),0);assert.equal(await page.locator('[data-tool-id=screen-controls]').count(),0);
+     await page.getByRole('link',{name:'Shul Screen View',exact:true}).click();await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();await page.reload();await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();assert.equal(new URL(page.url()).searchParams.get('tool'),'screen','Refresh restores the selected tool page');
     }
-    if(session===organizer){await page.getByRole('link',{name:'Seating',exact:true}).click();await page.locator('.luach-tool-frame.is-ready').waitFor();}
-    await fixture.grant(session,empty);await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.locator('.luach-tool-frame').waitFor({state:'detached'});await page.getByText('No extra tools are assigned to this account.',{exact:true}).waitFor();
+    if(session===organizer){await page.getByRole('link',{name:'Seating',exact:true}).click();await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();}
+    await fixture.grant(session,empty);await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.waitForFunction(()=>!document.querySelector('.luach-tool-frame'));await page.getByText('No extra tools are assigned to this account.',{exact:true}).waitFor();
     await fixture.grant(session,{seating:true});await page.evaluate(()=>dispatchEvent(new Event('focus')));if(new URL(page.url()).search)await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-links]').waitFor();assert.deepEqual(await page.locator('[data-tools-links] a span:first-of-type').allTextContents(),['Seating']);
     await page.evaluate(key=>{localStorage.removeItem(key);sessionStorage.removeItem(key);dispatchEvent(new Event('focus'));},key);await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();assert.equal(await page.locator('.luach-tool-frame').count(),0);
    }
@@ -107,7 +120,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
   }
   const denied=await open(null);await denied.page.goto(origin+'/seats/');await denied.page.locator('#seats-name').fill('Other organizer');await denied.page.locator('#seats-pin').fill('654321');await denied.page.locator('#seats-unlock [type=submit]').click();await denied.page.getByText('Use your shul account, or an organizer name approved for PIN sign-in.',{exact:true}).waitFor();assert.equal(await denied.page.locator('.seats-start').count(),0);await denied.context.close();
   const account=await open(organizer);await account.page.goto(origin+'/seats/');await account.page.locator('.seats-start').waitFor();assert.equal(await account.page.locator('#seats-unlock').count(),0,'Assigned shared account still opens seating without a PIN');await account.context.close();
-  const logoutAccount=await fixture.invite('ConnectedLogout',{seating:true}),logout=await open(logoutAccount);await home(logout.page);await logout.page.locator('[data-home-tools]:not([hidden])').click();await logout.page.getByRole('link',{name:'Seating',exact:true}).click();await logout.page.locator('.luach-tool-frame.is-ready').waitFor();await logout.page.frameLocator('.luach-tool-frame').locator('[data-action=logout]').click();await logout.page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();assert.equal(await logout.page.locator('.luach-tool-frame').count(),0);assert.equal((await fixture.call('/api/session','GET',null,logoutAccount.token)).status,401,'Signing out inside a tool clears Home and the shared server session');await logout.context.close();
+  const logoutAccount=await fixture.invite('ConnectedLogout',{seating:true}),logout=await open(logoutAccount);await home(logout.page);await logout.page.locator('[data-home-tools]:not([hidden])').click();await logout.page.getByRole('link',{name:'Seating',exact:true}).click();await logout.page.locator('.luach-tool-frame.is-current.is-ready').waitFor();await logout.page.frameLocator('.luach-tool-frame.is-current').locator('[data-action=logout]').click();await logout.page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();assert.equal(await logout.page.locator('.luach-tool-frame').count(),0);assert.equal((await fixture.call('/api/session','GET',null,logoutAccount.token)).status,401,'Signing out inside a tool clears Home and the shared server session');await logout.context.close();
   assert.deepEqual(errors,[]);console.log('PASS full My tools page with URLs, Back and refresh, direct People & access, view-only screen grants with blocked controls and writes, responsive tools, retained drafts, seating save/print, revocation, sign-out and approved PIN seating. '+out);
  }finally{await browser.close();await tv?.dispose();await fixture.dispose();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

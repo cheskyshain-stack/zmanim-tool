@@ -6208,8 +6208,9 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
 .luach-tool-arrow { margin-left:auto; color:#a18744; font:400 25px/1 Georgia,serif; }
 .luach-tool-owner { margin-top:6px; padding-top:16px; border-top:1px solid #e0ded3; }
 .luach-tools-page [data-tool-screen] { position:relative; height:calc(100dvh - 64px - env(safe-area-inset-top)); min-height:280px; background:#faf7f0; }
-.luach-tool-frame { display:block; width:100%; height:100%; border:0; background:#faf7f0; opacity:0; pointer-events:none; }
-.luach-tool-frame.is-ready { opacity:1; pointer-events:auto; }
+.luach-tools-page:not(.is-tool-screen) [data-tool-screen] { position:fixed; top:64px; left:0; width:100%; visibility:hidden; pointer-events:none; z-index:-1; }
+.luach-tool-frame { position:absolute; inset:0; display:block; width:100%; height:100%; border:0; background:#faf7f0; visibility:hidden; opacity:0; pointer-events:none; }
+.luach-tool-frame.is-current.is-ready { visibility:visible; opacity:1; pointer-events:auto; }
 .luach-tool-opening { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px; padding:24px; text-align:center; background:#faf7f0; color:#64707c; }
 .luach-tool-opening p { margin:0; }
 .luach-tool-opening button { min-height:44px; padding:8px 16px; border:1px solid #b39754; border-radius:10px; background:#fff; color:#142b46; font:600 14px Arial,sans-serif; }

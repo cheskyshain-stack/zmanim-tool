@@ -4491,6 +4491,14 @@ function calendarWritePreview(events, storage) {
   catch { throw new Error('The calendar could not be saved. Allow site storage or download a backup before continuing.'); }
 }
 
+// ==== tool-activity.js ====
+/** Prepared tools may fetch their contents, but become viewed only when revealed. */
+function toolPageIsActive() {
+  if (typeof window === 'undefined') return true;
+  const frame = window.frameElement;
+  return !frame?.classList.contains('luach-tool-frame') || frame.dataset.toolActive !== 'false';
+}
+
 // ==== ui/calendar-activity.js ====
 async function openCalendarActivity({ dialog, timeZone }) {
   const view = dialog('<p>Successful sign-ins recorded since tracking was enabled. Earlier sign-ins were not recorded.</p><div data-cal-activity-accounts>Loading sign-in history…</div><p class="cal-error" role="status"></p><button type="button" data-cal-activity-retry hidden>Try again</button>');
@@ -5822,7 +5830,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
   const wheel = { last: 0, distance: 0, moved: false };
   const dialogs = new Set();
   const announcements = createCalendarAnnouncements({ dialog, timeZone: settings.timezone.id,
-    isActive: () => !updates || messagesOnly,
+    isActive: () => toolPageIsActive() && (!updates || messagesOnly),
     onUnreadChange: value => { unreadStatus = value; paintUpdatesUnread(); },
     eventLink: updates ? message => {
       const event = automaticCalendar ? simchaFromMessage(message)?.event : null;
@@ -6700,7 +6708,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
   };
   const dayTimer = setInterval(updateToday, 60000);
   function announceCalendarOpen() {
-    if (disposed || calendarAnalyticsOpened || !user || !calendarSession()) return;
+    if (disposed || calendarAnalyticsOpened || !user || !calendarSession() || !toolPageIsActive()) return;
     calendarAnalyticsOpened = true;
     window.dispatchEvent(new Event('zmanim-calendar-open'));
   }
@@ -6730,6 +6738,8 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     updateToday(); fitReader();
   };
   document.addEventListener('prerenderingchange', activateCalendar, { once: true });
+  const activateTool = () => { if (toolPageIsActive()) { activateCalendar(); announceCalendarOpen(); announcements.resume(); } };
+  window.addEventListener('home-tool-activate',activateTool);
   document.addEventListener('visibilitychange', updateToday);
   window.addEventListener('resize', fitReader);
   window.visualViewport?.addEventListener('resize', fitReader);
@@ -6790,6 +6800,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     disposed = true; requestNumber++; clearReaderCache(); announcements.dispose(); clearInterval(dayTimer);
     document.removeEventListener('prerenderingchange', announceCalendarOpen);
     document.removeEventListener('prerenderingchange', activateCalendar);
+    window.removeEventListener('home-tool-activate',activateTool);
     document.removeEventListener('visibilitychange', updateToday); window.removeEventListener('storage', storageListener);
     window.removeEventListener('online', retryConnection);
     window.removeEventListener('resize', fitReader); window.visualViewport?.removeEventListener('resize', fitReader);

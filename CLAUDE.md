@@ -134,14 +134,21 @@ tests/home-tools.cjs and tests/seats-pin-exceptions.cjs cover the homepage, exac
 exceptions, old-session validation, scopes, socket checks and server sign-out.
 My tools is a real page with its own /tools/ address, a Home link and no modal.
 Individual tools use /tools/?tool=... with a shared navy title bar and Back to My tools.
-Refresh reopens the selected tool after validating the login. Load only the selected
-same-origin page, preserve its own authentication, editing, downloads and printing,
+Refresh reopens the selected tool after validating the login. After My tools opens,
+prepare only its server-verified permitted same-origin pages, two background loads
+at a time, and prioritize a clicked tool immediately. Preserve each tool's own authentication, editing, downloads and printing,
 and hide its old site header on screen only. Wait for the actual tool before revealing
 it, including the direct People & access view, so loading and redirect pages do not flash.
 Keep ordinary links and browser navigation available. Warn before losing a message, screen or calendar draft; cancel
 keeps the open tool. Seating commits the current edit on home-tool-leave as well as
 pagehide. Detected revocation, sign-out and expiry remove the child page, even
-if it has a draft. Never warm private tool pages before a person selects one.
+if it has a draft. Keep prepared documents in memory within My tools, never on Home
+or in persistent caches. Hidden preparation must not record analytics, feed opens or
+message reads. Reveal the existing iframe without reparenting it, and activate it
+through home-tool-activate only when ready and selected. Dispose used editors on
+leaving them and prepare a fresh copy, preserving the normal save/discard and unread
+boundary behavior. Leaving My tools, account changes or permission changes clear
+the prepared documents. tests/home-tools.cjs checks this with delayed document loads.
 Run tests/home-tools.cjs with SHUL_TV_SOURCE pointing to the matching TV checkout
 to include the real private screen and controls in the connected navigation checks.
 The TV lives on feature/tv-display in a different Cloudflare account. Shul Screen

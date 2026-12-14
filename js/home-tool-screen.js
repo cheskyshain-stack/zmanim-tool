@@ -1,5 +1,5 @@
 // Keep each tool's own authentication, editing and print context inside the tools page.
-// Only the selected tool is loaded. No private feeds are prepared in the background.
+// Prepare permitted tools without treating a hidden document as an opened page.
 const embeddedStyle = `
 @media screen {
   html.home-tool-document { background:#faf7f0; }
@@ -26,20 +26,49 @@ function changedField(field) {
 
 export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool }) {
   const host = page.querySelector('[data-tool-screen]');
-  let frame = null, observer = null, timer = null, active = null, loaded = false;
-  function clear() {
-    observer?.disconnect(); observer = null; clearTimeout(timer);
-    if (frame) {
+  const entries = new Map();
+  const priority = ['access','messages','calendar','seating','scheduleMessages','yahrzeits','tvView','tv'];
+  let active = null, permitted = [], scheduled = null;
+  const current = entry => entries.get(entry.task.id) === entry;
+  function remove(entry) {
+    entry.observer?.disconnect(); clearTimeout(entry.timer);
+    if (entry.used) {
       // Seating flushes its current edit before this browsing context is removed.
-      try { frame.contentWindow.dispatchEvent(new Event('home-tool-leave')); } catch { /* Not yet loaded. */ }
-      frame.remove(); frame = null;
+      try { entry.frame.contentWindow.dispatchEvent(new Event('home-tool-leave')); } catch { /* Not yet loaded. */ }
     }
-    active = null; loaded = false; host.replaceChildren();
+    entry.frame.remove(); entry.status.remove(); entries.delete(entry.task.id);
+    if (active === entry) active = null;
+  }
+  function clear() {
+    clearTimeout(scheduled); scheduled = null; permitted = [];
+    for (const entry of entries.values()) remove(entry);
+  }
+  function schedule() {
+    if (scheduled !== null) return;
+    scheduled = setTimeout(() => {
+      scheduled = null;
+      let loading = [...entries.values()].filter(entry => entry !== active && !entry.ready && !entry.failed).length;
+      for (const task of permitted) {
+        if (loading >= 2) break;
+        if (!entries.has(task.id)) { create(task); loading++; }
+      }
+    },0);
+  }
+  function warm(tasks) {
+    permitted = [...tasks].sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
+    for (const entry of entries.values()) if (!tasks.some(task => task.id === entry.task.id)) remove(entry);
+    schedule();
+  }
+  function suspend() {
+    // A used editor is saved/discarded normally, then prepared fresh for the next visit.
+    // This also gives Messages a fresh unread boundary on each actual visit.
+    if (active) remove(active);
+    schedule();
   }
   function canLeave() {
-    if (!frame || !loaded) return true;
+    if (!active?.ready) return true;
     try {
-      const win = frame.contentWindow, event = new win.Event('beforeunload', { cancelable:true });
+      const win = active.frame.contentWindow, event = new win.Event('beforeunload', { cancelable:true });
       win.dispatchEvent(event);
       const fields = win.document.querySelectorAll('.yr-dialog[open] form input:not([type=file]):not([type=hidden]),.yr-dialog[open] form textarea,.yr-dialog[open] form select,.tx-page textarea,.cal-invite-form input:not([type=checkbox])');
       const dirty = event.defaultPrevented || [...fields].some(changedField);
@@ -61,25 +90,43 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     if (url.pathname === '/tv/controls/') return !!doc.querySelector('#admin h1');
     return !!doc.querySelector('.tv-stage');
   }
+  function reveal(entry) {
+    if (active !== entry || !entry.ready || !current(entry)) return;
+    const next = entry.frame;
+    entry.status.hidden = true; next.inert = false; next.removeAttribute('aria-hidden');
+    if (!entry.used) {
+      entry.used = true; next.dataset.toolActive = 'true';
+      next.contentWindow.dispatchEvent(new next.contentWindow.Event('home-tool-activate'));
+    }
+  }
   function open(task) {
-    clear(); active = task;
+    if (active?.task.id === task.id) return;
+    if (active) suspend();
+    active = entries.get(task.id) || create(task);
+    active.frame.classList.add('is-current'); active.status.hidden = active.ready;
+    reveal(active); schedule();
+  }
+  function create(task) {
     const status = document.createElement('div'); status.className = 'luach-tool-opening'; status.setAttribute('role','status');
+    status.hidden = true;
     const text = document.createElement('p'); text.textContent = 'Opening ' + task.label + '…'; status.append(text);
     const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Try again'; retry.hidden = true;
-    retry.addEventListener('click', () => open(task)); status.append(retry); host.append(status);
-    const next = document.createElement('iframe'); frame = next; next.className = 'luach-tool-frame';
-    next.dataset.homeToolKey = task.key;
+    retry.addEventListener('click', () => { const entry = entries.get(task.id); if (entry) remove(entry); open(task); }); status.append(retry); host.append(status);
+    const next = document.createElement('iframe'); next.className = 'luach-tool-frame';
+    next.dataset.homeToolKey = task.key; next.dataset.toolId = task.id; next.dataset.toolActive = 'false';
+    const entry = {task,frame:next,status,observer:null,timer:null,ready:false,failed:false,used:false}; entries.set(task.id,entry);
     next.allow = 'fullscreen; clipboard-write'; next.allowFullscreen = true;
     next.title = task.label; next.inert = true; next.setAttribute('aria-hidden','true'); next.setAttribute('aria-busy','true');
     next.addEventListener('load', () => {
-      if (frame !== next) return;
-      observer?.disconnect();
+      if (!current(entry)) return;
+      entry.observer?.disconnect();
       let doc;
       try { doc = next.contentDocument; if (!doc?.body || doc.URL === 'about:blank') return; } catch { return; }
       doc.documentElement.classList.add('home-tool-document');
       doc.documentElement.classList.toggle('home-tool-access',task.key === 'access');
       const style = doc.createElement('style'); style.textContent = embeddedStyle; doc.head.append(style);
       doc.addEventListener('click', event => {
+        if (active !== entry) return;
         if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         const link = event.target.closest('a[href]'); if (!link || link.target || link.hasAttribute('download')) return;
         const url = new URL(link.href, doc.URL); if (url.origin !== location.origin) return;
@@ -89,22 +136,24 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
         if (['/week/','/chart/','/schedules/','/donate/'].includes(url.pathname)) { event.preventDefault(); onNavigate(url); }
       });
       doc.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !doc.querySelector('dialog[open]')) { event.preventDefault(); onBack(); }
+        if (active === entry && event.key === 'Escape' && !doc.querySelector('dialog[open]')) { event.preventDefault(); onBack(); }
       });
-      const reveal = () => {
-        if (frame !== next) return;
-        if (!loaded && ready(doc, task)) {
-          loaded = true; status.hidden = true; next.inert = false; next.removeAttribute('aria-hidden'); next.removeAttribute('aria-busy'); next.classList.add('is-ready'); clearTimeout(timer);
+      const check = () => {
+        if (!current(entry)) return;
+        if (!entry.ready && ready(doc, task)) {
+          entry.ready = true; next.removeAttribute('aria-busy'); next.classList.add('is-ready'); clearTimeout(entry.timer);
+          entry.observer?.disconnect(); reveal(entry); schedule();
         }
       };
-      observer = new MutationObserver(reveal); observer.observe(doc.body,{childList:true,subtree:true,characterData:true}); reveal();
+      entry.observer = new MutationObserver(check); entry.observer.observe(doc.body,{childList:true,subtree:true,characterData:true}); check();
       // A close inside People & access returns to the tool list, without showing Calendar.
       doc.addEventListener('close', () => {
-        if (task.key === 'access') queueMicrotask(() => { if (frame === next && loaded && !doc.querySelector('dialog[open]')) onBack(); });
+        if (task.key === 'access') queueMicrotask(() => { if (active === entry && entry.ready && !doc.querySelector('dialog[open]')) onBack(); });
       }, true);
     });
     next.src = task.href; host.append(next);
-    timer = setTimeout(() => { if (frame === next && !loaded) { text.textContent = 'This tool is taking longer to open.'; retry.hidden = false; } }, 25000);
+    entry.timer = setTimeout(() => { if (current(entry) && !entry.ready) { entry.failed = true; text.textContent = 'This tool is taking longer to open.'; retry.hidden = false; schedule(); } }, 25000);
+    return entry;
   }
-  return { open, clear, canLeave, current:() => active };
+  return { open, warm, suspend, clear, canLeave, current:() => active?.task || null };
 }
