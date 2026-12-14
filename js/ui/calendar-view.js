@@ -120,9 +120,10 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
         <div class="cal-updates-bar"><div class="cal-updates-tabs" role="tablist" aria-label="Shul Updates">
           <button type="button" role="tab" id="updates-messages-tab" aria-controls="updates-messages-panel" data-updates-tab="messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/></svg><span>Messages</span><span class="cal-unread-count" data-updates-unread hidden aria-hidden="true"></span></button>
           <button type="button" role="tab" id="updates-calendar-tab" aria-controls="updates-calendar-panel" data-updates-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/></svg><span>Calendar</span></button>
-        </div><button type="button" class="cal-updates-refresh" data-cal-refresh aria-label="Refresh Shul Updates" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button></div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
+        </div><button type="button" class="cal-updates-refresh" data-cal-refresh aria-label="Refresh Shul Updates" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button><button type="button" class="cal-updates-account" data-cal-options data-cal-message-options aria-label="Account options" title="Account">⋯</button></div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
       updatesShell = host.querySelector('.cal-updates-shell');
       updatesShell.querySelector('[data-cal-refresh]').addEventListener('click', refreshCalendar);
+      updatesShell.querySelector('[data-cal-options]').addEventListener('click', calendarOptions);
       stopUpdatesPull = wirePullRefresh(updatesShell, { canPull: () => {
         if (!user || document.prerendering || dialogs.size || window.scrollY > 0 || document.activeElement?.matches('input,textarea,select,[contenteditable]')) return false;
         const feed = updatesShell.querySelector('.cal-announcement-feed');
@@ -311,6 +312,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     let dispose = null, closed = false;
     const cleanup = () => { closed = true; dispose?.(); dispose = null; };
     const view = dialog('<div data-cal-feedback><p role="status">Opening suggestions…</p></div>', { onClose: cleanup });
+    view.el.classList.add('cal-feedback-dialog');
     view.el.addEventListener('close', cleanup, { once: true });
     view.title('Comments & suggestions');
     if (!endpoint) { view.el.querySelector('[data-cal-feedback]').textContent = 'Open the shul website online to use suggestions.'; return; }
@@ -322,26 +324,21 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     }
   }
   function calendarOptions() {
-    const tools = `${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tvView') ? '<a href="/tv/">Shul Screen View</a>' : ''}${allowed('tv') ? '<a href="/tv/controls/">Shul Screen View controls</a>' : ''}`;
     if (messagesOnly) {
-      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}${tools ? '<h3>Your tools</h3>' : ''}<div class="cal-options-actions">${tools}${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
-      view.title(tools ? 'Account & tools' : 'Account'); bindViewChoice(view.el, view.close);
-      view.el.querySelector('[data-cal-access]')?.addEventListener('click', () => { view.close(); access(); });
-      view.el.querySelector('[data-cal-feedback-inbox]')?.addEventListener('click', () => { view.close(); feedbackInbox(); });
+      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}<div class="cal-options-actions"><button type="button" data-cal-signout>Sign out</button></div>`);
+      view.title('Account'); bindViewChoice(view.el, view.close);
       view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
       return;
     }
     const view = dialog(`${user.role === 'owner' && !congregation ? `${viewChoice()}${previewing() ? '<p class="cal-form-note">Preview only. Choose Main admin here to make changes.</p>' : ''}` : ''}<p><strong>Bais Medrash of Lakewood Commons</strong></p><p>This calendar and its messages are visible only to signed-in calendar accounts.</p><p>Signed in as ${calEscape(user.name)}.</p><div class="cal-options-actions">
-      ${canAdd() ? `<button type="button" data-cal-add="${selected}" ${busy || storageError || loadError ? 'disabled' : ''}>Add an event</button>` : ''}
+      ${canAdd() ? `<button type="button" data-cal-add="${selected}" ${busy || !tables || storageError || loadError ? 'disabled' : ''}>Add an event</button>` : ''}
       ${!reader() ? '<button type="button" data-cal-choose-month>Go to month</button>' : ''}
-      ${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button>' : ''}
       ${user.role === 'owner' && !congregation && !previewing() && simchaReview.length ? `<button type="button" data-cal-simcha-unclear>Review unclear messages (${simchaReview.length})</button>` : ''}
-      ${updates ? tools : ''}${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
+      ${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
       <details class="cal-extra"><summary>Event colors</summary><div class="cal-legend">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div></details>`);
-    view.title('Calendar options'); bindViewChoice(view.el, view.close);
+    view.title(updates ? 'Account' : 'Calendar options'); bindViewChoice(view.el, view.close);
     wireDay(view.el, view.close);
     view.el.querySelector('[data-cal-choose-month]')?.addEventListener('click',()=>{view.close();chooseMonth();});
-    view.el.querySelector('[data-cal-access]')?.addEventListener('click',()=>{view.close();access();});
     view.el.querySelector('[data-cal-simcha-unclear]')?.addEventListener('click',()=>{view.close();reviewMessages();});
     view.el.querySelector('[data-cal-google]')?.addEventListener('click',()=>{view.close();openCalendarGoogle(dialog);});
     view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
@@ -408,6 +405,11 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     if (requested) { month = target.slice(0, 7); selected = target; }
     preferredDay = Number(selected.slice(8));
     const wantsAccess = new URLSearchParams(location.search).get('access') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
+    const wantsInbox = new URLSearchParams(location.search).get('inbox') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
+    if (wantsInbox && window.frameElement?.dataset.homeToolKey === 'feedback') {
+      const url = new URL(location.href); url.searchParams.delete('inbox'); history.replaceState(history.state, '', url);
+      await feedbackInbox(); return;
+    }
     // The Home tool opens account controls directly, without loading Calendar first.
     if (wantsAccess && window.frameElement?.dataset.homeToolKey === 'access') {
       const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
@@ -416,6 +418,10 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     const loading = loadEvents();
     if (calendarRefresh?.focus) (updatesShell || container).querySelector('[data-cal-refresh]')?.focus({ preventScroll: true });
     await loading;
+    if (wantsInbox && !disposed && user?.role === 'owner') {
+      const url = new URL(location.href); url.searchParams.delete('inbox'); history.replaceState(history.state, '', url);
+      await feedbackInbox();
+    }
     if (wantsAccess) {
       const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
       await access();
@@ -478,7 +484,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
       if (updates && container.querySelector('.cal-messages-page')) { fitReader(); return; }
       container.innerHTML = '<section class="cal-messages-shell"><h2>Shul Messages</h2><div data-cal-message-page></div></section>';
       fitReader();
-      announcements.open({ host: container.querySelector('[data-cal-message-page]'), onOptions: calendarOptions });
+      announcements.open({ host: container.querySelector('[data-cal-message-page]'), onOptions: calendarOptions, showOptions: !updates });
       return;
     }
     const info = calendarMonth(month, settings, tables), all = visibleEvents();
@@ -492,7 +498,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, set
     container.style.setProperty('--cal-weeks', weeks.length);
     container.innerHTML = `${shared ? '' : `<div class="cal-admin-heading"><div><h2>Calendar</h2><p class="hint">Simchas, shul events and announcements, all in one place.</p></div><div class="cal-admin-actions">${!endpoint || role() === 'owner' ? '<button type="button" data-cal-access>Calendar access</button>' : ''}</div></div>`}
       ${shared ? '' : '<div class="cal-preview-banner"><strong>Admin preview</strong><span>Not on the congregation website. Test events are saved only in this browser.</span></div>'}
-      <section class="shul-calendar" aria-label="Community calendar"><header class="${shared ? 'cal-reader-heading' + (!isReader ? ' cal-manager-heading' : '') : 'cal-brand'}">${shared ? `<h2>Community Calendar ${previewing() ? '<small data-cal-view-notice>Preview</small>' : ''}</h2><div class="cal-reader-actions">${updates ? '' : '<button type="button" class="cal-reader-refresh" data-cal-refresh aria-label="Refresh calendar" title="Refresh calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button>'}${messageControls}<button type="button" data-cal-options aria-label="Calendar options" title="Calendar options">⋯</button></div>` : `<div><h3>Community Calendar</h3></div>${canAdd() ? `<button type="button" class="cal-primary" data-cal-add="${selected}" ${busy || storageError || loadError ? 'disabled' : ''}>+ Add event</button>` : ''}`}</header>
+      <section class="shul-calendar" aria-label="Community calendar"><header class="${shared ? 'cal-reader-heading' + (!isReader ? ' cal-manager-heading' : '') : 'cal-brand'}">${shared ? `<h2>Community Calendar ${previewing() ? '<small data-cal-view-notice>Preview</small>' : ''}</h2><div class="cal-reader-actions">${updates ? '' : '<button type="button" class="cal-reader-refresh" data-cal-refresh aria-label="Refresh calendar" title="Refresh calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button>'}${messageControls}${updates ? '' : '<button type="button" data-cal-options aria-label="Calendar options" title="Calendar options">⋯</button>'}</div>` : `<div><h3>Community Calendar</h3></div>${canAdd() ? `<button type="button" class="cal-primary" data-cal-add="${selected}" ${busy || storageError || loadError ? 'disabled' : ''}>+ Add event</button>` : ''}`}</header>
         <div class="cal-toolbar"><div class="cal-month-nav"><button type="button" data-cal-step="-1" aria-label="Previous month" ${month === '1900-01' || !monthAllowed(calendarStepMonth(month, -1)) ? 'disabled' : ''}>‹</button><div>${shared ? `<span class="cal-month-title">${calEscape(info.title)}</span>` : `<button type="button" class="cal-month-title" data-cal-jump aria-label="Choose month">${calEscape(info.title)} <span aria-hidden="true">⌄</span></button>`}<p lang="he" dir="rtl">${calEscape(info.hebrewRange)}</p></div><button type="button" data-cal-step="1" aria-label="Next month" ${month === '2299-12' || !monthAllowed(calendarStepMonth(month, 1)) ? 'disabled' : ''}>›</button></div><button type="button" data-cal-today>Today</button></div>
         ${shared ? '' : `<div class="cal-legend" aria-label="Event types">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div><p class="cal-interaction-hint">Choose a date to view event details.${canAdd() ? ' Use Edit or Delete beside an event to make changes.' : ''}</p>`}
         <div class="cal-content"><div class="cal-grid-wrap"><table role="table" class="cal-grid" aria-label="${escAttr(info.title)}"><thead role="rowgroup"><tr role="row">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Shabbos'].map(day => `<th role="columnheader" scope="col">${day}</th>`).join('')}</tr></thead><tbody role="rowgroup">${weeks.map(week => `<tr role="row">${week.map(day => {

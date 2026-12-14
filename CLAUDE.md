@@ -53,7 +53,7 @@ Use the existing private service's `/api/feedback`; preserve a failed send for
 retrying with the same UUID, and acknowledge success only after the service does.
 Keep unsent text and the inbox in memory, never browser storage or a public feed.
 The existing owner login reveals an Inbox choice in this panel and a Comments &
-suggestions button under Shul Messages' account options. Editors and viewers do
+suggestions entry in My tools. Editors and viewers do
 not get inbox access. On the congregation site, the owner's Info button, Comments
 & suggestions entry and Inbox choice show the unread suggestion count. Fetch only
 the owner-only `/api/feedback/summary` aggregate, keeping the count in memory.
@@ -95,13 +95,13 @@ role and public schedule-message/seating-PIN decisions below. Keep existing edit
 accounts' calendar/message/schedule tools, with seating granted only by the owner.
 Everyone signed in can read Messages and the congregation calendar. Owner authority,
 account invitations, password resets, statistics and suggestions remain owner-only.
-People & access under Shul Updates' account menu provides real switches, including
+People & access under My tools provides real switches, including
 for pending invitations. Its opening view is a compact searchable list of names and
 emails. Select one person to see only their seven switches, reset and removal actions.
 People returns to the same list position, search and focused name. Keep the invite
 form behind Invite a person, and history/connections in the collapsed section below
 the list. Pending invitations stay labelled and editable. New invitations start with reading access. Members find
-only their assigned tools in Account & tools. Keep private invitation delivery manual.
+only their assigned tools on My tools. Keep private invitation delivery manual.
 Do not show the sentence about names, email and successful sign-in times being
 visible to the administrator. Keep the underlying account records and history.
 Enforce every calendar/message write on the server from the current stored switches.
@@ -127,7 +127,8 @@ the header. Show the row only after a private GET /api/session
 confirms extra account permissions, including calendar/messages-only managers.
 Regular reading accounts have no button. Keep this validation passive: do not pin
 a remembered login into the tab or open/read message feeds. The row links to /tools/,
-a full page listing assigned tools only. Owners also have People & access. Recheck
+a full page listing assigned tools only. Owners also have People & access and
+Comments & suggestions, with direct full-page inbox access. Recheck
 on return, account changes and while visible.
 Never embed account identity in the synchronous public home-opening script.
 tests/home-tools.cjs and tests/seats-pin-exceptions.cjs cover the homepage, exact PIN
@@ -160,8 +161,14 @@ checks viewing; removing viewing also removes management. An old six-switch clie
 preserves a separate viewing grant, but turning its combined TV switch off revokes both.
 The former public IndexedDB and service-worker cache are retired and cleared.
 Keep authenticated screen content only in memory until the verified session expiry.
-Members with only Calendar and Messages see no redundant Your tools section or
-links to those same tabs. Show the screen for tvView accounts and controls only for tv accounts. /tv/controls/ serves the shared-login editor, with each
+The Shul Updates three-dot menu contains account/view settings and Sign out,
+plus local Calendar actions on the Calendar tab. Tool shortcuts, People & access
+and the suggestions inbox belong only in My tools, with Info's existing inbox
+entry retained. One Account options button stays beside Refresh on both tabs,
+outside the panels, so tab switches, loading and calendar redraws never replace it.
+The message toolbar keeps Latest and Phone alerts. Keep local Calendar Add event,
+month and color controls available without duplicate tool links. Show the screen
+in My tools for tvView accounts and controls only for tv accounts. /tv/controls/ serves the shared-login editor, with each
 /tv/controls/api/admin/ request verified over HTTPS by /api/tools/tv on this account
 service. Keep legacy Cloudflare Access management unchanged. Never cache credentials
 or private TV responses in any service worker. Shared-login TV users

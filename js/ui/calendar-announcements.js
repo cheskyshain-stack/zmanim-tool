@@ -135,7 +135,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
   function markup({ label = 'Announcements', icon = false } = {}) {
     return `<button type="button" data-cal-announcements data-cal-announcement-label="${escAttr(label)}">${icon ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>' : ''}<span>${escText(label)}</span><span class="cal-unread-count" data-cal-announcement-count hidden aria-hidden="true"></span></button>`;
   }
-  async function open({ host = null, onOptions = null } = {}) {
+  async function open({ host = null, onOptions = null, showOptions = true } = {}) {
     if (!actor || active) return;
     const id = actor, reader = id.role === 'viewer';
     if (!id.token || calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
@@ -162,19 +162,19 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     if (host) {
       const el = document.createElement('section');
       el.className = 'cal-messages-page';
-      el.innerHTML = content + '<footer class="cal-dialog-header cal-messages-toolbar"><button type="button" data-cal-latest>Latest <span aria-hidden="true">↓</span></button><button type="button" data-cal-message-options aria-label="Message options" title="Message options">⋯</button></footer>';
+      el.innerHTML = content + '<footer class="cal-dialog-header cal-messages-toolbar"><button type="button" data-cal-latest>Latest <span aria-hidden="true">↓</span></button>' + (showOptions ? '<button type="button" data-cal-message-options aria-label="Message options" title="Message options">⋯</button>' : '') + '</footer>';
       host.replaceChildren(el);
       el.calDispose = () => { cleanup(); el.remove(); };
       view = { el, title() {}, close() { if (canClose()) el.calDispose(); } };
-      el.querySelector('[data-cal-message-options]').addEventListener('click', () => onOptions?.());
+      el.querySelector('[data-cal-message-options]')?.addEventListener('click', () => onOptions?.());
     } else view = dialog(content, { onClose: canClose });
     view.title(button?.dataset.calAnnouncementLabel || 'Announcements'); view.el.classList.add('cal-announcements-dialog');
     const controls = view.el.querySelector('.cal-dialog-header');
     if (messageAlertsAvailable()) {
-      const close = controls.querySelector('[data-cal-close]');
+      const close = controls.querySelector('[data-cal-close],[data-cal-message-options]');
       const alertButton = '<button type="button" data-cal-message-alerts>Phone alerts</button>';
       if (close) close.insertAdjacentHTML('beforebegin', alertButton);
-      else controls.querySelector('[data-cal-message-options]').insertAdjacentHTML('beforebegin', alertButton);
+      else controls.insertAdjacentHTML('beforeend', alertButton);
       controls.querySelector('[data-cal-message-alerts]').addEventListener('click', openMessageAlerts);
     }
     if (reader && !host) {

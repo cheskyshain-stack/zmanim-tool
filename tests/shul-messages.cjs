@@ -71,7 +71,7 @@ const waitForLatest=page=>page.waitForFunction(()=>{const feed=document.querySel
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));await page.goto(origin+'/messages/');
   const field=page.locator('textarea[name="message"]');await field.waitFor();await field.fill('Synthetic new page message');await page.locator('.cal-announcement-compose button[type="submit"]').click();
   await page.getByText('Synthetic new page message',{exact:true}).waitFor();await page.screenshot({path:path.join(screens,'owner-375.png')});
-  await page.locator('[data-cal-message-options]').click();await page.locator('[data-cal-access]').click();assert.equal(await page.locator('[data-cal-simcha-import]').count(),0);assert.match(await page.locator('dialog[open]').innerText(),/People & access/);
+  await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a,[data-cal-access],[data-cal-feedback-inbox],[data-cal-simcha-import]').count(),0);assert.equal(await page.getByRole('dialog',{name:'Account',exact:true}).count(),1);assert(await page.locator('[data-cal-signout]').isVisible());
   await page.locator('dialog[open] [data-cal-close]').click();
   await page.evaluate(()=>localStorage.setItem('zmanim-admin-unlock',JSON.stringify({at:Date.now()})));
   await page.goto(origin+'/admin/#calendar');await page.locator('[data-announcement-id="synthetic-message-033"]').waitFor();

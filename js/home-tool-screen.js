@@ -14,7 +14,7 @@ const embeddedStyle = `
   .home-tool-access #calendar-editor { visibility:hidden; }
   .home-tool-access body > .cal-dialog { position:fixed!important; inset:0!important; width:100%!important; max-width:none!important; height:100%!important; max-height:100%!important; margin:0!important; padding:18px!important; box-sizing:border-box; border:0; border-radius:0; box-shadow:none; }
   .home-tool-access .cal-dialog::backdrop { background:#faf7f0; }
-  .home-tool-access .cal-access-dialog > .cal-dialog-header { display:none; }
+  .home-tool-access :is(.cal-access-dialog,.cal-feedback-dialog) > .cal-dialog-header { display:none; }
 }
 `;
 
@@ -27,7 +27,7 @@ function changedField(field) {
 export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool }) {
   const host = page.querySelector('[data-tool-screen]');
   const entries = new Map();
-  const priority = ['access','messages','calendar','seating','scheduleMessages','yahrzeits','tvView','tv'];
+  const priority = ['access','messages','calendar','seating','scheduleMessages','yahrzeits','tvView','tv','feedback'];
   let active = null, permitted = [], scheduled = null;
   const current = entry => entries.get(entry.task.id) === entry;
   function remove(entry) {
@@ -70,7 +70,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     try {
       const win = active.frame.contentWindow, event = new win.Event('beforeunload', { cancelable:true });
       win.dispatchEvent(event);
-      const fields = win.document.querySelectorAll('.yr-dialog[open] form input:not([type=file]):not([type=hidden]),.yr-dialog[open] form textarea,.yr-dialog[open] form select,.tx-page textarea,.cal-invite-form input:not([type=checkbox])');
+      const fields = win.document.querySelectorAll('.yr-dialog[open] form input:not([type=file]):not([type=hidden]),.yr-dialog[open] form textarea,.yr-dialog[open] form select,.tx-page textarea,.cal-invite-form input:not([type=checkbox]),[data-feedback-form] textarea,[data-feedback-form] input');
       const dirty = event.defaultPrevented || [...fields].some(changedField);
       return !dirty || confirm('Leave this tool? Your unsaved changes will be lost.');
     } catch { return true; }
@@ -79,6 +79,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     if (doc.querySelector('.account-gate,.cal-login,#seats-unlock,.tv-access')) return true;
     const url = new URL(task.href, location.href);
     if (task.key === 'access') return !!doc.querySelector('.cal-access-dialog [data-cal-person-open]') || !!doc.querySelector('.cal-access-dialog .cal-error')?.textContent.trim();
+    if (task.key === 'feedback') return !!doc.querySelector('.cal-feedback-dialog .site-feedback-list,.cal-feedback-dialog [data-feedback-inbox-status]');
     if (url.pathname === '/messages/') {
       if (url.searchParams.get('tab') === 'calendar') return !!doc.querySelector('.cal-day');
       const status = doc.querySelector('.cal-announcement-status');
@@ -123,7 +124,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
       let doc;
       try { doc = next.contentDocument; if (!doc?.body || doc.URL === 'about:blank') return; } catch { return; }
       doc.documentElement.classList.add('home-tool-document');
-      doc.documentElement.classList.toggle('home-tool-access',task.key === 'access');
+      doc.documentElement.classList.toggle('home-tool-access',['access','feedback'].includes(task.key));
       const style = doc.createElement('style'); style.textContent = embeddedStyle; doc.head.append(style);
       doc.addEventListener('click', event => {
         if (active !== entry) return;
@@ -146,9 +147,9 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
         }
       };
       entry.observer = new MutationObserver(check); entry.observer.observe(doc.body,{childList:true,subtree:true,characterData:true}); check();
-      // A close inside People & access returns to the tool list, without showing Calendar.
+      // Closing an owner tool returns to the list, without showing Calendar.
       doc.addEventListener('close', () => {
-        if (task.key === 'access') queueMicrotask(() => { if (active === entry && entry.ready && !doc.querySelector('dialog[open]')) onBack(); });
+        if (['access','feedback'].includes(task.key)) queueMicrotask(() => { if (active === entry && entry.ready && !doc.querySelector('dialog[open]')) onBack(); });
       }, true);
     });
     next.src = task.href; host.append(next);
