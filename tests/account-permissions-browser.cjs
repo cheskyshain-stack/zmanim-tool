@@ -1,0 +1,58 @@
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./account-permissions-service.cjs');
+(async()=>{
+ const root=path.resolve(__dirname,'../dist'),out='/workspace/artifacts/account-permissions';fs.mkdirSync(out,{recursive:true});let fixture;
+ const server=http.createServer((req,res)=>{
+  const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/data/calendar.json'||url.pathname==='/data/seats-sync.json'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(url.pathname.includes('seats')?{endpoint:fixture.seatsEndpoint,accounts:true}:{endpoint:fixture.calendarEndpoint}));}
+  let file=path.resolve(root,'.'+decodeURIComponent(url.pathname));if(file!==root&&!file.startsWith(root+path.sep))return res.writeHead(403).end();
+  if(fs.existsSync(file)&&fs.statSync(file).isDirectory())file=path.join(file,'index.html');if(!fs.existsSync(file))return res.writeHead(404).end();
+  res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
+ fixture=await createAccountFixture(origin);fixture.calendarEndpoint=(await fixture.backend.ready).origin;fixture.seatsEndpoint=(await fixture.seats.ready).origin;
+ const manager=await fixture.invite('Gleberman',{calendar:true,messages:true,scheduleMessages:true}),organizer=await fixture.invite('Seating',{seating:true});
+ const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
+ const open=async(session,width=375)=>{
+  const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
+  await context.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');if(session)localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));},session);
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));return {page,context};
+ };
+ try{
+  const owner=await open(fixture.owner);let page=owner.page;
+  await page.goto(origin+'/messages/');await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a[href="/tv/controls/"]').count(),1);assert.equal(await page.locator('dialog[open] a[href="/tv/"]').count(),1);await page.locator('[data-cal-access]').click();await page.locator('[data-cal-users] .cal-person').first().waitFor();
+  assert(!await page.locator('body').innerText().then(text=>text.includes('successful sign-in times')));
+  const seatSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=seating]');
+  assert.equal(await seatSwitch.isChecked(),false);await seatSwitch.check();await page.getByText('Access updated.',{exact:true}).waitFor();
+  assert.equal((await fixture.seatCall('/api/plans','GET',null,fixture.viewer.token)).status,200);
+  assert.equal(await page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=calendar]').isChecked(),false,'Seating grant does not enable calendar editing');
+  await seatSwitch.uncheck();await page.waitForFunction(id=>document.querySelector('[data-account="'+id+'"][data-account-permission=seating]').closest('fieldset').disabled===false,fixture.viewer.user.id);
+  assert.equal((await fixture.seatCall('/api/plans','GET',null,fixture.viewer.token)).status,401);
+  assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
+  await page.screenshot({path:path.join(out,'owner-access-phone.png'),fullPage:true});
+  const form=page.locator('.cal-invite-form');await form.locator('[name=name]').fill('New helper');await form.locator('[name=email]').fill('newhelper@example.test');
+  await form.locator('[data-account-permission=messages]').check();await form.locator('[data-account-permission=scheduleMessages]').check();await form.locator('[type=submit]').click();
+  const invitation=page.locator('[data-cal-invitation] input');await invitation.waitFor();const token=new URL(await invitation.inputValue()).hash.slice('#invite='.length);
+  const invited=await fixture.call('/api/invitations/claim','POST',{token,password:fixture.password});assert.equal(invited.status,200);assert.deepEqual(invited.body.user.permissions,{...empty,messages:true,scheduleMessages:true});
+  await owner.context.close();
+  for(const [session,canPost,canCalendar,canSchedule,canSeat]of [[manager,true,true,true,false],[organizer,false,false,false,true],[fixture.viewer,false,false,false,false]]){
+   const current=await open(session);page=current.page;await page.goto(origin+'/messages/');await page.locator('.cal-messages-page').waitFor();await page.waitForFunction(()=>!document.querySelector('.cal-announcement-status').textContent.includes('Loading'));
+   assert.equal(await page.locator('.cal-announcement-compose').isVisible(),canPost);
+   await page.locator('[data-cal-message-options]').click();assert.equal(await page.locator('dialog[open] a[href="/texts/"]').count(),canSchedule?1:0);assert.equal(await page.locator('dialog[open] a[href="/seats/"]').count(),canSeat?1:0);assert.equal(await page.locator('[data-cal-access]').count(),0);
+   if(canSeat)await page.screenshot({path:path.join(out,'seating-tools-phone.png')});await page.locator('dialog[open] [data-cal-close]').click();
+   await page.locator('[data-updates-tab=calendar]').click();await page.locator('.shul-calendar .cal-day').first().waitFor();await page.locator('[data-cal-options]').click();assert.equal(await page.locator('dialog[open] [data-cal-add]').count(),canCalendar?1:0);await page.locator('dialog[open] [data-cal-close]').click();
+   await page.goto(origin+'/texts/');await page.locator(canSchedule?'.tx-page':'.account-gate').waitFor();if(!canSchedule)assert.match(await page.locator('.account-gate').innerText(),/Access needed/);
+   await page.goto(origin+'/seats/');await page.locator(canSeat?'.seats-start':'.account-gate').waitFor();assert.equal(await page.locator('#seats-unlock').count(),0,'Uses the same shul login without a seating PIN');
+   if(canSeat){
+    await page.locator('[data-action=start-saved]').click();await page.locator('#sharing-device-plans[aria-busy=false]').waitFor();assert(!await page.locator('dialog[open]').innerText().then(text=>text.includes('PIN')));await page.getByRole('button',{name:'Close',exact:true}).click();
+    assert.equal((await fixture.grant(organizer,empty)).status,200);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('.account-gate').waitFor();assert.match(await page.locator('.account-gate').innerText(),/Access needed/);
+    await page.goto(origin+'/messages/');await page.locator('.cal-messages-page').waitFor();
+   }
+   await current.context.close();
+  }
+  const guest=await open(null);page=guest.page;await page.goto(origin+'/texts/');await page.locator('.account-gate a').click();await page.locator('.cal-login input[name=email]').fill('gleberman@example.test');await page.locator('.cal-login input[name=password]').fill(fixture.password);assert(!await page.locator('body').innerText().then(text=>text.includes('successful sign-in times')));await page.locator('.cal-login [type=submit]').click();await page.waitForURL('**/texts/');await page.locator('.tx-page').waitFor();
+  assert.equal((await fixture.grant(manager,{calendar:true,messages:true})).status,200);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('.account-gate').waitFor();assert.match(await page.locator('.account-gate').innerText(),/Access needed/);await guest.context.close();
+  const yahrzeit=await fixture.invite('YahrzeitHelper',{yahrzeits:true});const yr=await open(yahrzeit);page=yr.page;await page.goto(origin+'/yahrzeits/');await page.locator('.yr-card').waitFor();assert.equal(await page.locator('#seats-unlock').count(),0,'Yahrzeits uses the same login without a PIN');assert.equal((await fixture.seatCall('/api/plans','GET',null,yahrzeit.token)).status,401);await page.screenshot({path:path.join(out,'yahrzeit-shared-login-phone.png')});await fixture.grant(yahrzeit,empty);await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.locator('.account-gate').waitFor();await yr.context.close();
+  assert.deepEqual(errors,[]);console.log('PASS owner switches and invitations, separate manager/seating/yahrzeit/reader tools, TV links, shared-login tool access, blocked direct links, revoked active tools, same-account reading, phone layout and removed sign-in notice. '+out);
+ }finally{await browser.close();await fixture.dispose();await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);process.exitCode=1;});

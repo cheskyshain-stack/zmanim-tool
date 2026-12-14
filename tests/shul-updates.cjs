@@ -57,6 +57,14 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    await page.locator('[data-updates-tab=messages]').click();assert(await original.evaluate(node=>node===document.querySelector('.cal-announcement-feed')),'Tab retains the same feed');
    assert.equal(await divider.count(),1,'Unread divider survives switching tabs');
    assert(Math.abs(await feed.evaluate(el=>el.scrollTop)-position)<3,'Feed scroll position retained');
+   if(width===375){
+    await feed.evaluate(el=>{el.scrollTop=0;window.latestScrollPositions=[];el.addEventListener('scroll',()=>window.latestScrollPositions.push(el.scrollTop));});
+    await page.locator('[data-cal-latest]').click();
+    await page.waitForFunction(()=>{const f=document.querySelector('.cal-announcement-feed');return f.scrollHeight-f.clientHeight-f.scrollTop<2;});
+    const scroll=await feed.evaluate(el=>({positions:window.latestScrollPositions,end:el.scrollHeight-el.clientHeight}));
+    assert(scroll.positions.filter(y=>y>5&&y<scroll.end-5).length>=3,'Latest visibly scrolls through intermediate positions');
+    assert.equal(await divider.count(),1,'Latest preserves the visit unread marker');
+   }
    assert.equal(await page.locator('[data-cal-message-event]').count(),0,'Messages do not propose calendar events');
    await page.locator('[data-updates-tab=calendar]').click();await page.locator('[data-cal-day="'+shabbos+'"]').click();await page.locator('dialog[open] .cal-event-card').first().waitFor();
    assert.match(await page.locator('dialog[open]').innerText(),/Manually entered calendar information/);

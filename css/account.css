@@ -1,0 +1,5 @@
+.account-gate { box-sizing:border-box; max-width:32rem; margin:32px auto; padding:28px; border:1px solid #deddd4; border-radius:18px; background:#fff; color:#142b46; font:16px/1.55 Arial,sans-serif; }
+.account-gate h2 { margin:0 0 12px; font:700 30px/1.2 Georgia,serif; }
+.account-gate a { display:inline-block; margin-top:8px; padding:12px 18px; border-radius:12px; background:#142b46; color:white; font-weight:700; text-decoration:none; }
+.account-gate a:focus-visible { outline:3px solid #a58a43; outline-offset:3px; }
+@media print { .account-gate { display:none; } }

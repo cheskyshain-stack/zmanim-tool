@@ -1,3 +1,10 @@
+Production access now uses the shared shul login. `SEATS_ACCOUNT_ACCESS_ONLY=true`
+validates each seating or Yahrzeit request through the existing `SHUL_ACCOUNTS`
+service binding. The owner assigns these tools independently under People & access.
+Both PIN sign-ins and old PIN sessions are rejected in this mode. Existing charts,
+names and yahrzeit records stay in their current Durable Object. The PIN behavior
+below remains available only in explicitly configured legacy local fixtures.
+
 # Shared seating plans
 
 The existing Seats page stays on GitHub Pages. This separate Cloudflare Worker

@@ -13,7 +13,7 @@ const openTrash=async page=>{const details=page.locator('#seats-trash');if(!awai
 (async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
   const probe=net.createServer();await new Promise(resolve=>probe.listen(0,'127.0.0.1',resolve));const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));endpoint='http://127.0.0.1:'+port;
-  assert.ok(process.env.SEATS_WRANGLER_BIN);worker=spawn(process.env.SEATS_WRANGLER_BIN,['dev','--config','worker/seats/wrangler.jsonc','--local','--port',String(port),'--inspector-port','0','--persist-to',path.join(output,'worker-data'),'--var','ALLOWED_ORIGIN:'+origin],{cwd:path.resolve(__dirname,'..'),env:{...process.env,WRANGLER_SEND_METRICS:'false'},stdio:['ignore','pipe','pipe']});
+  assert.ok(process.env.SEATS_WRANGLER_BIN);worker=spawn(process.env.SEATS_WRANGLER_BIN,['dev','--config','worker/seats/wrangler.jsonc','--local','--port',String(port),'--inspector-port','0','--persist-to',path.join(output,'worker-data'),'--var','SEATS_ACCOUNT_ACCESS_ONLY:false','--var','ALLOWED_ORIGIN:'+origin],{cwd:path.resolve(__dirname,'..'),env:{...process.env,WRANGLER_SEND_METRICS:'false'},stdio:['ignore','pipe','pipe']});
   worker.stdout.on('data',chunk=>logs+=chunk);worker.stderr.on('data',chunk=>logs+=chunk);
   const api=(route,options={})=>fetch(endpoint+route,{...options,headers:{Origin:origin,'Content-Type':'application/json',...options.headers}});
   let booted=false;for(let i=0;i<100;i++){try{if((await api('/api/plans')).status===401){booted=true;break;}}catch{}await pause(200);}assert.ok(booted,logs.slice(-2000));

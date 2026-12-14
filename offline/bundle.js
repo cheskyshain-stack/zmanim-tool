@@ -1,3 +1,365 @@
+// ==== account-permissions.js ====
+/** Stored permissions are explicit. Older editor accounts retain their existing tools. */
+const ACCOUNT_PERMISSIONS = [
+  { key: 'calendar', label: 'Manage calendar', description: 'Add and edit their calendar events.' },
+  { key: 'messages', label: 'Manage messages', description: 'Send, edit and delete shul messages.' },
+  { key: 'scheduleMessages', label: 'Schedule messages', description: 'Prepare and copy schedule messages.' },
+  { key: 'seating', label: 'Manage seating', description: 'Arrange seats and manage shared seating charts.' },
+  { key: 'yahrzeits', label: 'Yahrzeit Calendar', description: 'Manage members and their yahrzeit dates.' },
+  { key: 'tv', label: 'Shul View controls', description: 'Manage the TV announcements, dedications and display.' },
+];
+
+function accountPermissions(user) {
+  return Object.fromEntries(ACCOUNT_PERMISSIONS.map(({ key }) => [key,
+    user?.role === 'owner' || (user?.permissions ? user.permissions[key] === true
+      : user?.role === 'editor' && ['calendar', 'messages', 'scheduleMessages'].includes(key))]));
+}
+
+const hasAccountPermission = (user, key) => accountPermissions(user)[key] === true;
+
+function validatedAccountPermissions(value) {
+  const keys = ACCOUNT_PERMISSIONS.map(item => item.key);
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).some(key => !keys.includes(key))
+    || keys.some(key => typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });
+  return Object.fromEntries(keys.map(key => [key, value[key]]));
+}
+
+// ==== calendar/api.js ====
+const CALENDAR_SESSION_KEY = 'lakewood-commons-calendar-session-v1';
+let calendarEndpoint = null;
+
+async function calendarConfig() {
+  if (calendarEndpoint !== null) return calendarEndpoint;
+  if (location.protocol === 'file:') return '';
+  const response = await fetch('/data/calendar.json', { cache: 'no-cache' });
+  if (!response.ok) throw new Error('Calendar connection settings could not be loaded. Reload to try again.');
+  const value = await response.json();
+  if (typeof value.endpoint !== 'string') throw new Error('Calendar connection settings are invalid.');
+  if (value.endpoint) {
+    const url = new URL(value.endpoint);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw new Error('The calendar requires a secure connection.');
+    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Calendar connection settings are invalid.');
+  }
+  calendarEndpoint = value.endpoint.replace(/\/$/, '');
+  return calendarEndpoint;
+}
+
+function storedCalendarSession(storage) {
+  try { return JSON.parse(window[storage].getItem(CALENDAR_SESSION_KEY) || 'null'); }
+  catch { return null; }
+}
+
+function validCalendarSession(session) {
+  return session?.expires > Date.now() && /^[a-f0-9]{64}$/.test(session.token || '') ? session : null;
+}
+
+function calendarSession(value) {
+  const current = storedCalendarSession('sessionStorage');
+  if (value === undefined) return validCalendarSession(current);
+  const saved = value ? JSON.stringify(value) : null;
+  if (value?.user?.statisticsExcluded || value?.user?.role === 'owner') {
+    try { localStorage.setItem('zmanim-nocount', '1'); } catch { /* Account exclusions still apply on the server. */ }
+  }
+  try { saved ? sessionStorage.setItem(CALENDAR_SESSION_KEY, saved) : sessionStorage.removeItem(CALENDAR_SESSION_KEY); }
+  catch { if (saved) throw new Error('Allow session storage to sign in to the calendar.'); }
+  try {
+    if (saved) localStorage.setItem(CALENDAR_SESSION_KEY, saved);
+    else if (current?.token && storedCalendarSession('localStorage')?.token === current.token) localStorage.removeItem(CALENDAR_SESSION_KEY);
+  } catch { /* Storage restrictions still allow a session in this tab. */ }
+  return value;
+}
+
+function restoreCalendarSession() {
+  const current = calendarSession();
+  if (current) return current;
+  const remembered = validCalendarSession(storedCalendarSession('localStorage'));
+  if (!remembered) return null;
+  // Pin requests in this tab to this account, even if another tab signs in later.
+  try { sessionStorage.setItem(CALENDAR_SESSION_KEY, JSON.stringify(remembered)); }
+  catch { return null; }
+  return remembered;
+}
+
+function rememberedCalendarSession() {
+  return validCalendarSession(storedCalendarSession('localStorage'));
+}
+
+function calendarSessionWasCleared(event) {
+  if (event.key !== CALENDAR_SESSION_KEY || event.newValue !== null || !event.oldValue) return false;
+  const token = storedCalendarSession('sessionStorage')?.token;
+  try { return !!token && event.storageArea === localStorage && JSON.parse(event.oldValue)?.token === token; }
+  catch { return false; }
+}
+
+async function calendarRequest(path, { method = 'GET', body, signal } = {}) {
+  const endpoint = await calendarConfig();
+  if (!endpoint) throw new Error('Shared calendar accounts have not been connected yet.');
+  const token = calendarSession()?.token;
+  const response = await fetch(endpoint + path, { method, signal: signal || AbortSignal.timeout(20000),
+    headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+  let value;
+  try { value = await response.json(); } catch { throw new Error('The calendar service returned an unreadable response. Try again.'); }
+  if (!response.ok) {
+    if (response.status === 401 && method === 'GET' && token && storedCalendarSession('sessionStorage')?.token === token) calendarSession(null);
+    throw Object.assign(new Error(value.error || 'The calendar request could not be completed.'), { status: response.status });
+  }
+  return value;
+}
+
+// ==== util.js ====
+// Small Excel-semantics helpers shared by the sheet column ports.
+
+// Non-breaking space: used in every "/"-joined time list so the browser can never wrap
+// mid-pair (e.g. "7:30 / 8:15" splitting into "7:30 /" + "8:15") when a column is
+// narrow - only the sheet's own explicit \n line breaks should ever create a new line.
+const NBSP = ' ';
+const SLASH = `${NBSP}/${NBSP}`;
+/** The same separator, but able to turn at the end of a line.
+ *
+ *  SLASH is non-breaking on both sides, which is right in a chart cell: a run of times there
+ *  is broken where the formula says, not where the column runs out. On a sheet that sets a run
+ *  across the page it is wrong twice over. The whole run becomes one unbreakable word, so it
+ *  runs off the side rather than wrapping; and where it does have to wrap there is nowhere to
+ *  do it, so the type cannot be grown to fill the page without spilling.
+ *
+ *  A non-breaking space, a slash, then an ordinary space. The slash is welded to the time in
+ *  front of it and the only place the line can turn is after it, which is the one arrangement
+ *  of the three that cannot strand a slash at the start of a line. A slash left at the end of
+ *  one is turned into the break itself: see breakAtLineEnds in ui/week-view.js. */
+const SOFT_SLASH = `${NBSP}/ `;
+
+/* Around a Hebrew word that has to sit in a line of times, so the times after it keep their
+   order. U+2066 LEFT-TO-RIGHT ISOLATE and U+2069 POP DIRECTIONAL ISOLATE, which is what a
+   <bdi> does, in characters rather than markup: these strings are escaped on their way into
+   a cell, so a tag would arrive as text, and they are also copied, exported and read back,
+   where a tag would be wrong and these are simply invisible.
+
+   Not a nicety. The שבת שובה cell is "דרשה 5:15 / 6:14 / 6:29", and without the isolate
+   every number after the Hebrew word joins its run and the whole line reverses: measured on
+   the chart, it came out on screen as "6:29 / 6:14 / 5:15 דרשה", the times in the wrong
+   order on a board people read a time off. */
+const ISO_START = '\u2066';
+const ISO_END = '\u2069';
+const isolate = (text) => `${ISO_START}${text}${ISO_END}`;
+
+/* The days of the week as the boards name them, Sunday first so it indexes straight off
+   excelWeekday less one. Here rather than in either of the two files that want it, which
+   had a copy each: the offline build flattens every module into one scope and two consts
+   of the same name in it is a hard error, which is how the pair was found. */
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Shabbos'];
+
+/* ' lang="he"' for a string that is Hebrew, and nothing for one that is not, to be dropped
+   straight into a template: `<p class="x"${hebrewLang(value)}>`.
+ *
+ * The documents declare themselves English (the congregation's) or Hebrew (the admin app),
+ * and neither is true of every line inside them. Without this a screen reader says שחרית
+ * in an English voice, letter by letter or as nonsense, which on the week's list is most of
+ * the words on the page.
+ *
+ * It is asked of the string rather than written into the markup by hand because most of
+ * these words are settings somebody types. The subtitle is Hebrew at this shul and could be
+ * English at another, and a cell holds "פלג 6:48" one week and "6:48" the next. Marking the
+ * element in the template would be a guess about the contents that is right today.
+ *
+ * A Latin letter anywhere means no, and that is the point of the rule rather than a
+ * shortcut: the footer and the legend line read "All underlined מנינים will be...", one
+ * Hebrew word in an English sentence, and calling that whole line Hebrew would be the
+ * mistake this is meant to fix, only louder. Those keep no marking at all, which leaves one
+ * word said in the wrong voice instead of a sentence. Marking the word itself means wrapping
+ * runs mid-string, and those two strings are rich text that carries the underline markup the
+ * boards are printed with, so it is not worth the risk to that for one word.
+ *
+ * Digits and punctuation are neither way and are ignored: a time beside a Hebrew word does
+ * not stop the word being Hebrew. */
+const HEBREW_LETTER = /[֐-׿]/;
+const LATIN_LETTER = /[A-Za-z]/;
+function hebrewLang(text) {
+  // Several of these strings arrive as HTML rather than as words: a cell carries the <br>
+  // its line breaks became, and the boards' rich text carries the underline markup. Asked
+  // of the markup, every one of them has Latin letters in it (the "br", the "u") and none
+  // of them would ever be called Hebrew. The tags and any entities come out first, so what
+  // is judged is what is actually read out.
+  const plain = String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/&[#\w]+;/g, ' ');
+  return HEBREW_LETTER.test(plain) && !LATIN_LETTER.test(plain) ? ' lang="he"' : '';
+}
+
+function textjoin(delim, ignoreEmpty, parts) {
+  const flat = [];
+  for (const p of parts) {
+    if (Array.isArray(p)) flat.push(...p);
+    else flat.push(p);
+  }
+  const filtered = ignoreEmpty ? flat.filter((x) => x !== '' && x != null) : flat;
+  return filtered.join(delim);
+}
+function addDays(date, n) {
+  return new Date(date.getTime() + n * 86400000);
+}
+
+/** Flattens arrays (e.g. HSTACK-style pairs) and drops empty/blank entries. */
+function flattenNonEmpty(parts) {
+  const flat = [];
+  for (const p of parts) {
+    if (Array.isArray(p)) flat.push(...p);
+    else flat.push(p);
+  }
+  return flat.filter((x) => x !== '' && x != null);
+}
+
+/** Splits a list of time options across two printed lines. The bottom line gets the
+ *  larger (or equal) half by default, floor(n/2) on top and ceil(n/2) below, which is
+ *  what every one of these columns has always done and reads as one consistent pattern
+ *  down the page.
+ *
+ *  That default is only overridden when it would read clearly lopsided by width - not
+ *  plain item count, since 10:00 is a whole item wider than 7:00 and a board full of one
+ *  but not the other (later evening times run longer than earlier afternoon ones) can
+ *  split lopsided even at an even item count. A בראשית מעריב line of
+ *  7:30/8:00/8:30/8:45/9:00 against 9:30/10:00/10:30/11:00/11:30/12:00 read as five short
+ *  items over six longer ones, the bottom line fifteen characters wider than the top
+ *  (measured) - moving the cut over one item narrows that to five, and only a gap that
+ *  much worse than the alternative (here, more than double it) is worth giving up the
+ *  bottom-heavier default for. A smaller gap stays bottom-heavy even if the other cut
+ *  would have measured a few characters closer, since the consistent pattern is worth
+ *  more than a handful of characters.
+ *
+ *  Only the two candidates nearest the middle are ever weighed (floor(n/2) and
+ *  ceil(n/2)), never a lopsided count-wise split in the name of a closer width. Character
+ *  count is the width proxy rather than a measured pixel width: this runs while the sheet
+ *  is being built, before there is a rendered cell to measure at all.
+ *
+ *  `cut` overrides the choice outright, for a caller with its own reason to want a
+ *  specific split regardless of what balances best - see the Weekday chart's "NEW" tag
+ *  (sheets/weekday.js), which is not plain text and so is not honestly weighed by
+ *  counting its characters. */
+function splitLinesInHalf(items, delim = SLASH, cut = null) {
+  const resolvedCut = cut ?? bestSplitCut(items, delim);
+  const line1 = items.slice(0, resolvedCut).join(delim);
+  const line2 = items.slice(resolvedCut).join(delim);
+  return [line1, line2].filter(Boolean).join('\n');
+}
+
+/** Bottom-heavier by default (see splitLinesInHalf), moved to top-heavier only when
+ *  staying bottom-heavy would leave a gap more than double the alternative's. */
+function bestSplitCut(items, delim) {
+  const lo = Math.floor(items.length / 2); // bottom gets the larger half
+  const hi = Math.ceil(items.length / 2); // top gets the larger half
+  if (lo === hi) return lo;
+  const widthDiff = (cut) => Math.abs(
+    items.slice(0, cut).join(delim).length - items.slice(cut).join(delim).length
+  );
+  const bottomHeavyGap = widthDiff(lo);
+  const topHeavyGap = widthDiff(hi);
+  return bottomHeavyGap > topHeavyGap * 2 ? hi : lo;
+}
+
+/** HTML escaping, in the two shapes this codebase actually uses.
+ *
+ *  They were seven private copies of `esc`, three of one shape and four of the other, and
+ *  under ES modules that is fine: each file has its own scope. The offline copy flattens
+ *  every module into one script, where seven `function esc` are a legal redeclaration and
+ *  the last one written wins for all of them. Which one that is depends on nothing but
+ *  import order, and import order changes when any module gains an import. So they live
+ *  here, one of each, named for what they are.
+ *
+ *  escAttr also escapes the double quote, and is what anything going into an attribute
+ *  needs: a value carrying a " ends the attribute early otherwise.
+ *
+ *  escText leaves the quote alone, and the chart cells need it left alone. A cell's HTML is
+ *  built with it and then compared against what the browser reports for that cell, to decide
+ *  whether somebody has actually edited it (see baselineHtmlFor in sheet-view.js). The
+ *  browser reports a quote as a quote, so escaping it here would make every cell holding one
+ *  look edited, and the Hebrew on these charts is full of them: שליט"א, ר"ח, מ"א, גר"א. */
+function escAttr(str) {
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function escText(str) {
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Match the straight double quote in the chart's ס"ז קר"ש heading. Only visible
+ *  text changes; attributes, room keys and calculation data keep their original values. */
+function useStraightHebrewQuotes(root) {
+  if (!root) return;
+  const walker = root.ownerDocument.createTreeWalker(root, 4); // NodeFilter.SHOW_TEXT
+  let node;
+  while ((node = walker.nextNode())) {
+    if (node.parentElement?.closest('script, style, textarea')) continue;
+    const text = node.data.replace(/״/g, '"').replace(/([\u0590-\u05ff])[“”](?=[\u0590-\u05ff])/g, '$1"');
+    if (text !== node.data) node.data = text;
+  }
+}
+
+/** Whether two שחרית schedules say different things, whatever separators they were typed with.
+ *  Used to drop a season line that only repeats the everyday one: the morning of יום א' of
+ *  סליחות is the ordinary list, its סליחות having been said the night before, and printing it
+ *  again under its own heading says nothing the line above it did not.
+ *
+ *  Commas, slashes and spaces are all the same separator here, since the same list is typed
+ *  with any of them (see cellSource in ui/week-sheet.js). The underline is not: it says the
+ *  מנין is בבית מדרש למטה, which is a different thing to say about the same time, and stripping
+ *  every tag alike made two schedules that differ only in which מנין is downstairs compare
+ *  equal, so one of them would have been dropped without a word. The stars, being plain text,
+ *  were never at risk. */
+function differsFromSchedule(a, b) {
+  const bare = (v) => String(v ?? '')
+    .replace(/<\s*\/?\s*u\s*>/gi, '_')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\s,/]+/g, ' ')
+    .trim();
+  return bare(a) !== bare(b);
+}
+
+// ==== account-access.js ====
+const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
+const accountReturnPath = value => ['/seats/', '/texts/', '/yahrzeits/', '/tv/controls/'].includes(value) ? value : '';
+
+/** Validate the shared account before opening a delegated tool. Never trust stored switches. */
+async function requireAccountAccess(root, permission) {
+  const path = location.pathname;
+  const show = (title, message, action = 'Open Shul Updates', href = '/messages/') => {
+    root.innerHTML = `<section class="account-gate"><h2>${escText(title)}</h2><p>${escText(message)}</p><a href="${href}">${escText(action)}</a></section>`;
+  };
+  const session = restoreCalendarSession();
+  if (!session) { show('Sign in', 'Use your shul account to open this tool.', 'Sign in', accountSignInLink(path)); return null; }
+  try {
+    const info = await calendarRequest('/api/session');
+    if (calendarSession()?.token !== session.token) return null;
+    const current = { ...session, ...info };
+    calendarSession(current);
+    if (!hasAccountPermission(info.user, permission)) { show('Access needed', 'Please ask the shul administrator to give your account access to this tool.'); return null; }
+    return current;
+  } catch (error) {
+    if (error.status === 401) show('Sign in', 'Your session has ended.', 'Sign in', accountSignInLink(path));
+    else {
+      show('Could not check access', 'Check your connection and try again.', 'Try again', path);
+    }
+    return null;
+  }
+}
+
+/** Recheck delegated tools on return and while open. A revoked tool keeps no active view. */
+function watchAccountAccess(root, permission, account, onLost) {
+  let stopped = false, checking = false;
+  const stop = () => { stopped = true; clearInterval(timer); window.removeEventListener('focus', check); window.removeEventListener('storage', check); document.removeEventListener('visibilitychange', check); };
+  const lost = () => { stop(); if (onLost) onLost(); else requireAccountAccess(root, permission); };
+  const check = async () => {
+    if (stopped || checking || document.hidden) return;
+    if (calendarSession()?.token !== account.token) { lost(); return; }
+    checking = true;
+    try {
+      const info = await calendarRequest('/api/session');
+      if (!stopped && (calendarSession()?.token !== account.token || !hasAccountPermission(info.user, permission))) lost();
+    } catch (error) { if (!stopped && error.status === 401) lost(); }
+    finally { checking = false; }
+  };
+  const timer = setInterval(check, 30000);
+  window.addEventListener('focus', check); window.addEventListener('storage', check); document.addEventListener('visibilitychange', check);
+  return stop;
+}
+
 // ==== zmanim/solar.js ====
 // Solar position core, ported 1:1 from the workbook's calc* LAMBDA functions
 // (Lakewood Commons Zmanim tables.xlsx, FUNCTIONS sheet / defined names).
@@ -670,210 +1032,6 @@ async function loadTables() {
   if (cached) return cached;
   cached = { parshaChutz: __TABLE_parshaChutz, parshaEY: __TABLE_parshaEY, parshaNames: __TABLE_parshaNames, specialDays: __TABLE_specialDays };
   return cached;
-}
-
-// ==== util.js ====
-// Small Excel-semantics helpers shared by the sheet column ports.
-
-// Non-breaking space: used in every "/"-joined time list so the browser can never wrap
-// mid-pair (e.g. "7:30 / 8:15" splitting into "7:30 /" + "8:15") when a column is
-// narrow - only the sheet's own explicit \n line breaks should ever create a new line.
-const NBSP = ' ';
-const SLASH = `${NBSP}/${NBSP}`;
-/** The same separator, but able to turn at the end of a line.
- *
- *  SLASH is non-breaking on both sides, which is right in a chart cell: a run of times there
- *  is broken where the formula says, not where the column runs out. On a sheet that sets a run
- *  across the page it is wrong twice over. The whole run becomes one unbreakable word, so it
- *  runs off the side rather than wrapping; and where it does have to wrap there is nowhere to
- *  do it, so the type cannot be grown to fill the page without spilling.
- *
- *  A non-breaking space, a slash, then an ordinary space. The slash is welded to the time in
- *  front of it and the only place the line can turn is after it, which is the one arrangement
- *  of the three that cannot strand a slash at the start of a line. A slash left at the end of
- *  one is turned into the break itself: see breakAtLineEnds in ui/week-view.js. */
-const SOFT_SLASH = `${NBSP}/ `;
-
-/* Around a Hebrew word that has to sit in a line of times, so the times after it keep their
-   order. U+2066 LEFT-TO-RIGHT ISOLATE and U+2069 POP DIRECTIONAL ISOLATE, which is what a
-   <bdi> does, in characters rather than markup: these strings are escaped on their way into
-   a cell, so a tag would arrive as text, and they are also copied, exported and read back,
-   where a tag would be wrong and these are simply invisible.
-
-   Not a nicety. The שבת שובה cell is "דרשה 5:15 / 6:14 / 6:29", and without the isolate
-   every number after the Hebrew word joins its run and the whole line reverses: measured on
-   the chart, it came out on screen as "6:29 / 6:14 / 5:15 דרשה", the times in the wrong
-   order on a board people read a time off. */
-const ISO_START = '\u2066';
-const ISO_END = '\u2069';
-const isolate = (text) => `${ISO_START}${text}${ISO_END}`;
-
-/* The days of the week as the boards name them, Sunday first so it indexes straight off
-   excelWeekday less one. Here rather than in either of the two files that want it, which
-   had a copy each: the offline build flattens every module into one scope and two consts
-   of the same name in it is a hard error, which is how the pair was found. */
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Shabbos'];
-
-/* ' lang="he"' for a string that is Hebrew, and nothing for one that is not, to be dropped
-   straight into a template: `<p class="x"${hebrewLang(value)}>`.
- *
- * The documents declare themselves English (the congregation's) or Hebrew (the admin app),
- * and neither is true of every line inside them. Without this a screen reader says שחרית
- * in an English voice, letter by letter or as nonsense, which on the week's list is most of
- * the words on the page.
- *
- * It is asked of the string rather than written into the markup by hand because most of
- * these words are settings somebody types. The subtitle is Hebrew at this shul and could be
- * English at another, and a cell holds "פלג 6:48" one week and "6:48" the next. Marking the
- * element in the template would be a guess about the contents that is right today.
- *
- * A Latin letter anywhere means no, and that is the point of the rule rather than a
- * shortcut: the footer and the legend line read "All underlined מנינים will be...", one
- * Hebrew word in an English sentence, and calling that whole line Hebrew would be the
- * mistake this is meant to fix, only louder. Those keep no marking at all, which leaves one
- * word said in the wrong voice instead of a sentence. Marking the word itself means wrapping
- * runs mid-string, and those two strings are rich text that carries the underline markup the
- * boards are printed with, so it is not worth the risk to that for one word.
- *
- * Digits and punctuation are neither way and are ignored: a time beside a Hebrew word does
- * not stop the word being Hebrew. */
-const HEBREW_LETTER = /[֐-׿]/;
-const LATIN_LETTER = /[A-Za-z]/;
-function hebrewLang(text) {
-  // Several of these strings arrive as HTML rather than as words: a cell carries the <br>
-  // its line breaks became, and the boards' rich text carries the underline markup. Asked
-  // of the markup, every one of them has Latin letters in it (the "br", the "u") and none
-  // of them would ever be called Hebrew. The tags and any entities come out first, so what
-  // is judged is what is actually read out.
-  const plain = String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/&[#\w]+;/g, ' ');
-  return HEBREW_LETTER.test(plain) && !LATIN_LETTER.test(plain) ? ' lang="he"' : '';
-}
-
-function textjoin(delim, ignoreEmpty, parts) {
-  const flat = [];
-  for (const p of parts) {
-    if (Array.isArray(p)) flat.push(...p);
-    else flat.push(p);
-  }
-  const filtered = ignoreEmpty ? flat.filter((x) => x !== '' && x != null) : flat;
-  return filtered.join(delim);
-}
-function addDays(date, n) {
-  return new Date(date.getTime() + n * 86400000);
-}
-
-/** Flattens arrays (e.g. HSTACK-style pairs) and drops empty/blank entries. */
-function flattenNonEmpty(parts) {
-  const flat = [];
-  for (const p of parts) {
-    if (Array.isArray(p)) flat.push(...p);
-    else flat.push(p);
-  }
-  return flat.filter((x) => x !== '' && x != null);
-}
-
-/** Splits a list of time options across two printed lines. The bottom line gets the
- *  larger (or equal) half by default, floor(n/2) on top and ceil(n/2) below, which is
- *  what every one of these columns has always done and reads as one consistent pattern
- *  down the page.
- *
- *  That default is only overridden when it would read clearly lopsided by width - not
- *  plain item count, since 10:00 is a whole item wider than 7:00 and a board full of one
- *  but not the other (later evening times run longer than earlier afternoon ones) can
- *  split lopsided even at an even item count. A בראשית מעריב line of
- *  7:30/8:00/8:30/8:45/9:00 against 9:30/10:00/10:30/11:00/11:30/12:00 read as five short
- *  items over six longer ones, the bottom line fifteen characters wider than the top
- *  (measured) - moving the cut over one item narrows that to five, and only a gap that
- *  much worse than the alternative (here, more than double it) is worth giving up the
- *  bottom-heavier default for. A smaller gap stays bottom-heavy even if the other cut
- *  would have measured a few characters closer, since the consistent pattern is worth
- *  more than a handful of characters.
- *
- *  Only the two candidates nearest the middle are ever weighed (floor(n/2) and
- *  ceil(n/2)), never a lopsided count-wise split in the name of a closer width. Character
- *  count is the width proxy rather than a measured pixel width: this runs while the sheet
- *  is being built, before there is a rendered cell to measure at all.
- *
- *  `cut` overrides the choice outright, for a caller with its own reason to want a
- *  specific split regardless of what balances best - see the Weekday chart's "NEW" tag
- *  (sheets/weekday.js), which is not plain text and so is not honestly weighed by
- *  counting its characters. */
-function splitLinesInHalf(items, delim = SLASH, cut = null) {
-  const resolvedCut = cut ?? bestSplitCut(items, delim);
-  const line1 = items.slice(0, resolvedCut).join(delim);
-  const line2 = items.slice(resolvedCut).join(delim);
-  return [line1, line2].filter(Boolean).join('\n');
-}
-
-/** Bottom-heavier by default (see splitLinesInHalf), moved to top-heavier only when
- *  staying bottom-heavy would leave a gap more than double the alternative's. */
-function bestSplitCut(items, delim) {
-  const lo = Math.floor(items.length / 2); // bottom gets the larger half
-  const hi = Math.ceil(items.length / 2); // top gets the larger half
-  if (lo === hi) return lo;
-  const widthDiff = (cut) => Math.abs(
-    items.slice(0, cut).join(delim).length - items.slice(cut).join(delim).length
-  );
-  const bottomHeavyGap = widthDiff(lo);
-  const topHeavyGap = widthDiff(hi);
-  return bottomHeavyGap > topHeavyGap * 2 ? hi : lo;
-}
-
-/** HTML escaping, in the two shapes this codebase actually uses.
- *
- *  They were seven private copies of `esc`, three of one shape and four of the other, and
- *  under ES modules that is fine: each file has its own scope. The offline copy flattens
- *  every module into one script, where seven `function esc` are a legal redeclaration and
- *  the last one written wins for all of them. Which one that is depends on nothing but
- *  import order, and import order changes when any module gains an import. So they live
- *  here, one of each, named for what they are.
- *
- *  escAttr also escapes the double quote, and is what anything going into an attribute
- *  needs: a value carrying a " ends the attribute early otherwise.
- *
- *  escText leaves the quote alone, and the chart cells need it left alone. A cell's HTML is
- *  built with it and then compared against what the browser reports for that cell, to decide
- *  whether somebody has actually edited it (see baselineHtmlFor in sheet-view.js). The
- *  browser reports a quote as a quote, so escaping it here would make every cell holding one
- *  look edited, and the Hebrew on these charts is full of them: שליט"א, ר"ח, מ"א, גר"א. */
-function escAttr(str) {
-  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-function escText(str) {
-  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-/** Match the straight double quote in the chart's ס"ז קר"ש heading. Only visible
- *  text changes; attributes, room keys and calculation data keep their original values. */
-function useStraightHebrewQuotes(root) {
-  if (!root) return;
-  const walker = root.ownerDocument.createTreeWalker(root, 4); // NodeFilter.SHOW_TEXT
-  let node;
-  while ((node = walker.nextNode())) {
-    if (node.parentElement?.closest('script, style, textarea')) continue;
-    const text = node.data.replace(/״/g, '"').replace(/([\u0590-\u05ff])[“”](?=[\u0590-\u05ff])/g, '$1"');
-    if (text !== node.data) node.data = text;
-  }
-}
-
-/** Whether two שחרית schedules say different things, whatever separators they were typed with.
- *  Used to drop a season line that only repeats the everyday one: the morning of יום א' of
- *  סליחות is the ordinary list, its סליחות having been said the night before, and printing it
- *  again under its own heading says nothing the line above it did not.
- *
- *  Commas, slashes and spaces are all the same separator here, since the same list is typed
- *  with any of them (see cellSource in ui/week-sheet.js). The underline is not: it says the
- *  מנין is בבית מדרש למטה, which is a different thing to say about the same time, and stripping
- *  every tag alike made two schedules that differ only in which מנין is downstairs compare
- *  equal, so one of them would have been dropped without a word. The stars, being plain text,
- *  were never at risk. */
-function differsFromSchedule(a, b) {
-  const bare = (v) => String(v ?? '')
-    .replace(/<\s*\/?\s*u\s*>/gi, '_')
-    .replace(/<[^>]*>/g, '')
-    .replace(/[\s,/]+/g, ' ')
-    .trim();
-  return bare(a) !== bare(b);
 }
 
 // ==== hebrew-calendar.js ====
@@ -3689,89 +3847,6 @@ function renderAdminHome(container, onOpenTab) {
   }));
 }
 
-// ==== calendar/api.js ====
-const CALENDAR_SESSION_KEY = 'lakewood-commons-calendar-session-v1';
-let calendarEndpoint = null;
-
-async function calendarConfig() {
-  if (calendarEndpoint !== null) return calendarEndpoint;
-  if (location.protocol === 'file:') return '';
-  const response = await fetch('/data/calendar.json', { cache: 'no-cache' });
-  if (!response.ok) throw new Error('Calendar connection settings could not be loaded. Reload to try again.');
-  const value = await response.json();
-  if (typeof value.endpoint !== 'string') throw new Error('Calendar connection settings are invalid.');
-  if (value.endpoint) {
-    const url = new URL(value.endpoint);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw new Error('The calendar requires a secure connection.');
-    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Calendar connection settings are invalid.');
-  }
-  calendarEndpoint = value.endpoint.replace(/\/$/, '');
-  return calendarEndpoint;
-}
-
-function storedCalendarSession(storage) {
-  try { return JSON.parse(window[storage].getItem(CALENDAR_SESSION_KEY) || 'null'); }
-  catch { return null; }
-}
-
-function validCalendarSession(session) {
-  return session?.expires > Date.now() && /^[a-f0-9]{64}$/.test(session.token || '') ? session : null;
-}
-
-function calendarSession(value) {
-  const current = storedCalendarSession('sessionStorage');
-  if (value === undefined) return validCalendarSession(current);
-  const saved = value ? JSON.stringify(value) : null;
-  if (value?.user?.statisticsExcluded || value?.user?.role === 'owner') {
-    try { localStorage.setItem('zmanim-nocount', '1'); } catch { /* Account exclusions still apply on the server. */ }
-  }
-  try { saved ? sessionStorage.setItem(CALENDAR_SESSION_KEY, saved) : sessionStorage.removeItem(CALENDAR_SESSION_KEY); }
-  catch { if (saved) throw new Error('Allow session storage to sign in to the calendar.'); }
-  try {
-    if (saved) localStorage.setItem(CALENDAR_SESSION_KEY, saved);
-    else if (current?.token && storedCalendarSession('localStorage')?.token === current.token) localStorage.removeItem(CALENDAR_SESSION_KEY);
-  } catch { /* Storage restrictions still allow a session in this tab. */ }
-  return value;
-}
-
-function restoreCalendarSession() {
-  const current = calendarSession();
-  if (current) return current;
-  const remembered = validCalendarSession(storedCalendarSession('localStorage'));
-  if (!remembered) return null;
-  // Pin requests in this tab to this account, even if another tab signs in later.
-  try { sessionStorage.setItem(CALENDAR_SESSION_KEY, JSON.stringify(remembered)); }
-  catch { return null; }
-  return remembered;
-}
-
-function rememberedCalendarSession() {
-  return validCalendarSession(storedCalendarSession('localStorage'));
-}
-
-function calendarSessionWasCleared(event) {
-  if (event.key !== CALENDAR_SESSION_KEY || event.newValue !== null || !event.oldValue) return false;
-  const token = storedCalendarSession('sessionStorage')?.token;
-  try { return !!token && event.storageArea === localStorage && JSON.parse(event.oldValue)?.token === token; }
-  catch { return false; }
-}
-
-async function calendarRequest(path, { method = 'GET', body, signal } = {}) {
-  const endpoint = await calendarConfig();
-  if (!endpoint) throw new Error('Shared calendar accounts have not been connected yet.');
-  const token = calendarSession()?.token;
-  const response = await fetch(endpoint + path, { method, signal: signal || AbortSignal.timeout(20000),
-    headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
-  let value;
-  try { value = await response.json(); } catch { throw new Error('The calendar service returned an unreadable response. Try again.'); }
-  if (!response.ok) {
-    if (response.status === 401 && method === 'GET' && token && storedCalendarSession('sessionStorage')?.token === token) calendarSession(null);
-    throw Object.assign(new Error(value.error || 'The calendar request could not be completed.'), { status: response.status });
-  }
-  return value;
-}
-
 // ==== calendar/message-wording.js ====
 const messageClockSource = String.raw`(\d{1,2})(?::([0-5]\d))?(?:\s*([ap])\.?m\.?)?`;
 const messageMilestoneNames = String.raw`chup(?:p)?a[h]?|s\.?c\.?v\.?k\.?|simchas\s+chosson\s+(?:v[’']?kallah|vekallah|and\s+kallah)`;
@@ -4512,7 +4587,7 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
     }
     deletedCount = Math.max(deletedCount, value.deletedCount || 0);
     editCount = Math.max(editCount, value.editCount || 0);
-    const editor = ['owner', 'editor'].includes(actor?.role);
+    const editor = hasAccountPermission(actor, 'messages');
     canPost = editor && value.canPost === true; canDelete = editor && value.canDelete === true; canEdit = editor && value.canEdit === true; unavailable = false; paint();
   }
   function failed(error, id) {
@@ -4578,7 +4653,7 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
     const role = readOnly ? 'viewer' : previewRole || user.role, preview = !!previewRole;
     const token = calendarSession()?.token;
     if (actor?.id === user.id && actor.role === role && actor.preview === preview && actor.token === token) return;
-    stop(); actor = { ...user, role, preview, token };
+    stop(); actor = { ...user, ...(readOnly || previewRole ? { permissions: undefined } : {}), role, preview, token };
     document.addEventListener('visibilitychange', visible); window.addEventListener('focus', visible);
     timer = setInterval(refresh, 30000); preload();
   }
@@ -4648,7 +4723,9 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
     const newButton = view.el.querySelector('[data-cal-new-announcements]');
     const current = () => matches(id) && active?.view === view && view.el.isConnected;
     const atLatest = () => feed.scrollHeight - feed.clientHeight - feed.scrollTop <= 16;
-    const scrollToLatest = () => { feed.scrollTop = feed.scrollHeight; };
+    const scrollToLatest = (smooth = false) => {
+      feed.scrollTo({ top: feed.scrollHeight, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+    };
     const scrollToUnread = () => {
       const first = [...list.querySelectorAll('[data-announcement-id]')].find(node => !messages.get(node.dataset.announcementId)?.read);
       if (!first) { scrollToLatest(); return; }
@@ -4877,7 +4954,8 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
         const firstLoad = !pageLoaded;
         pageLoaded = true;
         if (messageStatus.dataset.source === 'load') notice('');
-        const restorePosition = append ? rememberFeedPosition(false) : follow || latest ? scrollToLatest : scrollToUnread;
+        const previousTop = feed.scrollTop;
+        const restorePosition = append ? rememberFeedPosition(false) : latest ? () => { feed.scrollTop = previousTop; scrollToLatest(true); } : follow ? scrollToLatest : scrollToUnread;
         const previous = new Map(messages);
         const oldFirst = [...previous.values()].sort(calendarAnnouncementOrder).at(-1);
         const fetchedFirst = [...found.values()].sort(calendarAnnouncementOrder).at(-1);
@@ -4954,7 +5032,7 @@ function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messa
     older.addEventListener('click', () => load(true));
     newButton.addEventListener('click', () => load());
     view.el.querySelector('[data-cal-latest]')?.addEventListener('click', () => {
-      if (total > active.latest) load(false, false, null, { latest: true }); else { scrollToLatest(); observe(); }
+      if (total > active.latest) load(false, false, null, { latest: true }); else { scrollToLatest(true); observe(); }
     });
     retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
     let openRecorded = false;
@@ -5891,12 +5969,13 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
   const eventLabel = event => eventName(event) === calendarEventCategory(event).label ? eventName(event) : calendarEventCategory(event).label + ': ' + eventName(event);
   const role = () => congregation ? 'viewer' : user?.role === 'owner' ? previewRole : user?.role;
   const previewing = () => !congregation && user?.role === 'owner' && previewRole !== 'owner';
-  const reader = () => !!endpoint && role() === 'viewer';
+  const allowed = key => hasAccountPermission(congregation || previewing() ? { role: role() } : user, key);
+  const reader = () => !!endpoint && !allowed('calendar');
   const sharedLayout = () => !!endpoint && !!user;
   const monthAllowed = value => !reader() || value >= calendarReaderMonths(today).first && value <= calendarReaderMonths(today).last;
   const dateAllowed = value => value >= '1900-01-01' && value <= '2299-12-31' && monthAllowed(value.slice(0, 7));
-  const canAdd = () => !endpoint || ['owner', 'editor'].includes(role());
-  const canEdit = event => !event.example && !event.simchaPreview && (!endpoint || role() === 'owner' || role() === 'editor' && event.createdBy === user.id);
+  const canAdd = () => !endpoint || allowed('calendar');
+  const canEdit = event => !event.example && !event.simchaPreview && (!endpoint || allowed('calendar') && (role() === 'owner' || event.createdBy === user.id));
   const hebrewLabel = date => jewishDateString(calendarSerial(date), false, settings.useGregorianBefore1582);
   function eventCard(event) {
     const type = calendarEventCategory(event), adminsOnly = event.visibility === 'admins', editable = canEdit(event);
@@ -5973,9 +6052,10 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     }
   }
   function calendarOptions() {
+    const tools = `<a href="/messages/">Read messages</a><a href="/messages/?tab=calendar">View calendar</a><a href="/tv/">Open Shul View</a>${allowed('scheduleMessages') ? '<a href="/texts/">Schedule messages</a>' : ''}${allowed('seating') ? '<a href="/seats/">Manage seating</a>' : ''}${allowed('yahrzeits') ? '<a href="/yahrzeits/">Yahrzeit Calendar</a>' : ''}${allowed('tv') ? '<a href="/tv/controls/">Shul View controls</a>' : ''}`;
     if (messagesOnly) {
-      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}<div class="cal-options-actions">${role() === 'owner' ? '<button type="button" data-cal-access>Message access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}${!reader() ? '<a href="/texts/">Schedule messages</a>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
-      view.title('Message options'); bindViewChoice(view.el, view.close);
+      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}<h3>Your tools</h3><div class="cal-options-actions">${tools}${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button><button type="button" data-cal-feedback-inbox>Comments &amp; suggestions</button>' : ''}<button type="button" data-cal-signout>Sign out</button></div>`);
+      view.title('Account & tools'); bindViewChoice(view.el, view.close);
       view.el.querySelector('[data-cal-access]')?.addEventListener('click', () => { view.close(); access(); });
       view.el.querySelector('[data-cal-feedback-inbox]')?.addEventListener('click', () => { view.close(); feedbackInbox(); });
       view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
@@ -5984,9 +6064,9 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     const view = dialog(`${user.role === 'owner' && !congregation ? `${viewChoice()}${previewing() ? '<p class="cal-form-note">Preview only. Choose Main admin here to make changes.</p>' : ''}` : ''}<p><strong>Bais Medrash of Lakewood Commons</strong></p><p>This calendar and its messages are visible only to signed-in calendar accounts.</p><p>Signed in as ${calEscape(user.name)}.</p><div class="cal-options-actions">
       ${canAdd() ? `<button type="button" data-cal-add="${selected}" ${busy || storageError || loadError ? 'disabled' : ''}>Add an event</button>` : ''}
       ${!reader() ? '<button type="button" data-cal-choose-month>Go to month</button>' : ''}
-      ${role() === 'owner' ? '<button type="button" data-cal-access>Calendar access</button>' : ''}
+      ${role() === 'owner' ? '<button type="button" data-cal-access>People &amp; access</button>' : ''}
       ${user.role === 'owner' && !congregation && !previewing() && simchaReview.length ? `<button type="button" data-cal-simcha-unclear>Review unclear messages (${simchaReview.length})</button>` : ''}
-      ${updates && !reader() ? '<a href="/texts/">Schedule messages</a>' : ''}${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
+      ${updates ? tools : ''}${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
       <details class="cal-extra"><summary>Event colors</summary><div class="cal-legend">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div></details>`);
     view.title('Calendar options'); bindViewChoice(view.el, view.close);
     wireDay(view.el, view.close);
@@ -6030,6 +6110,8 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       setTimeout(()=>{if(!disposed&&user) openCalendarGoogle(dialog,googleReturn[1]);},0);
     }
     user = session.user; reminderPublicKey = session.reminderPublicKey || '';
+    const returnPath = accountReturnPath(new URLSearchParams(location.search).get('return'));
+    if (returnPath && !document.prerendering) { location.replace(returnPath); return; }
     reminderSchedules = session.reminderSchedules === true;
     eventAudienceDetails = session.eventAudienceDetails === true;
     messageAlerts = session.messageAlerts === true;
@@ -6430,11 +6512,13 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       return;
     }
     if (user.role !== 'owner') {
-      const view = dialog(user.role === 'viewer' ? '<p>Your account can read private messages and view the community calendar. Editors manage posts and calendar events. Your name, email and successful sign-in times are visible to the shul administrator.</p>' : '<p>Your account can post messages and manage your calendar entries. Account management stays with the main admin.</p>'); view.title(updates ? 'Your Shul Updates access' : 'Your message access'); return;
+      const view = dialog('<p>Your account can read messages and view the calendar. The shul administrator chooses your other tools.</p>'); view.title('Your access'); return;
     }
-    const view = dialog('<p>Editors choose their own password from a private invitation. Message and calendar permissions stay tied to their account.</p><div data-cal-users>Loading accounts…</div><form class="cal-form cal-invite-form"><h3>Invite an editor</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label><button class="cal-primary" type="submit">Create invitation</button></form><p role="status" class="cal-error"></p><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>' + previewBackupMarkup());
+    const permissionSwitches = (permissions, id = '') => `<fieldset class="cal-access-switches"><legend>Tools</legend>${ACCOUNT_PERMISSIONS.map(item => `<label><span><strong>${calEscape(item.label)}</strong><small>${calEscape(item.description)}</small></span><input type="checkbox" role="switch" name="permission-${item.key}" data-account-permission="${item.key}"${id ? ` data-account="${escAttr(id)}"` : ''} ${permissions[item.key] ? 'checked' : ''}></label>`).join('')}</fieldset>`;
+    const view = dialog('<p>Everyone can read messages and view the calendar. Choose each person’s other tools below. Changes apply without changing their password.</p><div data-cal-users>Loading accounts…</div><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form><p role="status" class="cal-error"></p><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>' + previewBackupMarkup());
     bindPreviewBackup(view.el);
-    view.title(updates ? 'Shul Updates accounts' : 'Message accounts');
+    view.title('People & access');
+    view.el.classList.add('cal-access-dialog');
     const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'Sign-in history';
     view.el.querySelector('header').after(historyButton);
     historyButton.addEventListener('click', () => { view.close(); openCalendarActivity({ dialog, timeZone: settings.timezone.id }); });
@@ -6460,24 +6544,36 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
     };
     const list = async () => {
       const result = await calendarRequest('/api/access'); if (!view.el.isConnected) return;
-      view.el.querySelector('[data-cal-users]').innerHTML = result.users.map(account => `<div class="cal-account"><div><strong>${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin' : account.pending ? 'Invitation pending' : account.role === 'editor' ? 'Message editor' : 'Viewer'}</small></div>${account.role !== 'owner' ? `<div>${!account.pending ? `<button type="button" data-cal-role="${escAttr(account.id)}" data-role="${account.role === 'editor' ? 'viewer' : 'editor'}">${account.role === 'editor' ? 'Make viewer' : 'Allow editing'}</button>` : ''}<button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</div>`).join('');
-      view.el.querySelectorAll('[data-cal-role]').forEach(button => button.addEventListener('click', async () => {
-        if (!confirm(button.dataset.role === 'editor' ? 'Allow this viewer to post messages and manage calendar events?' : 'Change this message editor to viewing access only?')) return;
-        button.disabled = true;
-        try { await calendarRequest('/api/access/' + button.dataset.calRole + '/role', { method: 'POST', body: { role: button.dataset.role } }); status.textContent = 'Access updated. This person must sign in again.'; await list(); }
-        catch (error) { status.textContent = error.message; button.disabled = false; }
+      const accounts = new Map(result.users.map(account => [account.id, account]));
+      keepPosition(view.el, () => {
+        view.el.querySelector('[data-cal-users]').innerHTML = result.users.map(account => `<article class="cal-account cal-person"><div><strong>${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin: full access' : account.pending ? 'Invitation pending' : 'Reading access included'}</small></div>${account.role !== 'owner' ? `${permissionSwitches(accountPermissions(account), account.id)}<p role="status" data-account-status></p><div class="cal-person-actions"><button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</article>`).join('');
+      });
+      view.el.querySelectorAll('[data-account-permission][data-account]').forEach(control => control.addEventListener('change', async () => {
+        const account = accounts.get(control.dataset.account), permissions = accountPermissions(account), key = control.dataset.accountPermission;
+        const fieldset = control.closest('fieldset'), localStatus = control.closest('.cal-person').querySelector('[data-account-status]'); fieldset.disabled = true; localStatus.textContent = 'Saving access…';
+        try {
+          const result = await calendarRequest('/api/access/' + account.id + '/permissions', { method: 'POST', body: { permissions: { ...permissions, [key]: control.checked }, revision: account.accessRevision || 0 } });
+          Object.assign(account, result.user); localStatus.textContent = 'Access updated.';
+        } catch (error) {
+          control.checked = permissions[key]; localStatus.textContent = error.message;
+          if (error.status === 409) await list();
+        } finally { fieldset.disabled = false; if (control.isConnected) control.focus({ preventScroll: true }); }
       }));
       view.el.querySelectorAll('[data-cal-revoke],[data-cal-reinvite]').forEach(button => button.addEventListener('click', async () => {
         const removing = !!button.dataset.calRevoke, id = button.dataset.calRevoke || button.dataset.calReinvite;
-        if (!confirm(removing ? 'Remove this person’s message access?' : 'End this person’s sessions and create a new password invitation?')) return;
+        if (!confirm(removing ? 'Remove this person’s account access?' : 'End this person’s sessions and create a new password invitation?')) return;
         button.disabled = true;
-        try { const result = await calendarRequest('/api/access/' + id, { method: removing ? 'DELETE' : 'POST' }); if (!removing) invitation(result); else status.textContent = 'Message access removed.'; await list(); }
+        try { const result = await calendarRequest('/api/access/' + id, { method: removing ? 'DELETE' : 'POST' }); if (!removing) invitation(result); else status.textContent = 'Account access removed.'; await list(); }
         catch (error) { status.textContent = error.message; button.disabled = false; }
       }));
     };
     view.el.querySelector('form').addEventListener('submit', async event => {
       event.preventDefault(); const button = event.submitter; button.disabled = true;
-      try { invitation(await calendarRequest('/api/access', { method: 'POST', body: Object.fromEntries(new FormData(event.currentTarget)) })); await list(); }
+      try {
+        const form = event.currentTarget, fields = Object.fromEntries(new FormData(form));
+        const permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(({ key }) => [key, form.elements['permission-' + key].checked]));
+        invitation(await calendarRequest('/api/access', { method: 'POST', body: { name: fields.name, email: fields.email, permissions } })); await list();
+      }
       catch (error) { status.textContent = error.message; } finally { button.disabled = false; }
     });
     view.el.querySelector('[data-cal-copy-invite]').addEventListener('click', async () => {
@@ -6504,7 +6600,7 @@ function renderCalendar(host, settings, tables, { standalone = false, setupToken
       ${setupToken || registering ? '<label>Your name<input name="name" maxlength="60" required autocomplete="name"></label>' : ''}${!inviteToken ? '<label>Email<input name="email" type="email" required autocomplete="username"></label>' : ''}
       <label>Password<input name="password" type="password" minlength="12" maxlength="200" required autocomplete="${creating ? 'new-password' : 'current-password'}"></label>
       ${creating ? '<label>Confirm password<input name="confirmation" type="password" minlength="12" maxlength="200" required autocomplete="new-password"></label><p class="cal-form-note">Use at least 12 characters. Save your password for future sign-ins.</p>' : ''}
-      <p class="cal-form-note">Your name, email and successful sign-in times are visible to the shul administrator.</p><p class="cal-error" role="status">${calEscape(error)}</p><button class="cal-primary" type="submit">${creating ? 'Create account' : 'Sign in'}</button></form>${!setupToken && !inviteToken ? `<button type="button" class="cal-switch-login" data-cal-switch-login>${registering ? 'Already registered? Sign in' : 'New here? Create a viewing account'}</button>` : ''}${previewBackupMarkup()}</section>`;
+      <p class="cal-error" role="status">${calEscape(error)}</p><button class="cal-primary" type="submit">${creating ? 'Create account' : 'Sign in'}</button></form>${!setupToken && !inviteToken ? `<button type="button" class="cal-switch-login" data-cal-switch-login>${registering ? 'Already registered? Sign in' : 'New here? Create a viewing account'}</button>` : ''}${previewBackupMarkup()}</section>`;
     bindPreviewBackup(container);
     container.querySelector('[data-cal-switch-login]')?.addEventListener('click', () => { registering = !registering; signIn(); });
     container.querySelector('form').addEventListener('submit', async event => {

@@ -1,6 +1,8 @@
 import { escAttr, escText } from '../util.js';
 import { shulSessionExpiration } from '../session-expiration.js';
 import { seatsRedirectProfile } from './access.js';
+import { requireAccountAccess, watchAccountAccess } from '../account-access.js';
+import { calendarSession, calendarSessionWasCleared, calendarRequest } from '../calendar/api.js';
 
 export const SEATS_SESSION_KEY = 'lakewood-commons-seats-session-v1';
 export const SEATS_UNLOCK_KEY = 'lakewood-commons-seats-unlock';
@@ -48,17 +50,37 @@ export async function seatsOpenSession(root, { title = 'Seats', intro = 'Sign in
   const keys = requireOnline ? yahrzeitSessionKeys : seatsSessionKeys;
   const { sessionKey, onlineKey } = keys;
   const savedSession = storedSession(sessionKey);
-  let endpoint = '', configError = '';
+  let endpoint = '', configError = '', accounts = false;
   try {
     const response = await fetch('/data/seats-sync.json', { cache: 'no-store' });
     if (!response.ok) throw new Error();
     const config = await response.json();
+    accounts = config.accounts === true;
     if (config.endpoint) {
       const url = new URL(config.endpoint);
       if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) throw new Error();
       endpoint = url.origin;
     }
   } catch { endpoint = savedSession?.endpoint || ''; configError = 'Could not connect to the website. Check your connection and try again.'; }
+  if (accounts || savedSession?.account) {
+    const permission = requireOnline ? 'yahrzeits' : 'seating';
+    const account = await requireAccountAccess(root, permission);
+    if (!account) return null;
+    const session = { version: 1, account: true, name: account.user.name, token: account.token, expires: account.expires, endpoint };
+    if (!requireOnline && await seatsRedirectProfile(session.name)) return null;
+    persist(session, keys); document.body.classList.remove('seats-locked');
+    const auth = seatsWatchSession(session, keys);
+    const stopAccessWatch = watchAccountAccess(root, permission, account, () => auth.lock());
+    const accountChanged = event => { if (calendarSessionWasCleared(event)) auth.lock(); };
+    window.addEventListener('storage', accountChanged);
+    const check = () => { if (calendarSession()?.token !== account.token) auth.lock(); };
+    window.addEventListener('focus', check);
+    return { ...auth, signOut: () => {
+      stopAccessWatch();
+      calendarRequest('/api/session', { method: 'DELETE' }).catch(() => {});
+      calendarSession(null); auth.lock();
+    } };
+  }
   if (requireOnline && !endpoint) throw new Error(configError || 'The shared yahrzeit calendar is unavailable. Reload to try again.');
   let session = savedSession, profile = session?.name || '';
   try {

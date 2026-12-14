@@ -89,6 +89,39 @@ Read `README.md` for how a user runs it. This file is about changing it.
 
 ## Shul Updates, December 14, 2026
 
+The owner now assigns independent account permissions: calendar management, message
+management, schedule messages, seating, the Yahrzeit Calendar and TV controls. This supersedes the older shared editor
+role and public schedule-message/seating-PIN decisions below. Keep existing editor
+accounts' calendar/message/schedule tools, with seating granted only by the owner.
+Everyone signed in can read Messages and the congregation calendar. Owner authority,
+account invitations, password resets, statistics and suggestions remain owner-only.
+People & access under Shul Updates' account menu provides real switches, including
+for pending invitations. New invitations start with reading access. Members find
+only their assigned tools in Account & tools. Keep private invitation delivery manual.
+Do not show the sentence about names, email and successful sign-in times being
+visible to the administrator. Keep the underlying account records and history.
+Enforce every calendar/message write on the server from the current stored switches.
+Permission changes retain logins and pending invitations, use accessRevision to
+reject stale saves, and never let a client create owner authority. Legacy role changes
+and password resets still invalidate their sessions as before. The main owner always
+has full access. The seating service's SHUL_ACCOUNTS binding validates the same login
+on HTTP requests, incoming socket messages and outgoing broadcasts. Production
+SEATS_ACCOUNT_ACCESS_ONLY=true blocks every shared seating PIN and legacy seat token.
+Yahrzeit access uses its own switch with the same account and does not grant seating. data/seats-sync.json accounts:true opens
+Seats through the shul account, without another PIN. Gate /texts/ with scheduleMessages, /seats/ with seating and /yahrzeits/ with yahrzeits, rechecking on return and while open. Keep file-based offline
+schedule messages and legacy isolated Seats fixtures working. Never trust cached
+permissions as authorization. Verify independent combinations, direct requests,
+revocation, socket delivery and invitation controls with
+tests/account-permissions-service.cjs and tests/account-permissions-browser.cjs.
+The TV lives on feature/tv-display in a different Cloudflare account. Its public
+/tv/ screen remains public. /tv/controls/ serves the shared-login editor, with each
+/tv/controls/api/admin/ request verified over HTTPS by /api/tools/tv on this account
+service. Keep legacy Cloudflare Access management unchanged. Never cache credentials
+or private TV responses in the public screen service worker. Shared-login TV users
+manage account grants through People & access, not the legacy display permission table.
+Run tests/account-tv-browser.cjs with SHUL_TV_SOURCE set to the matching TV checkout
+to verify both real services, the D1 audit and account revocation together.
+
 The homepage's **Shul Updates** card opens `/messages/`. Messages is the initial tab;
 Calendar is equally visible and uses the same validated account, token and roles.
 `?tab=calendar` opens the calendar directly. Legacy calendar links preserve account
@@ -105,7 +138,8 @@ Load and warm the public Hebrew calendar tables independently of the message fee
 Keep the tabs directly below the site header without repeating a large Shul Updates
 heading or subtitle. One compact Refresh button serves both tabs. Refresh preserves
 the selected tab, calendar month/date and account preview, and asks once before
-discarding an unsent message. Phone pull-to-refresh works on Calendar and at the top
+discarding an unsent message. Latest visibly scrolls to the bottom, while initial/unread positioning remains immediate
+and reduced-motion preferences are respected. Phone pull-to-refresh works on Calendar and at the top
 of Messages; ordinary feed scrolling and horizontal month swipes retain their behavior.
 Messages and Calendar are independent. Never infer or display calendar entries from
 message text, and do not show message-to-calendar import/review controls or links.

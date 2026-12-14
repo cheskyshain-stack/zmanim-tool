@@ -72,46 +72,18 @@ jobs:
           import assert from 'node:assert/strict';
           const headers={Origin:'https://baismedrashoflakewoodcommons.org','Content-Type':'application/json'};
           const denied=await fetch(process.env.SEATS_API_URL+'/api/plans',{headers});
-          assert.equal(denied.status,401,'The plan list must require the Seats PIN.');
+          assert.equal(denied.status,401,'The plan list must require a permitted account.');
           const yahrzeitsDenied=await fetch(process.env.SEATS_API_URL+'/api/yahrzeits',{headers});
           assert.equal(yahrzeitsDenied.status,401,'The yahrzeit register must require a Seats session.');
           const privatePin=process.env.SEATS_VERIFICATION_PIN;
-          if (!privatePin) {
-            console.log('Verified private Seats and yahrzeit endpoints require sign-in.');
-            process.exit(0);
-          }
           const login=await fetch(process.env.SEATS_API_URL+'/api/session',{method:'POST',headers,body:JSON.stringify({name:'Activation check',pin:privatePin})});
-          assert.equal(login.status,200,'The Seats PIN must open a server session.');
-          const session=await login.json();
-          assert.equal(typeof session.token,'string');
-          const info=await fetch(process.env.SEATS_API_URL+'/api/info',{headers:{...headers,Authorization:'Bearer '+session.token}});
-          assert.equal(info.status,200,'The deployed service must support chart dates and history.');
-          const features=await info.json();
-          assert.equal(features.changeHistory,true);
-          assert.equal(features.sharedNameFiles,true);
-          assert.equal(features.deleteFiles,true);
-          assert.equal(features.editNameFiles,true);
-          assert.equal(features.trash60Days,true);
-          assert.equal(features.seatReservationMinutes,30);
-          if (privatePin) assert.equal(features.yahrzeits,true);
-          assert.equal(features.yahrzeitMemberImport,true);
-          const plans=await fetch(process.env.SEATS_API_URL+'/api/plans',{headers:{...headers,Authorization:'Bearer '+session.token}});
-          assert.equal(plans.status,200,'Authenticated plan storage must be available.');
-          assert.ok(Array.isArray((await plans.json()).plans));
-          const yahrzeits=await fetch(process.env.SEATS_API_URL+'/api/yahrzeits',{headers:{...headers,Authorization:'Bearer '+session.token}});
-          assert.equal(yahrzeits.status,401,'A Seats session must not unlock the yahrzeit register.');
-          if (privatePin) {
-            const yahrzeitLogin=await fetch(process.env.SEATS_API_URL+'/api/session',{method:'POST',headers,body:JSON.stringify({name:'Activation check',pin:privatePin,scope:'yahrzeits'})});
-            assert.equal(yahrzeitLogin.status,200,'The private PIN must open a separate yahrzeit session.');
-            const {token}=await yahrzeitLogin.json();
-            const calendarHeaders={...headers,Authorization:'Bearer '+token};
-            const calendar=await fetch(process.env.SEATS_API_URL+'/api/yahrzeits',{headers:calendarHeaders});
-            assert.equal(calendar.status,200,'Authenticated yahrzeit storage must be available.');
-            await calendar.body.cancel();
-            const seats=await fetch(process.env.SEATS_API_URL+'/api/plans',{headers:calendarHeaders});
-            assert.equal(seats.status,401,'A yahrzeit session must not unlock Seats.');
-          }
-          console.log('Verified server PIN protection and authenticated storage.');
+          assert.equal(login.status,403,'A PIN must not bypass account-controlled seating access.');
+          assert.equal((await login.json()).code,'account-required');
+          const forged=await fetch(process.env.SEATS_API_URL+'/api/plans',{headers:{...headers,Authorization:'Bearer '+'0'.repeat(64)}});
+          assert.equal(forged.status,401,'The bound account service must reject an invalid account.');
+          const yahrzeitPin=await fetch(process.env.SEATS_API_URL+'/api/session',{method:'POST',headers,body:JSON.stringify({name:'Activation check',pin:privatePin,scope:'yahrzeits'})});
+          assert.equal(yahrzeitPin.status,403,'A PIN must not bypass assigned Yahrzeit Calendar access.');
+          console.log('Verified account-controlled seating, blocked PIN bypass and separate Yahrzeit Calendar permissions.');
           JS
   publish:
     if: ${{ github.event_name == 'workflow_dispatch' && !inputs.service_only }}
@@ -140,7 +112,7 @@ jobs:
           git pull --ff-only origin main
           node --input-type=module <<'JS'
           import fs from 'node:fs';
-          fs.writeFileSync('data/seats-sync.json',JSON.stringify({endpoint:process.env.SEATS_API_URL})+'\n');
+          fs.writeFileSync('data/seats-sync.json',JSON.stringify({endpoint:process.env.SEATS_API_URL,accounts:true})+'\n');
           JS
           if ! git diff --quiet -- data/seats-sync.json; then
             git config user.name 'github-actions[bot]'

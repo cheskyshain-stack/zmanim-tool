@@ -9,12 +9,7 @@
 // This is a page rather than a button on each sheet, and that is the point of it: the person
 // who sends the messages is not the person who prints the boards, and the address can be handed
 // to them on its own. Its only return link opens the separately authenticated calendar editor.
-// It does not expose the main admin or grant a calendar role.
-//
-// It asks for no PIN. The admin does, because somebody wandering in there can change the boards;
-// nothing here changes anything, and what it prints is about to be sent to the whole congregation
-// in any case. A gate would only mean handing the admin's four digits to the one person this page
-// was built for, which is the opposite of the point of giving them their own address.
+// Access to this tool is assigned by the owner through the shared shul login.
 
 import { weekIndex, rowFor } from '../sheets/rows.js';
 import { computeSeasonWeeks, computeWeekdayWeeks } from '../sheets/weeks.js';
