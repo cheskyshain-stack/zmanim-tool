@@ -1013,6 +1013,16 @@ def stamp_home_tools_link(page: Path):
     page.write_text(html, encoding="utf-8", newline="\n")
 
 
+def stamp_ios_print_navigation(page: Path):
+    html = page.read_text(encoding="utf-8")
+    html = re.sub(r'<script data-ios-print-navigation>.*?</script>\s*', '', html, flags=re.S)
+    source = (JS_DIR / "ui" / "ios-print-navigation.js").read_text(encoding="utf-8")
+    source = re.sub(r'^export\s+', '', source, flags=re.M)
+    script = strip_js('(()=>{' + source + '\n})();').replace('</script', '<\\/script')
+    html = html.replace('</body>', '<script data-ios-print-navigation>' + script + '</script>\n</body>')
+    page.write_text(html, encoding="utf-8", newline="\n")
+
+
 def stamp_js_versions(page: Path, prefix: str, entry: str):
     """Give every JS module a content hash in its URL, via an import map.
 
@@ -1179,6 +1189,7 @@ def main():
     stamp_css_versions(ROOT / "index.html", "")
     stamp_js_versions(ROOT / "index.html", "", "luach.js")
     stamp_home_tools_link(ROOT / "index.html")
+    stamp_ios_print_navigation(ROOT / "index.html")
     # Only the congregation's page: /admin is asked out of search, so an address for it in
     # a sitemap or a canonical tag would be working against that.
     stamp_site_url(ROOT / "index.html")

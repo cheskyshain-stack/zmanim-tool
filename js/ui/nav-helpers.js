@@ -1,4 +1,5 @@
 import { websiteNow } from '../website-clock.js';
+import { openIOSPrintPage } from './ios-print-navigation.js';
 // Small pieces of navigation that more than one view needs.
 //
 // Their own module because they are all the two views share: with them inside week-view
@@ -91,7 +92,7 @@ export function wireSwipe(container, onPrev, onNext) {
  *  and an absolute path would resolve against the root of the disk. */
 export function wireSecretDoor(el, href, taps = 3, withinMs = 750) {
   if (!el || !/^https?:$/.test(location.protocol)) return;
-  wireSecretTaps(el, () => { location.href = href; }, taps, withinMs);
+  wireSecretTaps(el, () => { if (!openIOSPrintPage(href)) location.href = href; }, taps, withinMs);
 }
 
 /** The counting behind the door above, on its own so the same gesture can open something

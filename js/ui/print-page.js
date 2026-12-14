@@ -1,6 +1,7 @@
 import { clearCombinedChartPrint } from './combined-chart-print.js';
 import { hebrewYear } from '../hebrew-calendar.js';
 import { installPublicPrintTracking, beginPublicPrintRequest } from '../print-tracking.js';
+import { openIOSPrintPage } from './ios-print-navigation.js';
 
 let currentPrintName = '';
 let heldPrintTitle = null;
@@ -39,6 +40,7 @@ function ensurePrintTitleEvents() {
 // Android can return from print() while its native preview is still open.
 // Keep the suggested name until afterprint, rather than restoring it on return.
 export function printDocument(name = currentPrintName) {
+  if (['/chart/','/schedules/'].includes(location.pathname) && openIOSPrintPage(location.href)) return;
   ensurePrintTitleEvents();
   applyPrintTitle(name);
   beginPublicPrintRequest();
