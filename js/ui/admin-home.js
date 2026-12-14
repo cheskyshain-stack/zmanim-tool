@@ -19,7 +19,7 @@ export const ADMIN_NAV_SECTIONS = [
     { tab: 'calendar', icon: 'calendar', description: 'Read and manage private messages from the shul.' },
     { tab: 'preview', icon: 'site', description: 'Choose a date and time to see how the congregation website will look.' },
     { tab: 'donations', icon: 'donations', description: 'Try the proposed card and ACH donation form. Preview only, no payments.' },
-    { href: '/admin/display/', label: 'Shul View controls', icon: 'screen', description: 'Edit announcements, Parnes Hayom, screen settings, and date previews.' },
+    { href: '/admin/display/', label: 'Shul Screen View controls', icon: 'screen', description: 'Edit announcements, Parnes Hayom, screen settings, and date previews.' },
     { href: '/texts/', label: 'Schedule messages', icon: 'texts', description: 'Prepare and copy schedule messages to share.' },
     { href: '/seats/', label: 'Seats', icon: 'generate', description: 'Arrange tables, assign names, and print the shul seating plan.' },
     { href: '/yahrzeits/', label: 'Yahrzeit Calendar', icon: 'calendar', description: 'Track members’ yahrzeits using their Hebrew dates.' },
@@ -44,8 +44,8 @@ export function renderAdminHome(container, onOpenTab) {
       <h2>Admin home</h2>
       <p>Schedules, announcements, and the tools that keep the shul informed.</p>
       <div class="admin-home-quick-links">
-        <a class="admin-home-primary" href="/admin/display/">Shul View controls <span aria-hidden="true">&rarr;</span></a>
-        <a href="/tv/">Open Shul View</a>
+        <a class="admin-home-primary" href="/admin/display/">Shul Screen View controls <span aria-hidden="true">&rarr;</span></a>
+        <a href="/tv/">Shul Screen View</a>
         <a href="/">Open website</a>
       </div>
     </header>
@@ -54,7 +54,7 @@ export function renderAdminHome(container, onOpenTab) {
       ${section.items.map(admHomeLink).join('')}
       ${section.title === 'Schedules' ? '<div class="admin-home-secondary"><a href="#generate" data-admin-tab="generate">Print layouts</a><a href="#saved" data-admin-tab="saved">Saved copies</a></div>' : ''}
     </section>`).join('')}</div>
-    <p class="admin-home-note">Saved copies and schedule settings are kept in this browser. Use Schedule settings to export a backup. Screen announcements are managed separately in Shul View controls.</p>
+    <p class="admin-home-note">Saved copies and schedule settings are kept in this browser. Use Schedule settings to export a backup. Screen announcements are managed separately in Shul Screen View controls.</p>
   </div>`;
   container.querySelectorAll('[data-admin-tab]').forEach((link) => link.addEventListener('click', (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

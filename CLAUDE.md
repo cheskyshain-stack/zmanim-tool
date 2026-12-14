@@ -113,11 +113,15 @@ schedule messages and legacy isolated Seats fixtures working. Never trust cached
 permissions as authorization. Verify independent combinations, direct requests,
 revocation, socket delivery and invitation controls with
 tests/account-permissions-service.cjs and tests/account-permissions-browser.cjs.
-The TV lives on feature/tv-display in a different Cloudflare account. Its public
-/tv/ screen remains public. /tv/controls/ serves the shared-login editor, with each
+The TV lives on feature/tv-display in a different Cloudflare account. Shul Screen
+View at /tv/ requires the tv permission, including every live/offline data request.
+The former public IndexedDB and service-worker cache are retired and cleared.
+Keep authenticated screen content only in memory until the verified session expiry.
+Members with only Calendar and Messages see no redundant Your tools section or
+links to those same tabs. Show the screen and controls only for tv accounts. /tv/controls/ serves the shared-login editor, with each
 /tv/controls/api/admin/ request verified over HTTPS by /api/tools/tv on this account
 service. Keep legacy Cloudflare Access management unchanged. Never cache credentials
-or private TV responses in the public screen service worker. Shared-login TV users
+or private TV responses in any service worker. Shared-login TV users
 manage account grants through People & access, not the legacy display permission table.
 Run tests/account-tv-browser.cjs with SHUL_TV_SOURCE set to the matching TV checkout
 to verify both real services, the D1 audit and account revocation together.
