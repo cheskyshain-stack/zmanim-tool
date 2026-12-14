@@ -38,7 +38,7 @@ const server = http.createServer((req, res) => {
       assert.equal(await button.locator('.luach-item-title').innerText(), 'Shul Updates');
       assert.equal(await button.locator('svg.luach-item-icon path').count(), 2, 'Message bubble is present before application code');
       assert.equal(await page.locator('#main a[href="/calendar/"], #main a[href="/privacy/google-calendar/"]').count(), 0);
-      assert.equal(await page.locator('#main .luach-menu a').count(), 3);
+      assert.equal(await page.locator('#main .luach-menu a.luach-item').count(), 3);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       const initial = await page.locator('#main .luach-menu').evaluate(menu => menu.outerHTML);
       if (mode === 'modules') {

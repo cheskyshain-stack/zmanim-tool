@@ -28,6 +28,12 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   assert.equal(await page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=calendar]').isChecked(),false,'Seating grant does not enable calendar editing');
   await seatSwitch.uncheck();await page.waitForFunction(id=>document.querySelector('[data-account="'+id+'"][data-account-permission=seating]').closest('fieldset').disabled===false,fixture.viewer.user.id);
   assert.equal((await fixture.seatCall('/api/plans','GET',null,fixture.viewer.token)).status,401);
+  const viewSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=tvView]'),manageSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=tv]');
+  const saved=()=>page.waitForFunction(id=>!document.querySelector('[data-account="'+id+'"][data-account-permission=tvView]').closest('fieldset').disabled,fixture.viewer.user.id);
+  await viewSwitch.check();await saved();assert.equal((await fixture.call('/api/tools/tvView','GET',null,fixture.viewer.token)).status,200);assert.equal((await fixture.call('/api/tools/tv','GET',null,fixture.viewer.token)).status,403);
+  await manageSwitch.check();await saved();assert.equal(await viewSwitch.isChecked(),true);assert.equal((await fixture.call('/api/tools/tv','GET',null,fixture.viewer.token)).status,200);
+  await manageSwitch.uncheck();await saved();assert.equal(await viewSwitch.isChecked(),true,'Removing management keeps separate viewing access');assert.equal((await fixture.call('/api/tools/tv','GET',null,fixture.viewer.token)).status,403);
+  await viewSwitch.uncheck();await saved();assert.equal((await fixture.call('/api/tools/tvView','GET',null,fixture.viewer.token)).status,403);
   assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
   await page.screenshot({path:path.join(out,'owner-access-phone.png'),fullPage:true});
   const form=page.locator('.cal-invite-form');await form.locator('[name=name]').fill('New helper');await form.locator('[name=email]').fill('newhelper@example.test');

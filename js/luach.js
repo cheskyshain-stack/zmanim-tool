@@ -40,7 +40,8 @@ enableWebsitePreview(location.search);
 const main = document.getElementById('main');
 installFeedbackBadges(main);
 installUpdatesBadges(main);
-installHomeTools(main);
+const homeTools = installHomeTools(main);
+if (location.pathname === '/tools/') homeTools.render();
 /** Which week /week/ is currently showing, moved by Previous/This week/Next - see
  *  renderWeekPage. Module level rather than a closure inside it so a stale-tab reload
  *  (watchForStaleTab, saveRestorePoint) can read it without renderWeekPage knowing that
@@ -1192,7 +1193,7 @@ function renderDonatePage(published) {
  * real links to real files all the same, so a middle click, a long press, "open in new
  * tab" and a crawler with no JavaScript all get a page rather than nothing.
  */
-const ROUTES = ['week', 'chart', 'schedules', 'donate'];
+const ROUTES = ['week', 'chart', 'schedules', 'donate', 'tools'];
 
 /** The route from the address bar, whichever of the two ways it is written. */
 function whereAmI() {
@@ -1215,6 +1216,7 @@ const PAGE_TITLE = {
   chart: 'Zmanim Chart · Lakewood Commons',
   schedules: 'Special Schedules · Lakewood Commons',
   donate: 'Donate to Support Our Shul · Lakewood Commons',
+  tools: 'My tools · Lakewood Commons',
 };
 
 /** Keep the tab, the canonical link and the address bar saying the same thing.
@@ -1252,6 +1254,8 @@ function route(published, { preserveWeekShowing = false } = {}) {
     history.replaceState(null, '', isWebsitePreview() ? websitePreviewURL(new URL(path, location.href)).href : path);
   }
   stampPage(where);
+  if (where === 'tools') return homeTools.render();
+  homeTools.leave();
   // Every ordinary way of arriving here - a menu tap, back, forward, a #week link from
   // outside - opens /week/ fresh, on whichever week is next, the same as it always has.
   // Only a stale-tab reload asks to be put back on the week it already had open (see
@@ -1285,9 +1289,10 @@ function wireNav(published) {
     // real page of its own: /admin/, a PDF, the manifest.
     if (first !== '' && !ROUTES.includes(first)) return;
     ev.preventDefault();
-    if (url.pathname === location.pathname) return;
+    if (url.pathname === location.pathname && (first !== 'tools' || url.search === location.search)) return;
+    if (!homeTools.canLeave()) return;
     const destination = isWebsitePreview() ? websitePreviewURL(url) : url;
-    history.pushState(null, '', url.pathname + (isWebsitePreview() ? destination.search : ''));
+    history.pushState(null, '', url.pathname + (first === 'tools' ? url.search : isWebsitePreview() ? destination.search : ''));
     // The reader has already left for a new page - the address now says so - so a stale
     // tab reloads right here rather than rendering the old script's idea of that page.
     // See watchForStaleTab: this is one of the moments nothing is ever interrupted.
@@ -1306,6 +1311,7 @@ function wireNav(published) {
     }
   });
   window.addEventListener('popstate', () => {
+    if (!homeTools.canLeave()) { history.pushState(null,'',homeTools.url()); return; }
     // Back or forward is the same "already left for a new page" moment a menu tap is.
     if (tabIsStale() && !donationPanelOpen()) return void location.reload();
     route(published);
