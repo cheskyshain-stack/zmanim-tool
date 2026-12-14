@@ -13,6 +13,8 @@ on:
       - 'tests/print-statistics*'
       - 'tests/site-feedback*'
       - 'tests/calendar-simcha-import.cjs'
+      - 'tests/calendar-message-removal.mjs'
+      - 'tests/calendar-message-separation.cjs'
       - 'tests/message-audience*'
       - '.github/workflows/calendar-sync.yml'
   workflow_dispatch:
@@ -41,6 +43,10 @@ jobs:
         run: node tests/shul-messages-service.cjs
       - name: Verify restored calendar uses existing accounts and preserves privacy
         run: node tests/shul-updates-service.cjs
+      - name: Verify automatic entry removal and independent manual calendar
+        run: |
+          node --test tests/calendar-message-removal.mjs
+          node tests/calendar-message-separation.cjs
       - name: Verify audience counts and self-account exclusions with synthetic records
         run: |
           node --test tests/message-audience.mjs
@@ -73,7 +79,7 @@ jobs:
             exit 1
           fi
           worker/calendar/node_modules/.bin/wrangler deploy --config worker/calendar/wrangler.jsonc
-      - name: Verify the existing private service without creating data
+      - name: Verify private service and authorized automatic-event cleanup
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
@@ -83,7 +89,7 @@ jobs:
           let response;
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
-            if(response.ok&&(await response.clone().json()).calendarEnabled===true||attempt===59)break;
+            if(response.ok&&(await response.clone().json()).messageEventCleanupComplete===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -93,7 +99,8 @@ jobs:
           assert.equal(info.announcementHistoryDays,10);
           assert.equal(info.simchaWordingVersion,1);
           assert.equal(info.calendarEnabled,true);
-          assert.equal(info.simchaImport,true);
+          assert.equal(info.simchaImport,false);
+          assert.equal(info.messageEventCleanupComplete,true);
           assert.equal(info.googleCalendar,false);
           assert.equal(info.reminderSchedules,false);
           assert.equal(info.messagesPage,true);
@@ -107,5 +114,5 @@ jobs:
           assert.equal(receipt.status,401,'Inbox requests need their separate private key');await receipt.body?.cancel();
           const unrelated=await fetch(endpoint+'/api/info',{headers:{Origin:'https://unrelated.example'}});
           assert.equal(unrelated.status,403);await unrelated.body?.cancel();
-          console.log('Verified existing accounts, Shul Updates calendar and messages, paused external integrations and private access. No production data was written.');
+          console.log('Verified existing accounts, manual calendar, messages, paused external integrations and private access. Authorized automatic-event cleanup is complete.');
           JS

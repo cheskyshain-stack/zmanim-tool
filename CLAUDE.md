@@ -102,11 +102,15 @@ requests, prefetch and hidden message panels never mark messages read or record 
 opens. Message status badges can update without opening the feed. Sign-out and session
 expiry remove both private panels. Calendar viewers cannot edit or see admin-only fields.
 Load and warm the public Hebrew calendar tables independently of the message feed.
-Clear dated simcha messages link to their calendar day; matching recent events link back
-to the original message, within its account's available history. Keep raw wording,
-read tracking, history cutoff, message alerts and existing imports/API keys.
-`CALENDAR_EVENTS_ENABLED=true` restores authenticated event APIs and automatic event
-imports. `CALENDAR_REMINDERS_ENABLED=false` and `GOOGLE_CALENDAR_ENABLED=false` keep
+Messages and Calendar are independent. Never infer or display calendar entries from
+message text, and do not show message-to-calendar import/review controls or links.
+`CALENDAR_MESSAGE_IMPORT_ENABLED=false` disables all automatic post/edit/email/SMS
+imports and import endpoints. On deployment, a paged, idempotent cleanup removes only
+events whose server-recorded createdBy is simcha-message-import. Preserve manual and
+explicitly reviewed entries, messages, read markers and accounts. Archive removed
+originals privately under removed-message-event: and retain deletion tombstones.
+`CALENDAR_EVENTS_ENABLED=true` keeps authenticated manual event management active.
+`CALENDAR_REMINDERS_ENABLED=false` and `GOOGLE_CALENDAR_ENABLED=false` keep
 previously paused outbound integrations paused independently of the calendar itself.
 Verify with `tests/shul-updates.cjs`, `tests/shul-updates-service.cjs`, the existing
 message/unread/prerender browser checks and isolated synthetic records only.

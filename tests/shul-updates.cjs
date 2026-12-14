@@ -12,7 +12,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
   res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
- fixture=await createMessagesFixture(origin);await fixture.configure({CALENDAR_EVENTS_ENABLED:'true',CALENDAR_REMINDERS_ENABLED:'false',GOOGLE_CALENDAR_ENABLED:'false'});fixture.endpoint=(await fixture.backend.ready).origin;
+ fixture=await createMessagesFixture(origin);await fixture.configure({CALENDAR_EVENTS_ENABLED:'true',CALENDAR_MESSAGE_IMPORT_ENABLED:'false',CALENDAR_REMINDERS_ENABLED:'false',GOOGLE_CALENDAR_ENABLED:'false'});fixture.endpoint=(await fixture.backend.ready).origin;
  const {call,owner,password}=fixture;
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const day=new Date(today+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+(6-day.getUTCDay()+7)%7);const shabbos=day.toISOString().slice(0,10);
@@ -20,6 +20,7 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
  assert.equal((await call('/api/announcements','POST',{id:'updates-linked-message',text:'Mazel tov to the Example family on their son’s bar mitzvah this Shabbos. A kiddush will follow davening.'},owner.token)).status,201);
  const privateEvent={id:'updates-private-event',title:'Private meeting',type:'custom',customCategory:'Private',date:today,endDate:today,description:'Secret admin-only information',visibility:'admins',revision:0};
  assert.equal((await call('/api/events/'+privateEvent.id,'PUT',privateEvent,owner.token)).status,201);
+ assert.equal((await call('/api/events/manual-public-event','PUT',{...privateEvent,id:'manual-public-event',type:'kiddush',title:'Manual kiddush',date:shabbos,endDate:shabbos,description:'Manually entered calendar information',visibility:'everyone'},owner.token)).status,201);
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
  try{
   for(const width of [375,655,1280]){
@@ -47,10 +48,11 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
    await page.locator('[data-updates-tab=messages]').click();assert(await original.evaluate(node=>node===document.querySelector('.cal-announcement-feed')),'Tab retains the same feed');
    assert.equal(await divider.count(),1,'Unread divider survives switching tabs');
    assert(Math.abs(await feed.evaluate(el=>el.scrollTop)-position)<3,'Feed scroll position retained');
-   await page.locator('[data-cal-message-event="updates-linked-message"]').click();await page.locator('dialog[open] .cal-event-card').first().waitFor();
-   assert.equal(await page.locator('[data-updates-tab=calendar]').getAttribute('aria-selected'),'true');
-   assert.equal(await page.locator('[data-cal-day="'+shabbos+'"]').getAttribute('aria-pressed'),'true');
-   await page.locator('dialog[open] [data-cal-read-message="updates-linked-message"]').click();assert.equal(await page.locator('[data-updates-tab=messages]').getAttribute('aria-selected'),'true');
+   assert.equal(await page.locator('[data-cal-message-event]').count(),0,'Messages do not propose calendar events');
+   await page.locator('[data-updates-tab=calendar]').click();await page.locator('[data-cal-day="'+shabbos+'"]').click();await page.locator('dialog[open] .cal-event-card').first().waitFor();
+   assert.match(await page.locator('dialog[open]').innerText(),/Manually entered calendar information/);
+   assert.equal(await page.locator('[data-cal-read-message]').count(),0,'Manual calendar does not link messages');
+   await page.locator('dialog[open] [data-cal-close]').click();await page.locator('[data-updates-tab=messages]').click();
    assert.equal(sessions.length,1,'Both tabs share one validated sign-in');
    assert(eventRequests.every(req=>req.headers().authorization==='Bearer '+session.token),'Calendar uses the same account token');
    const geometry=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,bar:document.querySelector('.cal-messages-toolbar').getBoundingClientRect().bottom,height:innerHeight,feed:document.querySelector('.cal-announcement-feed').getBoundingClientRect().height}));
@@ -91,6 +93,6 @@ const {chromium}=require('playwright'),{createMessagesFixture}=require('./shul-m
   await homePage.locator('[data-updates-home-unread]').waitFor({state:'detached'});
   assert.equal(await homePage.evaluate(()=>sessionStorage.getItem('lakewood-commons-calendar-session-v1')),null,'Sign-out in another tab clears the passive badge account');
   await homeContext.close();
-  assert.deepEqual(errors,[]);console.log('Shul Updates passed: real authenticated service, one login for both tabs, no calendar-only reads, unread divider and scroll/draft retention, event links, private fields, account roles, logout cleanup, mobile/desktop/short viewports and homepage. Screenshots: '+out);
+  assert.deepEqual(errors,[]);console.log('Shul Updates passed: real authenticated service, one login for both tabs, no calendar-only reads, unread divider and scroll/draft retention, manual event separation, private fields, account roles, logout cleanup, mobile/desktop/short viewports and homepage. Screenshots: '+out);
  }finally{await browser.close();await fixture.backend.dispose();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});
