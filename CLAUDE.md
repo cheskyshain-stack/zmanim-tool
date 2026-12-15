@@ -1446,7 +1446,17 @@ Export/Import in Settings moves it between devices.
   Use “Choose a campaign” in the existing subtitle line below Donate so the prompt
   does not add another row or extra scrolling.
   Opening a campaign closes the others, reveals Card · ACH and DAF, and reveals Zelle
-  only for Neileich while Ravs Fund Zelle is temporarily paused. Give the expanded campaign heading and its payment choices one
+  only for Neileich while Ravs Fund Zelle is temporarily paused. Each open campaign also
+  has a small More details disclosure below its payment choices. Its plain text starts
+  hidden and shows only the approved payment-page purposes: Bais Medrash has Aliyos,
+  Hall, Ner tamid, Membership and Other; Ravs Fund has Tzorchei Yom Tov, Ravs Fund,
+  Kimcha Dpischa, Matanos Le’evyonim and Other; Eiruv / Building Fund has Eiruv and
+  Building Fund. Neileich says “A program for children.” and Keren Zichron Zechariah
+  says “Youth learning program for children.” Do not add permanent campaign subtitles,
+  repeated neighborhood wording, extra explanatory prose or purpose chips. Opening
+  details loads no merchant page, keeps the clicked control in place and preserves
+  entered payment fields. Keep native disclosure keyboard access and a 44px touch target.
+  Give the expanded campaign heading and its payment choices one
   continuous light background with a 3px gold line along the left of the active group.
   Use an overlay for that line so grouping adds no height or changes to content width.
   Payment methods are visibly separate rounded white buttons with an outline and subtle
