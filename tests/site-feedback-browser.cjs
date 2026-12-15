@@ -13,7 +13,14 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     if (file !== root && !file.startsWith(root + path.sep)) return res.writeHead(403).end();
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!fs.existsSync(file)) return res.writeHead(404).end();
-    const serve = () => { res.setHeader('Content-Type', ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' })[path.extname(file)] || 'application/octet-stream'); res.end(fs.readFileSync(file)); };
+    const serve = () => {
+      res.setHeader('Content-Type', ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' })[path.extname(file)] || 'application/octet-stream');
+      let body = fs.readFileSync(file);
+      // Counted members have an analytics module in the head before the app's module.
+      // Serve an inert equivalent so tests never send real analytics.
+      if (path.extname(file) === '.html') body = body.toString().replace('</head>', '<script type="module" src="https://analytics.example.test/beacon.min.js"></script></head>');
+      res.end(body);
+    };
     if (blockApp && pathname === '/js/luach.js') releaseApp = serve;
     else serve();
   });
@@ -36,6 +43,7 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
       }, session || null);
       await context.route('**/*', route => {
         const url = route.request().url();
+        if (url === 'https://analytics.example.test/beacon.min.js') return route.fulfill({ contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' }, body: '' });
         return url.startsWith(origin + '/') || url.startsWith(fixture.endpoint + '/') ? route.continue() : route.abort();
       });
       return context;
@@ -159,7 +167,13 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
       const entry = page.locator('[data-cal-feedback-inbox]');
       assert.equal(await entry.count(), 0, 'The inbox is in My tools, outside the account menu');
       await page.locator('dialog[open] [data-cal-close]').click();
-      if (session.user.role === 'owner') { await page.goto(origin + '/messages/?inbox=1'); await page.locator('.cal-dialog .site-feedback-card').first().waitFor(); await overflow(); await page.locator('.cal-dialog').screenshot({ path: path.join(output, 'messages-owner-inbox.png') }); await page.locator('.cal-dialog [data-cal-close]').click(); assert.equal(await page.locator('.cal-dialog[open]').count(), 0); }
+      if (session.user.role === 'owner') {
+        await page.goto(origin + '/messages/?inbox=1'); await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();
+        const inbox = page.frameLocator('.luach-tool-frame.is-current'); await inbox.locator('.site-feedback-card').first().waitFor(); await overflow();
+        assert(await inbox.locator('body').evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        await page.screenshot({ path: path.join(output, 'messages-owner-inbox.png') });
+        await page.getByRole('link', { name: 'Back to My tools', exact: true }).click(); assert.equal(await page.locator('.luach-tool-frame.is-current').count(), 0);
+      }
       checks.push(stage); await context.close();
     }
     assert.equal((await call('/api/feedback', 'GET', null, owner.token)).body.messages.length, 30);

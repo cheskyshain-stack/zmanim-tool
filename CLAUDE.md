@@ -76,6 +76,12 @@ Keep contact search, single-open sections, Info focus and early homepage control
 working. Lazy-load the form only on its explicit button, including before the full
 homepage has loaded. `tests/site-feedback-browser.cjs` checks this flow with
 isolated Workerd records; never submit production test comments.
+Resolve the lazy feedback module at this site's /js/site-feedback.js, never beside
+the first script[type=module] in the document. Counted visitors have an analytics
+beacon in the head before the application script; using that script's URL sent the
+form import to the analytics host and broke comments for members. Keep the existing
+import map, lazy opening and early Info flow. The feedback browser fixture includes
+an inert external analytics module to cover members and the early opening script.
 The Rav section follows the owner's latest appointment notice: short Tuesday-night
 appointments, 9:00-10:30 PM, through R' Pinchos Englander at (848) 226-7186;
 leave a message for the Rav at (732) 806-1369; urgent matters or longer appointments
@@ -1298,6 +1304,17 @@ reopening, calculation/date controls, and native two-sheet Letter PDFs on phone/
 ## Hebrew and bidirectional text
 
 This is where the sneaky bugs live.
+
+The homepage's approved curved name is assets/shul-name.svg, fixed vector outlines
+of בית מדרש דליקוואוד קאמענס using the shipped Frank Ruhl Libre at weight 800.
+Safari reversed Hebrew letters in the old SVG textPath. Keep the logo free of SVG
+text, browser bidi layout and external fonts. Preserve its 600 by 65 aspect ratio,
+navy color, original curved baseline and exact accessible Hebrew name in both the
+initial HTML and hydrated homepage. scripts/make-home-name.py regenerates the
+committed asset using fontTools[woff] and uharfbuzz; these are development tools,
+not build or browser dependencies. Retain the font's existing OFL license. Verify
+phone/desktop, first paint without fonts/JavaScript and Home return with
+tests/home-name.cjs.
 
 - Display Hebrew double quotes with the straight mark used in `ס"ז קר"ש`, including
   headings, notes and Hebrew years. `useStraightHebrewQuotes` changes text nodes before
