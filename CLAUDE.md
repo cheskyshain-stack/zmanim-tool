@@ -52,11 +52,12 @@ one required message and optional name/contact details. Visitors need no account
 Use the existing private service's `/api/feedback`; preserve a failed send for
 retrying with the same UUID, and acknowledge success only after the service does.
 Keep unsent text and the inbox in memory, never browser storage or a public feed.
-The existing owner login reveals an Inbox choice in this panel and a Comments &
-suggestions entry in My tools. Editors and viewers do
-not get inbox access. On the congregation site, the owner's Info button, homepage
-My tools link, Comments & suggestions tool entry and Info form's Inbox choice show
-the unread suggestion count. Keep the count visible before the owner opens the inbox.
+Info is a writing-only form for everyone, including the owner. It has no Inbox
+switch, received-note panel or administrative unread counts. Reading and managing
+suggestions belongs only in My tools > Comments & suggestions, where the owner sees
+only the inbox and its read/delete controls. Editors and viewers cannot read it.
+Show the owner’s unread suggestion count on the homepage My tools link and the
+Comments & suggestions tool entry, before the inbox is opened.
 Bridge feedback-change events from the active tool frame to its parent, so marking
 notes read or deleting them updates the navigation immediately. Hidden prepared tools
 must not send these events to the parent. A direct inbox visit with no parent badge
@@ -207,8 +208,8 @@ The former public IndexedDB and service-worker cache are retired and cleared.
 Keep authenticated screen content only in memory until the verified session expiry.
 The Shul Updates three-dot menu contains account/view settings and Sign out,
 plus local Calendar actions on the Calendar tab. Tool shortcuts, People & access
-and the suggestions inbox belong only in My tools, with Info's existing inbox
-entry retained. One Account options button stays beside Refresh on both tabs,
+and the suggestions inbox belong only in My tools. Info keeps only the public
+writing form. One Account options button stays beside Refresh on both tabs,
 outside the panels, so tab switches, loading and calendar redraws never replace it.
 Order the shared row as Refresh, centered Messages/Calendar tabs, then Account.
 Omit the repeated shul name and signed-in-only explanation from the Calendar account

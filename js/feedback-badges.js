@@ -1,6 +1,6 @@
 import { calendarConfig, calendarSession, calendarSessionWasCleared, rememberedCalendarSession } from './calendar/api.js';
 
-const targets = '[data-site-info], [data-site-feedback], [data-feedback-view="inbox"], [data-home-tools], [data-tools-feedback]';
+const targets = '[data-home-tools], [data-tools-feedback]';
 const interval = 60000;
 
 /** Only verified aggregate counts live in memory. The form itself stays lazy-loaded. */
@@ -36,11 +36,11 @@ export function installFeedbackBadges(main) {
       if (!badge) {
         badge = document.createElement('span');
         badge.className = 'site-feedback-count'; badge.setAttribute('aria-hidden', 'true');
-        button.insertBefore(badge, button.matches('[data-site-feedback],[data-home-tools],[data-tools-feedback]') ? button.lastElementChild : null);
+        button.insertBefore(badge, button.lastElementChild);
       }
       const text = unread > 99 ? '99+' : String(unread);
       if (badge.textContent !== text) badge.textContent = text;
-      const name = button.matches('[data-site-info]') ? 'Info' : button.matches('[data-home-tools]') ? 'My tools' : button.matches('[data-site-feedback],[data-tools-feedback]') ? 'Comments and suggestions' : 'Inbox';
+      const name = button.matches('[data-home-tools]') ? 'My tools' : 'Comments and suggestions';
       const label = `${name}, ${unread} unread suggestion${unread === 1 ? '' : 's'}`;
       if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
     });
