@@ -11,18 +11,14 @@ const validEntry = value => value && typeof value.id === 'string' && /^[a-f0-9-]
 
 /** Forms stay in memory. Neither suggestions nor the private inbox use browser storage. */
 export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
-  let disposed = false, revision = 0, view = inbox ? 'inbox' : 'form', attempt = null;
+  let disposed = false, revision = 0, attempt = null;
   let requests = new Set(), inboxToken = null, cursor = null, nextCursor = null, previous = [];
   const controller = () => { const value = new AbortController(); requests.add(value); return value; };
   const cancelRequests = () => { revision++; requests.forEach(value => value.abort()); requests.clear(); };
   const current = version => !disposed && host.isConnected && revision === version;
   host.classList.add('site-feedback-view', 'no-print');
   host.innerHTML = `${onBack ? '<button type="button" class="site-feedback-back" data-feedback-back>← Back to Info</button>' : ''}
-    <div class="site-feedback-tabs" role="group" aria-label="Comments and suggestions">
-      <button type="button" data-feedback-view="form">Send a note</button>
-      <button type="button" data-feedback-view="inbox" ${ownerSession() ? '' : 'hidden'}>Inbox</button>
-    </div>
-    <section data-feedback-form-panel>
+    ${inbox ? '<section data-feedback-inbox-panel><h3>Inbox</h3><p class="site-feedback-note">Private inbox, visible only to your owner account.</p><div data-feedback-inbox></div></section>' : `<section data-feedback-form-panel>
       <h3>Comments &amp; suggestions</h3>
       <p class="site-feedback-note">Share a comment or suggestion with the website owner.</p>
       <form data-feedback-form>
@@ -33,17 +29,13 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
         <button type="submit" class="site-feedback-primary">Send suggestion</button>
         <p class="site-feedback-status" data-feedback-send-status role="status" aria-live="polite"></p>
       </form>
-    </section>
-    <section data-feedback-inbox-panel hidden><h3>Inbox</h3><p class="site-feedback-note">Private inbox, visible only to your owner account.</p>
-      <div data-feedback-inbox></div>
-    </section>`;
-  const formPanel = host.querySelector('[data-feedback-form-panel]'), inboxPanel = host.querySelector('[data-feedback-inbox-panel]');
+    </section>`}`;
+  const inboxPanel = host.querySelector('[data-feedback-inbox-panel]');
   const form = host.querySelector('form'), sendStatus = host.querySelector('[data-feedback-send-status]'), inboxHost = host.querySelector('[data-feedback-inbox]');
   const clearPrivate = () => {
-    if (!inboxToken && !inboxHost.childElementCount) return;
+    if (!inboxHost || !inboxToken && !inboxHost.childElementCount) return;
     cancelRequests(); inboxToken = null; cursor = null; nextCursor = null; previous = [];
     inboxHost.innerHTML = signIn;
-    host.querySelector('[data-feedback-view="inbox"]').hidden = true;
   };
   const checkSession = () => { if (!host.isConnected) dispose(); else if (inboxToken && ownerSession()?.token !== inboxToken) clearPrivate(); };
   const preserve = draw => {
@@ -61,6 +53,7 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
     <p class="site-feedback-status" data-feedback-card-status role="status"></p>
   </article>`;
   const loadInbox = async (target = cursor, direction = '') => {
+    if (!inboxHost) return;
     const session = ownerSession();
     if (!session) { clearPrivate(); inboxHost.innerHTML = signIn; return; }
     cancelRequests(); inboxToken = session.token;
@@ -99,17 +92,9 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
       if (current(version)) inboxHost.querySelectorAll('button').forEach(button => { button.disabled = false; });
     }
   };
-  const selectView = next => {
-    cancelRequests(); view = next;
-    formPanel.hidden = view !== 'form'; inboxPanel.hidden = view !== 'inbox';
-    host.querySelectorAll('[data-feedback-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.feedbackView === view)));
-    if (view === 'inbox') void loadInbox();
-    else { inboxHost.replaceChildren(); inboxToken = null; }
-  };
   const click = async event => {
     if (event.target.closest('[data-feedback-back]')) { onBack?.(); return; }
-    const tab = event.target.closest('[data-feedback-view]');
-    if (tab) { selectView(tab.dataset.feedbackView); return; }
+    if (!inboxHost) return;
     if (event.target.closest('[data-feedback-refresh]')) { await loadInbox(); return; }
     if (event.target.closest('[data-feedback-older]') && nextCursor) { await loadInbox(nextCursor, 'older'); return; }
     if (event.target.closest('[data-feedback-newer]') && previous.length) { await loadInbox(previous.at(-1), 'newer'); return; }
@@ -194,19 +179,19 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
     }
   };
   const storage = event => { if (calendarSessionWasCleared(event)) { calendarSession(null); clearPrivate(); } else checkSession(); };
-  const activate = () => { if (view === 'inbox') void loadInbox(); };
-  host.addEventListener('click', click); form.addEventListener('submit', submit);
-  form.elements.message.addEventListener('input', () => form.elements.message.setCustomValidity(''));
+  const activate = () => { if (inbox) void loadInbox(); };
+  host.addEventListener('click', click); form?.addEventListener('submit', submit);
+  form?.elements.message.addEventListener('input', () => form.elements.message.setCustomValidity(''));
   window.addEventListener('storage', storage); window.addEventListener('focus', checkSession); window.addEventListener('pageshow', checkSession);
   window.addEventListener('home-tool-activate', activate);
   const timer = setInterval(checkSession, 30000);
-  selectView(view);
+  if (inbox) void loadInbox();
   function dispose() {
     if (disposed) return;
     disposed = true; cancelRequests(); clearInterval(timer);
     window.removeEventListener('storage', storage); window.removeEventListener('focus', checkSession); window.removeEventListener('pageshow', checkSession);
     window.removeEventListener('home-tool-activate', activate);
-    host.removeEventListener('click', click); form.removeEventListener('submit', submit); host.replaceChildren();
+    host.removeEventListener('click', click); form?.removeEventListener('submit', submit); host.replaceChildren();
   }
   return dispose;
 }

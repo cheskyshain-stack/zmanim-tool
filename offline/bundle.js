@@ -6245,7 +6245,7 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     if (requested) { month = target.slice(0, 7); selected = target; }
     preferredDay = Number(selected.slice(8));
     const wantsAccess = new URLSearchParams(location.search).get('access') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
-    const wantsInbox = new URLSearchParams(location.search).get('inbox') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
+    const wantsInbox = management === 'feedback' && new URLSearchParams(location.search).get('inbox') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
     if (wantsInbox && window.frameElement?.dataset.homeToolKey === 'feedback') {
       const url = new URL(location.href); url.searchParams.delete('inbox'); history.replaceState(history.state, '', url);
       await feedbackInbox(); return;

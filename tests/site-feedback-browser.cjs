@@ -55,9 +55,16 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
       }
       await page.locator('[data-site-info]').click();
       if (page.viewportSize().width === 375) await page.locator('.luach-info-dialog').screenshot({ path: path.join(output, 'info-entry-375.png') });
-      await page.locator('[data-site-feedback]').click(); await page.locator('[data-feedback-form]').waitFor();
+      await page.locator('[data-site-feedback]').click(); await page.locator('[data-feedback-form]').waitFor();assert.equal(await page.locator('[data-feedback-view],[data-feedback-inbox-panel],.site-feedback-card').count(),0,'Info is writing-only for every account');
     };
-    const overflow = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.luach-info-content,.site-feedback-card')].every(el => el.scrollWidth <= el.clientWidth + 1)), 'No phone or inbox horizontal overflow');
+    const overflow = async (scope = page) => assert(await scope.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.luach-info-content,.site-feedback-card')].every(el => el.scrollWidth <= el.clientWidth + 1)), 'No phone or inbox horizontal overflow');
+    const openInbox = async () => {
+      await page.goto(origin + '/tools/?tool=suggestions'); await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();
+      const frame = await(await page.locator('.luach-tool-frame.is-current').elementHandle()).contentFrame();
+      await frame.locator('.site-feedback-card').first().waitFor();
+      assert.equal(await frame.locator('[data-feedback-form],[data-feedback-view]').count(),0,'The Tools inbox contains only received suggestions');
+      return frame;
+    };
     const message = 'Please keep these exact words.\nתודה <img src=x onerror=alert(1)>\n' + 'LongSuggestionWithoutSpaces'.repeat(12);
     for (const width of [320, 375, 1440]) {
       stage = 'anonymous-' + width;
@@ -128,32 +135,32 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
       stage = 'owner-' + width;
       const context = await contextFor(width, owner); page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
       await page.goto(origin + '/'); await info();
-      await page.locator('[data-feedback-view="inbox"]').click();
-      await page.locator('.site-feedback-card').first().waitFor();
-      assert.equal(await page.locator('.site-feedback-card').count(), 30);
-      assert((await page.locator('.site-feedback-message').allTextContents()).includes(message), 'Source text stays exact');
-      assert.equal(await page.locator('.site-feedback-card img,.site-feedback-card script').count(), 0, 'Comments are plain text');
-      await overflow();
-      await page.locator('.luach-info-dialog').screenshot({ path: path.join(output, 'inbox-' + width + '.png') });
-      const button = page.locator('[data-feedback-read]').first();
+      const inbox = await openInbox();
+      await inbox.locator('.site-feedback-card').first().waitFor();
+      assert.equal(await inbox.locator('.site-feedback-card').count(), 30);
+      assert((await inbox.locator('.site-feedback-message').allTextContents()).includes(message), 'Source text stays exact');
+      assert.equal(await inbox.locator('.site-feedback-card img,.site-feedback-card script').count(), 0, 'Comments are plain text');
+      await overflow(inbox);
+      await page.screenshot({ path: path.join(output, 'inbox-' + width + '.png') });
+      const button = inbox.locator('[data-feedback-read]').first();
       const read = await button.getAttribute('data-read') === 'true' ? 'false' : 'true';
       await button.scrollIntoViewIfNeeded(); const before = await button.boundingBox();
-      await button.click(); await page.waitForFunction(read => document.querySelector('[data-feedback-read]')?.dataset.read === read, read);
+      await button.click(); await inbox.waitForFunction(read => document.querySelector('[data-feedback-read]')?.dataset.read === read, read);
       const after = await button.boundingBox(); assert(Math.abs(before.y - after.y) < 2, 'Read status keeps the button in place');
-      await page.locator('[data-feedback-refresh]').click();
-      await page.waitForFunction(() => !document.querySelector('[data-feedback-refresh]')?.disabled);
-      assert.equal(await page.locator('[data-feedback-read]').first().getAttribute('data-read'), read);
-      await page.locator('[data-feedback-older]').click();
-      await page.locator('[data-feedback-newer]').waitFor();
-      assert.equal(await page.locator('.site-feedback-card').count(), 4);
-      await page.locator('[data-feedback-newer]').click(); await page.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 30);
+      await inbox.locator('[data-feedback-refresh]').click();
+      await inbox.waitForFunction(() => !document.querySelector('[data-feedback-refresh]')?.disabled);
+      assert.equal(await inbox.locator('[data-feedback-read]').first().getAttribute('data-read'), read);
+      await inbox.locator('[data-feedback-older]').click();
+      await inbox.locator('[data-feedback-newer]').waitFor();
+      assert.equal(await inbox.locator('.site-feedback-card').count(), 4);
+      await inbox.locator('[data-feedback-newer]').click(); await inbox.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 30);
       await page.evaluate(() => {
         const key = 'lakewood-commons-calendar-session-v1', oldValue = localStorage.getItem(key);
         localStorage.removeItem(key);
         window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue: null, storageArea: localStorage }));
       });
-      await page.getByText('Sign in with your owner account', { exact: false }).waitFor();
-      assert.equal(await page.locator('.site-feedback-card').count(), 0, 'Signing out clears private comments');
+      await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+      assert.equal(await page.locator('.luach-tool-frame').count(),0,'Signing out clears the received suggestions');
       checks.push(stage); await context.close();
     }
     for (const session of [owner, viewer]) {
@@ -180,10 +187,10 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     for (const width of [375, 1440]) {
       stage = 'delete-feedback-' + width;
       const context = await contextFor(width, owner); page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
-      await page.goto(origin + '/'); await info(); await page.locator('[data-feedback-view="inbox"]').click();
-      await page.locator('.site-feedback-card').first().waitFor();
-      const card = page.locator('.site-feedback-card').first(), id = await card.getAttribute('data-id');
-      const selected = page.locator('.site-feedback-card[data-id="' + id + '"]');
+      const inbox = await openInbox();
+      await inbox.locator('.site-feedback-card').first().waitFor();
+      const card = inbox.locator('.site-feedback-card').first(), id = await card.getAttribute('data-id');
+      const selected = inbox.locator('.site-feedback-card[data-id="' + id + '"]');
       const button = selected.locator('[data-feedback-delete]');
       if (width === 375) {
         const deletions = []; page.on('request', request => { if (request.method() === 'DELETE') deletions.push(request.url()); });
@@ -202,35 +209,35 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
           page.once('dialog', dialog => dialog.accept()); await button.click();
           await selected.getByText('Synthetic delete error. Please try again.', { exact: true }).waitFor();
           assert.equal(await selected.count(), 1, 'The note stays visible until deletion is acknowledged');
-          await page.waitForFunction(id => !document.querySelector('[data-feedback-delete="' + id + '"]')?.disabled, id);
+          await inbox.waitForFunction(id => !document.querySelector('[data-feedback-delete="' + id + '"]')?.disabled, id);
         }
       } else {
         assert.deepEqual((await call('/api/feedback/' + id, 'DELETE', null, owner.token)).body, { deleted: true }, 'Another device can delete the same note first');
       }
-      await button.scrollIntoViewIfNeeded(); await overflow();
-      await page.locator('.luach-info-dialog').screenshot({ path: path.join(output, 'delete-' + width + '.png') });
+      await button.scrollIntoViewIfNeeded(); await overflow(inbox);
+      await page.screenshot({ path: path.join(output, 'delete-' + width + '.png') });
       page.once('dialog', dialog => dialog.accept()); await button.click();
       await selected.waitFor({ state: 'detached' });
-      assert.equal(await page.locator('.site-feedback-card').count(), 29, 'Only the selected visible note is removed');
-      await page.locator('[data-feedback-refresh]').click();
-      await page.waitForFunction(() => !document.querySelector('[data-feedback-refresh]')?.disabled);
+      assert.equal(await inbox.locator('.site-feedback-card').count(), 29, 'Only the selected visible note is removed');
+      await inbox.locator('[data-feedback-refresh]').click();
+      await inbox.waitForFunction(() => !document.querySelector('[data-feedback-refresh]')?.disabled);
       assert.equal(await selected.count(), 0, 'Deletion survives refreshing the inbox');
       if (width === 1440) {
-        await page.locator('[data-feedback-older]').click(); await page.locator('[data-feedback-newer]').waitFor();
-        assert.equal(await page.locator('.site-feedback-card').count(), 2);
-        const oldest = await page.locator('.site-feedback-card').last().getAttribute('data-id');
+        await inbox.locator('[data-feedback-older]').click(); await inbox.locator('[data-feedback-newer]').waitFor();
+        assert.equal(await inbox.locator('.site-feedback-card').count(), 2);
+        const oldest = await inbox.locator('.site-feedback-card').last().getAttribute('data-id');
         await call('/api/feedback/' + oldest, 'DELETE', null, owner.token);
-        await page.locator('[data-feedback-refresh]').click();
-        await page.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 1 && !document.querySelector('[data-feedback-refresh]')?.disabled);
-        page.once('dialog', dialog => dialog.accept()); await page.locator('[data-feedback-delete]').click();
-        await page.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 30 && !document.querySelector('[data-feedback-newer]'));
+        await inbox.locator('[data-feedback-refresh]').click();
+        await inbox.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 1 && !document.querySelector('[data-feedback-refresh]')?.disabled);
+        page.once('dialog', dialog => dialog.accept()); await inbox.locator('[data-feedback-delete]').click();
+        await inbox.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 30 && !document.querySelector('[data-feedback-newer]'));
         const remaining = (await call('/api/feedback', 'GET', null, owner.token)).body.messages;
         for (const message of remaining.slice(1)) assert.equal((await call('/api/feedback/' + message.id, 'DELETE', null, owner.token)).status, 200);
-        await page.locator('[data-feedback-refresh]').click();
-        await page.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 1 && !document.querySelector('[data-feedback-refresh]')?.disabled);
-        page.once('dialog', dialog => dialog.accept()); await page.locator('[data-feedback-delete]').click();
-        await page.getByText('No suggestions yet.', { exact: true }).waitFor();
-        assert.equal(await page.locator('.site-feedback-card').count(), 0, 'Deleting the final note leaves a clear empty inbox');
+        await inbox.locator('[data-feedback-refresh]').click();
+        await inbox.waitForFunction(() => document.querySelectorAll('.site-feedback-card').length === 1 && !document.querySelector('[data-feedback-refresh]')?.disabled);
+        page.once('dialog', dialog => dialog.accept()); await inbox.locator('[data-feedback-delete]').click();
+        await inbox.getByText('No suggestions yet.', { exact: true }).waitFor();
+        assert.equal(await inbox.locator('.site-feedback-card').count(), 0, 'Deleting the final note leaves a clear empty inbox');
       }
       checks.push(stage); await context.close();
     }
