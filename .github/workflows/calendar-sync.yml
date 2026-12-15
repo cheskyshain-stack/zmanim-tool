@@ -7,6 +7,7 @@ on:
       - 'worker/calendar/**'
       - 'js/account-permissions.js'
       - 'tests/account-permissions*'
+      - 'tests/account-presence-service.cjs'
       - 'tests/seats-pin-exceptions.cjs'
       - 'js/calendar/simcha-*.js'
       - 'js/calendar/message-wording.js'
@@ -74,6 +75,8 @@ jobs:
         run: node tests/calendar-message-feeds.cjs
       - name: Verify independent account permissions and shared seating login
         run: node tests/account-permissions-service.cjs
+      - name: Verify owner-only last active timestamps with isolated accounts
+        run: node tests/account-presence-service.cjs
       - name: Verify restricted seating PIN exceptions and old session revocation
         run: node tests/seats-pin-exceptions.cjs
       - name: Deploy only the existing calendar service
