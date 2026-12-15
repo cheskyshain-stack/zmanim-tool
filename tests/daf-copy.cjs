@@ -85,6 +85,7 @@ const server = http.createServer((req, res) => {
         assert.equal(await campaign.locator('.luach-payment-panel:visible').count(), 0, 'Details wait for the payment-method click');
         const more = campaign.locator('.luach-campaign-more'), moreToggle = more.locator('summary');
         assert.equal(await more.getAttribute('open'), null);
+        assert(!await more.locator('p').isVisible(), 'Opening a campaign does not reveal its actual details');
         await moreToggle.scrollIntoViewIfNeeded();
         const detailBefore = await moreToggle.boundingBox(), loadsBefore = merchantLoads;
         await moreToggle.click();
@@ -97,6 +98,20 @@ const server = http.createServer((req, res) => {
         if (process.env.ARTIFACT_DIR && width === 375) await page.screenshot({ path: path.join(process.env.ARTIFACT_DIR, `campaign-details-${index}.png`), fullPage: true });
         await page.keyboard.press('Enter');
         assert.equal(await more.getAttribute('open'), null, 'Keyboard can close campaign details');
+        assert(!await more.locator('p').isVisible());
+        await moreToggle.click();
+        await toggle.click();
+        assert.equal(await more.getAttribute('open'), null, 'Closing a campaign resets its details');
+        await toggle.click();
+        assert(!await more.locator('p').isVisible(), 'Reopening a campaign requires another explicit More details click');
+        if (index === 0) {
+          await moreToggle.click();
+          await campaigns.nth(1).locator('.luach-campaign-toggle').click();
+          assert.equal(await more.getAttribute('open'), null, 'Switching campaigns resets previously opened details');
+          await toggle.click();
+          assert(!await more.locator('p').isVisible(), 'Returning to a previous campaign keeps its details collapsed');
+        }
+        assert.equal(merchantLoads, loadsBefore, 'Reopening or switching campaigns with details does not load payment forms');
         await card.click();
         const position = await toggle.evaluate(node => ({ top: node.getBoundingClientRect().top,
           cap: document.querySelector('.luach-bar').getBoundingClientRect().bottom }));
@@ -186,6 +201,7 @@ const server = http.createServer((req, res) => {
       await page.reload();
       await campaigns.first().waitFor();
       assert.equal(await page.locator('.luach-payment-tab:visible').count(),0);
+      assert.equal(await page.locator('.luach-campaign-more[open]').count(),0);
       await campaigns.first().locator('.luach-campaign-toggle').click();
       await campaigns.first().locator('[data-method="shul"]').click();
       const copy = campaigns.first().locator('.luach-copy-btn').filter({hasText:'Copy EIN'});

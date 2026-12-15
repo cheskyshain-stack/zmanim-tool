@@ -1013,11 +1013,12 @@ function wireDonateCampaigns(root) {
           const active = item === campaign && opening;
           item.querySelector('.luach-campaign-toggle').setAttribute('aria-expanded', String(active));
           item.querySelector('.luach-campaign-details').hidden = !active;
+          item.querySelector('.luach-campaign-more').open = false;
         }
         if (opening && campaign.querySelector('[data-method="card"]').getAttribute('aria-expanded') === 'true'
           && !campaign.querySelector('.luach-frame')) campaign.querySelector('.luach-give-go').click();
         fitDonationScrollRoom(root, opening ? toggle : null);
-      });
+      }, { panels: false });
       if (opening) animateDonationOpening(campaign.querySelector('.luach-campaign-details'));
     });
   }
