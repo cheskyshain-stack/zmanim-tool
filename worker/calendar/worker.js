@@ -16,6 +16,7 @@ import { MESSAGE_FEED_PATHS, messageFeedHeaders, manageMessageFeeds, readMessage
 import { audienceActor, messageAudience, statisticsAccountExcluded } from './audience.js';
 import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './print-statistics.js';
 import { feedbackSubmission, saveFeedback, feedbackInbox, feedbackSummary, markFeedback, deleteFeedback } from './site-feedback.js';
+import { recordAccountPresence } from './account-presence.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -136,6 +137,7 @@ export class CommunityCalendar extends DurableObject {
     const count = (old?.count || 0) + 1;
     await this.ctx.storage.put({ ['session:' + await hash(token)]: { userId: user.id, version: user.version, expires },
       [key]: { count, firstAt: old?.firstAt || now, lastAt: now },
+      ['account-presence:' + user.id]: { at: now },
       ['login-history:' + user.id + ':' + String(count).padStart(16, '0')]: { sequence: count, at: now, type },
       ...activityFields(type === 'account-created' && user.role === 'viewer' ? ['signIns', 'registrations'] : ['signIns'], now) });
     await scheduleCalendarAlarm(this.ctx.storage, time + 86400000);
@@ -245,9 +247,10 @@ export class CommunityCalendar extends DurableObject {
     if (url.pathname === '/api/access/activity') {
       const users = [...(await storage.list({ prefix: 'user:' })).values()];
       const stats = await storage.list({ prefix: 'login-stats:' });
+      const presence = await storage.list({ prefix: 'account-presence:' });
       return json({ users: users.map(user => {
         const history = stats.get('login-stats:' + user.id);
-        return { ...userView(user), signInCount: history?.count || 0, firstSignInAt: history?.firstAt || null, lastSignInAt: history?.lastAt || null };
+        return { ...userView(user), signInCount: history?.count || 0, firstSignInAt: history?.firstAt || null, lastSignInAt: history?.lastAt || null, lastActiveAt: presence.get('account-presence:' + user.id)?.at || null };
       }).sort((a, b) => (b.lastSignInAt || '').localeCompare(a.lastSignInAt || '') || a.name.localeCompare(b.name)) });
     }
     const id = url.pathname.slice('/api/access/activity/'.length);
@@ -258,6 +261,12 @@ export class CommunityCalendar extends DurableObject {
     const rows = await storage.list({ prefix, reverse: true, limit: 51, ...(before === null ? {} : { end: prefix + before.padStart(16, '0') }) });
     const entries = [...rows.values()].slice(0, 50);
     return json({ entries, nextBefore: rows.size > 50 ? entries.at(-1).sequence : null });
+  }
+  async recordPresence(request, user) {
+    const body = await this.body(request, 128);
+    if (Object.keys(body).length) fail('Activity uses the signed-in account and server time.');
+    await recordAccountPresence(this.ctx.storage, user.id);
+    return json({ recorded: true });
   }
   announcementHistorySince(user, url) {
     return !hasAccountPermission(user, 'messages') || url?.searchParams.get('view') === 'congregation'
@@ -645,6 +654,7 @@ export class CommunityCalendar extends DurableObject {
     if (path === '/api/announcements' || path.startsWith('/api/announcements/')) return this.announcements(request, user, url);
     if (path === '/api/phone-reminders' || path.startsWith('/api/phone-reminders/')) return this.phoneReminders(request, user, path);
     if (path === '/api/session' && method === 'GET') return json(await this.sessionInfo(user));
+    if (path === '/api/presence' && method === 'POST') return this.recordPresence(request, user);
     const toolAccess = /^\/api\/tools\/(seating|yahrzeits|tv|tvView)$/.exec(path);
     if (toolAccess && method === 'GET') {
       const tool = toolAccess[1];
