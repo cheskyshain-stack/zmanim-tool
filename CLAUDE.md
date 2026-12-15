@@ -47,8 +47,15 @@ when the phone keyboard opens. Search shows all matching contacts with dropdown
 headings hidden; clearing it restores the previous single open section and scroll
 position. Credits, privacy and nonprofit details are in
 the About & privacy disclosure below the directory.
-Info also has a Comments & suggestions button. Its form opens inside Info, with
-one required message and optional name/contact details. Visitors need no account.
+Info has an account Sign in / Sign out button above Comments & suggestions. It uses a passive
+saved-session hint, including before the full homepage loads; opening Info never pins
+a remembered account or fetches private feeds. Sign in uses the existing shared
+account page and returns to Home or Donate. Sign out revokes that session, clears
+its local sign-in and phone alerts, and immediately refreshes tools/badges. Keep the
+early Info script self-contained and lazy-load account actions from this site's own
+/js/site-account.js, never beside the analytics beacon. The Comments & suggestions
+form opens inside Info, with one required message and optional name/contact details.
+Visitors need no account to send a suggestion.
 Use the existing private service's `/api/feedback`; preserve a failed send for
 retrying with the same UUID, and acknowledge success only after the service does.
 Keep unsent text and the inbox in memory, never browser storage or a public feed.

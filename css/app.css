@@ -5946,6 +5946,11 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  :is(.luach-site-footer,.luach-info-dialog) .luach-contact-email { color:#576674; min-height:30px; text-underline-offset:3px; }
  .luach-calculation-credit { margin:16px 0 0; font:400 12px/1.65 Arial,sans-serif; color:#64707c; }
  .luach-calculation-credit a { color:#576674; text-underline-offset:3px; }
+ .luach-info-account { margin-top:8px; }
+ .luach-info-account > button { min-height:44px; padding:9px 18px; border:1px solid #d8d2c2; border-radius:10px; background:#fff; color:#142b46; font:600 14px/1.5 Arial,sans-serif; cursor:pointer; }
+ .luach-info-account > button:focus-visible { outline:2px solid #a88b43; outline-offset:2px; }
+ .luach-info-account > button:disabled { opacity:.6; cursor:wait; }
+ .luach-info-account > p { margin:8px 0 0; color:#64707c; font:400 13px/1.5 Arial,sans-serif; }
  .luach-info-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; padding:7px 15px; border:1px solid #ded8c7; border-radius:22px; background:transparent; color:#576674; font:600 13px/1.4 Arial,sans-serif; cursor:pointer; }
  .luach-info-button:hover { background:#f0ece1; border-color:#b39754; color:#142b46; }
  .is-home .luach-header-info { flex:none; margin-left:auto; border-color:#b39754; color:#fff; }
