@@ -323,7 +323,7 @@ function differsFromSchedule(a, b) {
 
 // ==== account-access.js ====
 const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-const accountReturnPath = value => ['/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/'].includes(value) ? value : '';
+const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/'].includes(value) ? value : '';
 
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
 async function requireAccountAccess(root, permission, { quiet = false } = {}) {

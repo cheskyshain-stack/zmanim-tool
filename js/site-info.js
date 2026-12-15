@@ -45,6 +45,7 @@ export const siteInfoDialogHtml = (s, legal = '') => `<dialog id="luach-info-dia
     <div class="luach-info-contact">
       ${footHtml(s)}
       <p class="luach-home-email"><a href="mailto:info@baismedrashoflakewoodcommons.org" class="luach-contact-email" aria-label="Email info@baismedrashoflakewoodcommons.org">Email the shul</a></p>
+      <div class="luach-info-account"><button type="button" data-site-account>Sign in</button><p data-site-account-status role="status" hidden></p></div>
     </div>
     <div class="site-feedback-entry"><button type="button" data-site-feedback>Comments &amp; suggestions <span aria-hidden="true">›</span></button><p data-site-feedback-error role="status" hidden></p></div>
     ${usefulContactsHtml()}
@@ -69,6 +70,27 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
   main._siteInfoWired = true;
   let trigger = null;
   let feedbackRevision = 0, disposeFeedback = null;
+  let accountTimer = null;
+  // This function is also serialized into the early homepage. Keep its hint passive.
+  const accountHint = () => {
+    for (const storage of ['sessionStorage', 'localStorage']) {
+      try {
+        const saved = JSON.parse(window[storage].getItem('lakewood-commons-calendar-session-v1') || 'null');
+        if (saved?.expires > Date.now() && /^[a-f0-9]{64}$/.test(saved.token || '')) return saved;
+      } catch { /* Info still works when browser storage is unavailable. */ }
+    }
+    return null;
+  };
+  const updateAccount = () => {
+    clearTimeout(accountTimer);
+    const button = main.querySelector('.luach-info-dialog[open] [data-site-account]');
+    if (!button) return;
+    const session = accountHint();
+    button.hidden = location.protocol === 'file:';
+    button.textContent = session ? 'Sign out' : 'Sign in';
+    if (session) accountTimer = setTimeout(updateAccount, Math.min(session.expires - Date.now() + 50, 2147483647));
+  };
+  for (const name of ['storage', 'focus', 'pageshow']) window.addEventListener(name, updateAccount);
   const fitInfoViewport = () => {
     const dialog = main.querySelector('.luach-info-dialog[open]');
     if (!dialog) return;
@@ -132,6 +154,7 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
       const search = dialog.querySelector('[data-info-search]');
       if (search.value) { search.value = ''; filterContacts(search); }
       dialog.showModal();
+      updateAccount();
       fitInfoViewport();
       dialog.querySelector('.luach-info-content').scrollTop = 0;
       main._siteInfoAfterOpen();
@@ -139,6 +162,22 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
     }
     const dialog = event.target.closest('.luach-info-dialog');
     if (!dialog) return;
+    const accountButton = event.target.closest('[data-site-account]');
+    if (accountButton) {
+      const session = accountHint();
+      if (!session) {
+        const returnPath = location.pathname === '/donate/' ? '/donate/' : '/';
+        location.assign('/messages/?return=' + encodeURIComponent(returnPath));
+        return;
+      }
+      const status = dialog.querySelector('[data-site-account-status]');
+      accountButton.disabled = true; status.hidden = true;
+      const moduleURL = new URL(location.protocol === 'file:' ? 'js/site-account.js' : '/js/site-account.js', location.href);
+      import(moduleURL.href).then(({ signOutSiteAccount }) => signOutSiteAccount(session.token)).catch(() => {
+        status.textContent = 'Could not sign out. Please try again.'; status.hidden = false;
+      }).finally(() => { accountButton.disabled = false; updateAccount(); });
+      return;
+    }
     const feedbackButton = event.target.closest('[data-site-feedback]');
     if (feedbackButton) {
       const version = ++feedbackRevision, home = dialog.querySelector('[data-site-info-home]'), panel = dialog.querySelector('[data-site-feedback-panel]');
@@ -185,6 +224,7 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
   main.addEventListener('close', event => {
     if (!event.target.matches('.luach-info-dialog')) return;
     feedbackRevision++; disposeFeedback?.(); disposeFeedback = null;
+    clearTimeout(accountTimer);
     const dialog = event.target;
     dialog.querySelector('[data-site-feedback-panel]').hidden = true;
     dialog.querySelector('[data-site-info-home]').hidden = false;
