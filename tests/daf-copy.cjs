@@ -6,6 +6,13 @@ const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '../dist');
 const live = process.env.LIVE_ORIGIN;
+const campaignDetails = [
+  'Aliyos · Hall · Ner tamid · Membership · Other',
+  'Tzorchei Yom Tov · Ravs Fund · Kimcha Dpischa · Matanos Le’evyonim · Other',
+  'Eiruv · Building Fund',
+  'A program for children.',
+  'Youth learning program for children.',
+];
 const server = http.createServer((req, res) => {
   let file = path.resolve(root, '.' + req.url.split('?')[0]);
   if (!file.startsWith(root + path.sep)) { res.statusCode = 403; return res.end(); }
@@ -29,11 +36,15 @@ const server = http.createServer((req, res) => {
       await context.addInitScript(() => {
         try { localStorage.setItem('zmanim-nocount', '1'); } catch {}
       });
+      let merchantLoads = 0;
       // Check our embed lifecycle with an inert merchant form, without sending any payment data.
       await context.route('**/*', route => {
         const url = route.request().url();
         if (url.startsWith(origin + '/')) return route.continue();
-        if (url.startsWith('https://secure.cardknox.com/')) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><label>Name <input id="donor-name"></label>' });
+        if (url.startsWith('https://secure.cardknox.com/')) {
+          merchantLoads++;
+          return route.fulfill({ contentType: 'text/html', body: '<!doctype html><label>Name <input id="donor-name"></label>' });
+        }
         return route.abort();
       });
       const page = await context.newPage();
@@ -47,6 +58,8 @@ const server = http.createServer((req, res) => {
         ['Bais Medrash', 'Ravs Fund', 'Eiruv / Building Fund', 'Neileich', 'Keren Zichron Zechariah']);
       assert.equal(await page.locator('.luach-campaign-toggle[aria-expanded="true"]').count(), 0);
       assert.equal(await page.locator('.luach-payment-tab:visible').count(), 0, 'Payment choices start collapsed');
+      assert.equal(await page.locator('.luach-campaign-more:visible').count(), 0, 'More details adds nothing to the collapsed campaign rows');
+      assert.equal(await page.locator('.luach-campaign-more[open]').count(), 0, 'Campaign descriptions start hidden');
       assert.equal(await page.locator('.luach-frame').count(), 0, 'No merchant forms load before a method is selected');
       assert.equal(await page.locator('[data-method="zelle"]').count(), 1);
       assert.equal(await campaigns.nth(1).locator('[data-method="zelle"],.is-zelle').count(), 0, 'Ravs Fund Zelle is temporarily unavailable');
@@ -70,6 +83,20 @@ const server = http.createServer((req, res) => {
         assert.equal(await page.locator('.luach-campaign-toggle[aria-expanded="true"]').count(), 1);
         assert.equal(await page.locator('.luach-payment-tab:visible').count(), index === 3 ? 3 : 2);
         assert.equal(await campaign.locator('.luach-payment-panel:visible').count(), 0, 'Details wait for the payment-method click');
+        const more = campaign.locator('.luach-campaign-more'), moreToggle = more.locator('summary');
+        assert.equal(await more.getAttribute('open'), null);
+        await moreToggle.scrollIntoViewIfNeeded();
+        const detailBefore = await moreToggle.boundingBox(), loadsBefore = merchantLoads;
+        await moreToggle.click();
+        assert.equal(await more.locator('p').innerText(), campaignDetails[index]);
+        assert(await more.locator('p').isVisible());
+        assert.equal(merchantLoads, loadsBefore, 'Reading campaign details never loads a merchant page');
+        assert((await moreToggle.boundingBox()).height >= 44);
+        assert(Math.abs((await moreToggle.boundingBox()).y - detailBefore.y) < 2, 'More details keeps its control in place');
+        assert(await moreToggle.evaluate(node => node === document.activeElement));
+        if (process.env.ARTIFACT_DIR && width === 375) await page.screenshot({ path: path.join(process.env.ARTIFACT_DIR, `campaign-details-${index}.png`), fullPage: true });
+        await page.keyboard.press('Enter');
+        assert.equal(await more.getAttribute('open'), null, 'Keyboard can close campaign details');
         await card.click();
         const position = await toggle.evaluate(node => ({ top: node.getBoundingClientRect().top,
           cap: document.querySelector('.luach-bar').getBoundingClientRect().bottom }));
@@ -83,6 +110,10 @@ const server = http.createServer((req, res) => {
         assert.match(await campaign.locator('.luach-frame-where').innerText(), /secure\.cardknox\.com/);
         await frame.locator('#donor-name').fill('Preserved ' + title);
         await campaign.locator('iframe').evaluate(node => window.savedDonationFrame = node);
+        await moreToggle.click();
+        await moreToggle.click();
+        assert.equal(await frame.locator('#donor-name').inputValue(), 'Preserved ' + title, 'Reading details preserves entered donor fields');
+        assert(await campaign.locator('iframe').evaluate(node => node === window.savedDonationFrame));
         await daf.click();
         const dafPanel = campaign.locator('.luach-payment-panel:not([hidden])');
         assert.equal(await dafPanel.count(), 1);
@@ -183,7 +214,7 @@ const server = http.createServer((req, res) => {
         assert(Math.abs(top - 72) < 2);
         await page.screenshot({path:path.join(process.env.ARTIFACT_DIR,'neileich-zelle-screen.png')});
       }
-      results.push({width,height,layouts,clipboard:'EIN once, Zelle and retry verified',forms:'all five, method switching retains entries'});
+      results.push({width,height,layouts,details:'optional copy, keyboard, no scroll or merchant load; entered fields retained',clipboard:'EIN once, Zelle and retry verified',forms:'all five, method switching retains entries'});
       await context.close();
     }
     assert.deepEqual(errors, []);

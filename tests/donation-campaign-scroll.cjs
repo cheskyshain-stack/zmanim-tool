@@ -103,6 +103,8 @@ const server = http.createServer((req, res) => {
       await page.locator('main.is-home').waitFor();
       await page.waitForTimeout(450);
       assert.equal(await page.evaluate(()=>scrollY),0,'Navigation cancels any pending donation scroll');
+      const announcement = page.locator('.luach-announce[open]');
+      if (await announcement.count()) await announcement.getByRole('button', {name:'Close',exact:true}).click();
       await page.locator('.luach-item[href="/donate/"]').click();
       await page.locator('.luach-campaign-toggle').first().waitFor();
       assert.equal(await page.locator('.luach-payment-tab:visible').count(),0);

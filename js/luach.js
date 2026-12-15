@@ -239,7 +239,8 @@ const giveIcon = (key, cls) =>
  *  instead, and this list is that page. Adding a way, or filling one in, is a line here.
  *
  *  The page starts with collapsed campaigns. Each campaign reveals only its accepted
- *  payment methods; selecting one then reveals the form or recipient details below it.
+ *  payment methods and an optional More details disclosure. Its local copy never loads
+ *  a merchant form; selecting a payment method reveals that form or recipient details.
  *  What is inside differs by way:
  *
  *  `accounts` is one or more payment pages, which is what the card and ACH way holds: the
@@ -316,7 +317,7 @@ const DONATE = {
       accounts: [
         {
           title: 'Bais Medrash',
-
+          moreDetails: 'Aliyos · Hall · Ner tamid · Membership · Other',
           href: 'https://secure.cardknox.com/bmoflakewoodcommons1',
           funds: [
             { label: 'Aliyos', icon: 'book' },
@@ -334,21 +335,24 @@ const DONATE = {
         },
         {
           title: 'Ravs Fund',
+          moreDetails: 'Tzorchei Yom Tov · Ravs Fund · Kimcha Dpischa · Matanos Le’evyonim · Other',
           // Zelle is temporarily paused. Restore only when the user requests it.
           href: 'https://secure.cardknox.com/ravsfundtzorcheishchuna',
         },
         {
           title: 'Eiruv / Building Fund',
+          moreDetails: 'Eiruv · Building Fund',
           href: 'https://secure.cardknox.com/lckerenhabinyan',
         },
         {
           title: 'Neileich',
+          moreDetails: 'A program for children.',
           zelle: 'donations@neileich.org',
           href: 'https://secure.cardknox.com/neileich',
           websiteHref: 'https://www.neileich.org/',
           websiteLabel: 'Visit Neileich\u2019s full website',
         },
-        { title: 'Keren Zichron Zechariah', href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
+        { title: 'Keren Zichron Zechariah', moreDetails: 'Youth learning program for children.', href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
       ],
     },
     {
@@ -840,6 +844,7 @@ function donateAccountHtml(acc, index) {
       <div class="luach-payment-tabs" role="group" aria-label="Payment method for ${escAttr(acc.title)}" style="--payment-methods:${ways.length}">
           ${ways.map(way => donateTabHtml(way, prefix)).join('')}
       </div>
+      <details class="luach-campaign-more"><summary>More details ${giveIcon('chev', 'luach-campaign-more-arrow')}</summary><p>${escAttr(acc.moreDetails)}</p></details>
       ${ways.map(way => donateWayHtml(way, prefix, acc)).join('')}
     </div>
   </div>`;
@@ -989,6 +994,16 @@ function wireDonateCampaigns(root) {
   for (const campaign of campaigns) {
     wireDonateTabs(campaign);
     const toggle = campaign.querySelector('.luach-campaign-toggle');
+    const more = campaign.querySelector('.luach-campaign-more');
+    more.querySelector('summary').addEventListener('click', event => {
+      event.preventDefault();
+      donationScrollCleanup?.();
+      donationOpeningCleanup?.();
+      keepPosition(root, () => {
+        more.open = !more.open;
+        fitDonationScrollRoom(root, toggle);
+      }, { panels: false });
+    });
     toggle.addEventListener('click', () => {
       donationScrollCleanup?.();
       donationOpeningCleanup?.();
