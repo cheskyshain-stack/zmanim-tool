@@ -145,11 +145,10 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
       const search = dialog.querySelector('.luach-info-search'), content = dialog.querySelector('.luach-info-content'), top = content.scrollTop;
       const error = dialog.querySelector('[data-site-feedback-error]');
       feedbackButton.disabled = true; error.hidden = true;
-      // Resolve beside the page's module so the same action works in the early
-      // homepage opening script and nested routes.
-      const moduleBase = document.querySelector('script[type="module"][src]')?.src
-        || new URL(location.protocol === 'file:' ? 'js/luach.js' : '/js/luach.js', document.baseURI).href;
-      import(new URL('site-feedback.js', moduleBase).href).then(({ mountSiteFeedback }) => {
+      // The first module can be the analytics beacon on another origin. Always
+      // load our form from this site, including before the full app has loaded.
+      const moduleURL = new URL(location.protocol === 'file:' ? 'js/site-feedback.js' : '/js/site-feedback.js', location.href);
+      import(moduleURL.href).then(({ mountSiteFeedback }) => {
         if (!dialog.open || feedbackRevision !== version) return;
         home.hidden = true; search.hidden = true; panel.hidden = false; content.scrollTop = 0;
         const back = () => {
