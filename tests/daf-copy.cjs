@@ -10,8 +10,8 @@ const campaignDetails = [
   'Aliyos · Hall · Ner tamid · Membership · Other',
   'Tzorchei Yom Tov · Ravs Fund · Kimcha Dpischa · Matanos Le’evyonim · Other',
   'Eiruv · Building Fund',
-  'A program for children.',
-  'Youth learning program for children.',
+  'Community programs for our youth',
+  'Learning programs for our youth',
 ];
 const server = http.createServer((req, res) => {
   let file = path.resolve(root, '.' + req.url.split('?')[0]);

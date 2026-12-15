@@ -346,13 +346,13 @@ const DONATE = {
         },
         {
           title: 'Neileich',
-          moreDetails: 'A program for children.',
+          moreDetails: 'Community programs for our youth',
           zelle: 'donations@neileich.org',
           href: 'https://secure.cardknox.com/neileich',
           websiteHref: 'https://www.neileich.org/',
           websiteLabel: 'Visit Neileich\u2019s full website',
         },
-        { title: 'Keren Zichron Zechariah', moreDetails: 'Youth learning program for children.', href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
+        { title: 'Keren Zichron Zechariah', moreDetails: 'Learning programs for our youth', href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
       ],
     },
     {
