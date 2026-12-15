@@ -194,15 +194,18 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
     }
   };
   const storage = event => { if (calendarSessionWasCleared(event)) { calendarSession(null); clearPrivate(); } else checkSession(); };
+  const activate = () => { if (view === 'inbox') void loadInbox(); };
   host.addEventListener('click', click); form.addEventListener('submit', submit);
   form.elements.message.addEventListener('input', () => form.elements.message.setCustomValidity(''));
   window.addEventListener('storage', storage); window.addEventListener('focus', checkSession); window.addEventListener('pageshow', checkSession);
+  window.addEventListener('home-tool-activate', activate);
   const timer = setInterval(checkSession, 30000);
   selectView(view);
   function dispose() {
     if (disposed) return;
     disposed = true; cancelRequests(); clearInterval(timer);
     window.removeEventListener('storage', storage); window.removeEventListener('focus', checkSession); window.removeEventListener('pageshow', checkSession);
+    window.removeEventListener('home-tool-activate', activate);
     host.removeEventListener('click', click); form.removeEventListener('submit', submit); host.replaceChildren();
   }
   return dispose;

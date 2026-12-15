@@ -13,7 +13,7 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     if (file !== root && !file.startsWith(root + path.sep)) return res.writeHead(403).end();
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!fs.existsSync(file)) return res.writeHead(404).end();
-    res.setHeader('Content-Type', ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg' })[path.extname(file)] || 'application/octet-stream');
+    res.setHeader('Content-Type', ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg' })[path.extname(file)] || 'application/octet-stream');
     res.end(fs.readFileSync(file));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -47,6 +47,7 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
     const countIs = async number => {
       await page.waitForFunction(number => document.querySelector('[data-site-info]')?.getAttribute('aria-label') === `Info, ${number} unread suggestion${number === 1 ? '' : 's'}`, number);
       assert.equal(await page.locator('[data-site-info] .site-feedback-count').innerText(), number > 99 ? '99+' : String(number));
+      assert.equal(await page.locator('[data-home-tools] .site-feedback-count').innerText(), number > 99 ? '99+' : String(number), 'The homepage My tools link shows suggestions before the inbox opens');
     };
     const overflow = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.luach-info-content')].every(el => el.scrollWidth <= el.clientWidth + 1)), 'No horizontal overflow');
     for (const width of [320, 375, 1440]) {
@@ -99,6 +100,36 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
         await page.locator('[name=message]').fill('Synthetic owner note'); await page.locator('[type=submit]').click();
         expected++; await countIs(expected);
       }
+      checks.push(stage); await context.close();
+    }
+    stage = 'tools-navigation';
+    {
+      const context = await contextFor(375, owner); page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));
+      const toolsCountIs = async number => {
+        await page.waitForFunction(number => document.querySelector('[data-tools-feedback]')?.getAttribute('aria-label') === `Comments and suggestions, ${number} unread suggestion${number === 1 ? '' : 's'}`, number);
+        assert.equal(await page.locator('[data-tools-feedback] .site-feedback-count').innerText(), String(number));
+      };
+      await openHome(); await countIs(expected);
+      assert.equal((await call('/api/feedback', 'POST', { id: randomUUID(), message: 'Suggestion just before entering My tools' })).status, 201); expected++;
+      await page.locator('[data-home-tools]').click(); await toolsCountIs(expected);
+      assert.equal((await call('/api/feedback/summary', 'GET', null, owner.token)).body.unread, expected, 'The menu count does not mark notes read');
+      await overflow(); await page.screenshot({ path: path.join(output, 'my-tools-unread-375.png') });
+      const id = randomUUID(), text = 'New suggestion after My tools was opened';
+      assert.equal((await call('/api/feedback', 'POST', { id, message: text })).status, 201); expected++;
+      await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await toolsCountIs(expected);
+      await page.locator('[data-tools-feedback]').click(); await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();
+      const inbox = page.frameLocator('.luach-tool-frame.is-current'); await inbox.getByText(text, { exact: true }).waitFor();
+      assert.equal((await call('/api/feedback/summary', 'GET', null, owner.token)).body.unread, expected, 'Opening the prepared inbox keeps notes unread');
+      await inbox.locator('[data-feedback-read="' + id + '"]').click(); expected--; await toolsCountIs(expected);
+      await page.getByRole('link', { name: 'Back to My tools', exact: true }).click(); await toolsCountIs(expected);
+      // A direct inbox entry has no parent menu badge until the owner goes back.
+      await page.goto(origin + '/tools/?tool=suggestions'); await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();
+      const direct = page.frameLocator('.luach-tool-frame.is-current');
+      const unread = direct.locator('[data-feedback-read][data-read="false"]').first(); await unread.waitFor();
+      const deleting = await unread.getAttribute('data-feedback-read'); page.once('dialog', dialog => dialog.accept());
+      await direct.locator('[data-feedback-delete="' + deleting + '"]').click(); await direct.locator('[data-id="' + deleting + '"]').waitFor({ state: 'detached' }); expected--;
+      await page.getByRole('link', { name: 'Back to My tools', exact: true }).click(); await toolsCountIs(expected);
+      await page.getByRole('link', { name: 'Back to Home', exact: true }).click(); await countIs(expected);
       checks.push(stage); await context.close();
     }
     stage = 'pinned-viewer-account';
