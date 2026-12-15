@@ -7,6 +7,7 @@
 // Each of the three pages has an address of its own: /week/, /chart/, /donate/. They are
 // real files, written by build-offline.py out of this page, which is what a static host
 // needs in place of a rewrite rule. See the routing block near the bottom of this file.
+import './account-presence.js';
 import { loadPublished } from './publish.js';
 import { hebrewLang, escAttr } from './util.js';
 import { resolveSettings } from './settings.js';

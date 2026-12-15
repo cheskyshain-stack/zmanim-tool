@@ -370,6 +370,47 @@ function watchAccountAccess(root, permission, account, onLost) {
   return stop;
 }
 
+// ==== account-presence.js ====
+/** A visible signed-in page reports only its account's latest visit, never a page history. */
+function installAccountPresence() {
+  if (typeof window === 'undefined' || location.protocol === 'file:' || window.top !== window) return () => {};
+  let stopped = false, timer = null, pending = null, token = '', lastSent = 0;
+  const session = () => calendarSession() || rememberedCalendarSession();
+  const visible = () => !stopped && !document.prerendering && document.visibilityState === 'visible'
+    && !new URLSearchParams(location.search).has('website-preview')
+    && !['setup', 'invite'].some(key => new URLSearchParams(location.hash.slice(1)).has(key));
+  const schedule = () => { clearTimeout(timer); if (visible() && session()) timer = setTimeout(check, Math.max(1000, 60000 - (Date.now() - lastSent))); };
+  async function check() {
+    clearTimeout(timer);
+    const current = session()?.token || '';
+    if (current !== token) { pending?.abort(); pending = null; token = current; lastSent = 0; }
+    if (!token || !visible()) { pending?.abort(); pending = null; return; }
+    if (pending) return;
+    if (Date.now() - lastSent < 60000) { schedule(); return; }
+    const requested = token, abort = new AbortController(); pending = abort; lastSent = Date.now();
+    const active = () => visible() && !abort.signal.aborted && session()?.token === requested;
+    try {
+      const endpoint = await calendarConfig();
+      if (!endpoint || !active()) return;
+      await fetch(endpoint + '/api/presence', { method: 'POST', headers: { Authorization: 'Bearer ' + requested, 'Content-Type': 'application/json' }, body: '{}', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]) });
+    } catch { /* Activity recording must never prevent opening or using the website. */ }
+    finally { if (pending === abort) pending = null; schedule(); }
+  }
+  for (const name of ['focus', 'pageshow', 'storage', 'popstate']) window.addEventListener(name, check);
+  for (const name of ['visibilitychange', 'prerenderingchange']) document.addEventListener(name, check);
+  const stop = () => {
+    stopped = true; clearTimeout(timer); pending?.abort();
+    for (const name of ['focus', 'pageshow', 'storage', 'popstate']) window.removeEventListener(name, check);
+    for (const name of ['visibilitychange', 'prerenderingchange']) document.removeEventListener(name, check);
+    window.removeEventListener('pagehide', hide);
+  };
+  const hide = event => { if (event.persisted) { clearTimeout(timer); pending?.abort(); pending = null; } else stop(); };
+  window.addEventListener('pagehide', hide);
+  void check(); return stop;
+}
+
+installAccountPresence();
+
 // ==== zmanim/solar.js ====
 // Solar position core, ported 1:1 from the workbook's calc* LAMBDA functions
 // (Lakewood Commons Zmanim tables.xlsx, FUNCTIONS sheet / defined names).
@@ -4505,16 +4546,17 @@ function toolPageIsActive() {
 
 // ==== ui/calendar-activity.js ====
 async function openCalendarActivity({ dialog, timeZone }) {
-  const view = dialog('<p>Successful sign-ins recorded since tracking was enabled. Earlier sign-ins were not recorded.</p><div data-cal-activity-accounts>Loading sign-in history…</div><p class="cal-error" role="status"></p><button type="button" data-cal-activity-retry hidden>Try again</button>');
+  const view = dialog('<p>Successful sign-ins recorded since tracking was enabled. Earlier sign-ins were not recorded.</p><p>Last active shows recorded visits while signed in. Earlier visits were not recorded.</p><div data-cal-activity-accounts>Loading sign-in history…</div><p class="cal-error" role="status"></p><button type="button" data-cal-activity-retry hidden>Try again</button>');
   view.title('Sign-in history');
   const content = view.el.querySelector('[data-cal-activity-accounts]'), status = view.el.querySelector('[role=status]');
   const retry = view.el.querySelector('[data-cal-activity-retry]');
   const when = value => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
+  const lastActive = account => account.lastActiveAt ? `<time data-cal-last-active datetime="${escAttr(account.lastActiveAt)}">${escText(when(account.lastActiveAt))}</time>` : '<span data-cal-last-active>Not recorded yet</span>';
   async function load() {
     retry.disabled = true;
     try {
       const value = await calendarRequest('/api/access/activity'); if (!view.el.isConnected) return;
-      content.innerHTML = value.users.map(account => `<article class="cal-activity-account"><header><strong dir="auto">${escText(account.name)}</strong><span>${account.active ? account.pending ? 'Invitation pending' : account.role === 'owner' ? 'Owner' : account.role === 'editor' ? 'Calendar editor' : 'Viewer' : 'Access removed'}</span></header><p>${escText(account.email)}</p><p><strong>${account.signInCount}</strong> recorded sign-ins${account.lastSignInAt ? ` · Last: ${escText(when(account.lastSignInAt))}` : ''}</p>${account.signInCount ? `<button type="button" data-cal-account-history="${escAttr(account.id)}">View sign-ins for ${escText(account.name)}</button><div data-cal-account-signins hidden><ol></ol><button type="button" data-cal-signins-more hidden>Load older sign-ins</button><p class="cal-error" role="status"></p></div>` : ''}</article>`).join('');
+      content.innerHTML = value.users.map(account => `<article class="cal-activity-account"><header><strong dir="auto">${escText(account.name)}</strong><span>${account.active ? account.pending ? 'Invitation pending' : account.role === 'owner' ? 'Owner' : account.role === 'editor' ? 'Calendar editor' : 'Viewer' : 'Access removed'}</span></header><p>${escText(account.email)}</p><p><strong>Last active:</strong> ${lastActive(account)}</p><p><strong>${account.signInCount}</strong> recorded sign-ins${account.lastSignInAt ? ` · Last sign-in: ${escText(when(account.lastSignInAt))}` : ''}</p>${account.signInCount ? `<button type="button" data-cal-account-history="${escAttr(account.id)}">View sign-ins for ${escText(account.name)}</button><div data-cal-account-signins hidden><ol></ol><button type="button" data-cal-signins-more hidden>Load older sign-ins</button><p class="cal-error" role="status"></p></div>` : ''}</article>`).join('');
       status.textContent = ''; retry.hidden = true;
       content.querySelectorAll('[data-cal-account-history]').forEach(button => {
         const details = button.nextElementSibling, list = details.querySelector('ol'), more = details.querySelector('button'), error = details.querySelector('[role=status]');
@@ -28265,6 +28307,32 @@ function renderWebsitePreview(container) {
 const Z = { sunrise, sunset, sunriseElev, sunsetElev, solarNoon, dstLocal, minchaGedola, minchaGedola30MinAfterChatzos, minchaGedolaLechumra, minchaGedolaMGA16_1, minchaKetana, samuchLeminchaKetana, plagHamincha, plagHaminchaCustom, sofZmanShmaGRA, sofZmanShmaMGA72, sofZmanTfilaGRA, alos16_1, misheyakir10_2, tzais50, tzais60, tzais72, tzaisGeonim8_5, tzais16_1, alos72 };
 
 // ==== app.js ====
+import './account-presence.js';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const state = loadState();
 let tables = null;
 let currentTab = 'home';

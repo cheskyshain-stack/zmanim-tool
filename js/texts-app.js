@@ -1,5 +1,6 @@
 // Schedule messages use the same account as Shul Updates, with owner-assigned access.
 
+import './account-presence.js';
 import { loadState } from './storage.js';
 import { resolveSettings } from './settings.js';
 import { loadTables, showDataError } from './data-loader.js';

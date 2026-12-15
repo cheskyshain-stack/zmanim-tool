@@ -1,3 +1,4 @@
+import './account-presence.js';
 import { renderCalendar } from './ui/calendar-view.js';
 import { resolveSettings } from './settings.js';
 import { buildAutomaticCharts } from './publish.js';

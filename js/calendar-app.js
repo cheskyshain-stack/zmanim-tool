@@ -1,3 +1,4 @@
+import './account-presence.js';
 import { resolveSettings } from './settings.js';
 import { renderCalendar } from './ui/calendar-view.js';
 import { refreshCalendarPhoneReminderWorker } from './ui/calendar-phone-reminders.js';
