@@ -43,7 +43,7 @@ export function installHomeTools(main) {
     if (isPage()) draw();
   }
   function row(task) {
-    return `<a class="luach-tool-link" href="${escAttr(task.url)}">${icon(task.key)}<span>${escText(task.label)}</span><span class="luach-tool-arrow" aria-hidden="true">›</span></a>`;
+    return `<a class="luach-tool-link"${task.key === 'feedback' ? ' data-tools-feedback' : ''} href="${escAttr(task.url)}">${icon(task.key)}<span>${escText(task.label)}</span><span class="luach-tool-arrow" aria-hidden="true">›</span></a>`;
   }
   function draw() {
     const signature = JSON.stringify([token,user?.id,user?.name,user?.role,user?.permissions,pageURL,!user && !!pending]);

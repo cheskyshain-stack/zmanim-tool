@@ -54,8 +54,18 @@ retrying with the same UUID, and acknowledge success only after the service does
 Keep unsent text and the inbox in memory, never browser storage or a public feed.
 The existing owner login reveals an Inbox choice in this panel and a Comments &
 suggestions entry in My tools. Editors and viewers do
-not get inbox access. On the congregation site, the owner's Info button, Comments
-& suggestions entry and Inbox choice show the unread suggestion count. Fetch only
+not get inbox access. On the congregation site, the owner's Info button, homepage
+My tools link, Comments & suggestions tool entry and Info form's Inbox choice show
+the unread suggestion count. Keep the count visible before the owner opens the inbox.
+Bridge feedback-change events from the active tool frame to its parent, so marking
+notes read or deleting them updates the navigation immediately. Hidden prepared tools
+must not send these events to the parent. A direct inbox visit with no parent badge
+target invalidates the refresh interval, so returning to My tools obtains fresh counts.
+Refresh a prepared suggestions inbox on activation so a newly badged note is visible
+when the owner opens it. Opening or preparing the inbox still never marks notes read.
+Entering My tools or returning Home obtains a fresh count even within the normal
+polling interval, so a note received just before navigation is not missed.
+Fetch only
 the owner-only `/api/feedback/summary` aggregate, keeping the count in memory.
 Read a valid tab login or remembered login without pinning the remembered account
 into the homepage's tab merely to count suggestions.

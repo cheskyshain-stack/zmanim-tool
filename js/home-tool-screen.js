@@ -126,6 +126,9 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
       doc.documentElement.classList.add('home-tool-document');
       doc.documentElement.classList.toggle('home-tool-access',['access','feedback'].includes(task.key));
       const style = doc.createElement('style'); style.textContent = embeddedStyle; doc.head.append(style);
+      doc.defaultView.addEventListener('site-feedback-changed', () => {
+        if (current(entry) && active === entry) window.dispatchEvent(new Event('site-feedback-changed'));
+      });
       doc.addEventListener('click', event => {
         if (active !== entry) return;
         if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;

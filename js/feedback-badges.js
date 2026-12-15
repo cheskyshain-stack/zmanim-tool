@@ -1,11 +1,11 @@
 import { calendarConfig, calendarSession, calendarSessionWasCleared, rememberedCalendarSession } from './calendar/api.js';
 
-const buttons = '[data-site-info], [data-site-feedback], [data-feedback-view="inbox"]';
+const targets = '[data-site-info], [data-site-feedback], [data-feedback-view="inbox"], [data-home-tools], [data-tools-feedback]';
 const interval = 60000;
 
 /** Only verified aggregate counts live in memory. The form itself stays lazy-loaded. */
 export function installFeedbackBadges(main) {
-  let token = null, unread = null, pending = null, lastAttempt = 0, disposed = false;
+  let token = null, unread = null, pending = null, lastAttempt = 0, navigationTarget = null, disposed = false;
   const labels = new WeakMap();
   const ownerToken = () => {
     if (disposed || document.prerendering) return null;
@@ -17,11 +17,11 @@ export function installFeedbackBadges(main) {
     const current = ownerToken();
     if (current === token) return;
     pending?.abort(); pending = null;
-    token = current; unread = null; lastAttempt = 0;
+    token = current; unread = null; lastAttempt = 0; navigationTarget = null;
   };
   const render = () => {
     checkAccount();
-    main.querySelectorAll(buttons).forEach(button => {
+    main.querySelectorAll(targets).forEach(button => {
       let badge = button.querySelector('.site-feedback-count');
       if (!(unread > 0) || !token) {
         badge?.remove();
@@ -36,11 +36,11 @@ export function installFeedbackBadges(main) {
       if (!badge) {
         badge = document.createElement('span');
         badge.className = 'site-feedback-count'; badge.setAttribute('aria-hidden', 'true');
-        button.insertBefore(badge, button.matches('[data-site-feedback]') ? button.lastElementChild : null);
+        button.insertBefore(badge, button.matches('[data-site-feedback],[data-home-tools],[data-tools-feedback]') ? button.lastElementChild : null);
       }
       const text = unread > 99 ? '99+' : String(unread);
       if (badge.textContent !== text) badge.textContent = text;
-      const name = button.matches('[data-site-info]') ? 'Info' : button.matches('[data-site-feedback]') ? 'Comments and suggestions' : 'Inbox';
+      const name = button.matches('[data-site-info]') ? 'Info' : button.matches('[data-home-tools]') ? 'My tools' : button.matches('[data-site-feedback],[data-tools-feedback]') ? 'Comments and suggestions' : 'Inbox';
       const label = `${name}, ${unread} unread suggestion${unread === 1 ? '' : 's'}`;
       if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
     });
@@ -48,7 +48,12 @@ export function installFeedbackBadges(main) {
   const refresh = async (force = false) => {
     if (disposed) return;
     render();
-    if (!token || document.prerendering || document.visibilityState === 'hidden' || !main.querySelector(buttons)) return;
+    const nextTarget = main.querySelector('[data-home-tools],[data-tools-feedback]');
+    if (navigationTarget !== nextTarget) {
+      navigationTarget = nextTarget;
+      if (nextTarget) { pending?.abort(); pending = null; lastAttempt = 0; }
+    }
+    if (!token || document.prerendering || document.visibilityState === 'hidden' || !main.querySelector(targets)) return;
     if (pending || (!force && Date.now() - lastAttempt < interval)) return;
     const requestedToken = token, abort = new AbortController();
     pending = abort; lastAttempt = Date.now();
@@ -75,7 +80,7 @@ export function installFeedbackBadges(main) {
       if (!disposed) render();
     }
   };
-  const changed = () => { pending?.abort(); pending = null; void refresh(true); };
+  const changed = () => { pending?.abort(); pending = null; lastAttempt = 0; void refresh(true); };
   const resume = () => { void refresh(true); };
   const storage = event => {
     if (calendarSessionWasCleared(event)) calendarSession(null);
