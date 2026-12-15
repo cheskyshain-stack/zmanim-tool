@@ -1448,7 +1448,8 @@ Export/Import in Settings moves it between devices.
   Opening a campaign closes the others, reveals Card · ACH and DAF, and reveals Zelle
   only for Neileich while Ravs Fund Zelle is temporarily paused. Each open campaign also
   has a small More details disclosure below its payment choices. Its plain text starts
-  hidden and shows only the approved payment-page purposes: Bais Medrash has Aliyos,
+  hidden and resets to collapsed when closing, reopening or switching campaigns. Only
+  an explicit More details click reveals it. It shows the approved payment-page purposes: Bais Medrash has Aliyos,
   Hall, Ner tamid, Membership and Other; Ravs Fund has Tzorchei Yom Tov, Ravs Fund,
   Kimcha Dpischa, Matanos Le’evyonim and Other; Eiruv / Building Fund has Eiruv and
   Building Fund. Neileich says “A program for children.” and Keren Zichron Zechariah
