@@ -1,3 +1,4 @@
+import './account-presence.js';
 import { calendarCompactDayFacts, fitCalendarDayFacts } from './ui/calendar-day-facts.js';
 import { calendarMonth, calendarStepMonth, calendarSerial, calendarISO } from './calendar/model.js';
 import { loadTables } from './data-loader.js';

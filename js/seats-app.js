@@ -1,3 +1,4 @@
+import './account-presence.js';
 import { openCmykPdf } from './ui/cmyk-pdf.js';
 import { escAttr, escText } from './util.js';
 import { keepPosition } from './ui/keep-position.js';

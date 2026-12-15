@@ -1741,6 +1741,20 @@ in the main admin's device preview, where it provides backup and restore control
 
 Calendar access offers an owner-only Sign-in history list with every account's
 name, email, successful sign-in count, first/last sign-in and paginated timestamps.
+It also shows Last active, the latest recorded signed-in visit, in the shul time zone.
+Only the owner-only /api/access/activity report exposes lastActiveAt. Keep it out of
+ordinary session/user responses and all member-facing pages. A missing timestamp says
+Not recorded yet; never invent earlier visits from old sign-in times. Successful
+new sign-ins count as visits. The separate authenticated POST /api/presence accepts
+only an empty object and derives the account and timestamp from the verified session
+and server clock. Store one timestamp per account, coalescing writes to once per minute.
+Visible top-level pages report on entry/return and once per minute while visible.
+Guests, expired sessions, hidden/prepared pages, tool iframes, website previews and file
+mode do not report. Keep remembered logins passive and capture the chosen account token.
+This timestamp is independent of site statistics, exclusions, message reads and sign-in
+totals. No paths, locations, IP addresses or visit history are stored for this feature.
+Deploy the service before the client. Verify with isolated account-presence service
+and browser checks; never create production activity fixtures.
 Account creation and invitation acceptance create the first recorded sign-in.
 GET session checks, page refreshes and failed passwords must not increase counts.
 Keep removed accounts' history and distinguish unrecorded earlier activity from
