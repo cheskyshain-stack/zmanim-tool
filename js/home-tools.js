@@ -33,7 +33,7 @@ export function installHomeTools(main) {
   const currentToken = () => disposed || document.prerendering || new URLSearchParams(location.search).has('website-preview') ? '' : (calendarSession() || rememberedCalendarSession())?.token || '';
   const allowed = task => !!user && (['access','feedback'].includes(task.key) ? user.role === 'owner' : hasAccountPermission(user,task.key));
   const available = () => tasks.some(allowed);
-  const navigate = url => { const link = document.createElement('a'); link.href = url; document.body.append(link); link.click(); link.remove(); };
+  const navigate = (url, back = false) => { const link = document.createElement('a'); link.href = url; if (back) link.dataset.toolsReturn = ''; document.body.append(link); link.click(); link.remove(); };
   const isPage = () => page?.isConnected && main.classList.contains('is-tools');
   function leave() { screen?.clear(); screen = null; page = null; drawn = ''; }
   function paint() {
@@ -98,7 +98,7 @@ export function installHomeTools(main) {
     page.innerHTML = '<header class="luach-tools-page-bar"><a data-tools-back href="/">‹ Home</a><h1>My tools</h1><a data-tools-home href="/" hidden>Home</a></header><div data-tools-menu><p role="status">Checking your access…</p></div><section data-tool-screen inert aria-hidden="true" aria-label="Selected tool"></section>';
     main.replaceChildren(page);
     screen = createHomeToolScreen(page,{
-      onBack:() => navigate('/tools/'), onHome:() => navigate('/'), onNavigate:url => navigate(url.href),
+      onBack:() => navigate('/tools/', true), onHome:() => navigate('/', true), onNavigate:url => navigate(url.href),
       onTool:(url,check = false) => { const task = tasks.find(item => { const target = new URL(item.href,location.href); return target.pathname === url.pathname && ['tab','access','inbox'].every(key => target.searchParams.get(key) === url.searchParams.get(key)); }); if (!task || !allowed(task)) return false; if (!check) navigate(task.url); return true; },
     });
     paint(); void refresh(true);
@@ -110,5 +110,5 @@ export function installHomeTools(main) {
   window.addEventListener('storage',storage);
   for (const name of ['visibilitychange','prerenderingchange']) document.addEventListener(name,resume);
   const timer = setInterval(() => { void refresh(); },60000); void refresh();
-  return {render,leave,canLeave:() => screen?.canLeave() !== false,url:() => pageURL,dispose:() => { disposed = true; pending?.abort(); observer.disconnect(); clearInterval(timer); leave(); window.removeEventListener('storage',storage); for (const name of ['focus','pageshow']) window.removeEventListener(name,resume); for (const name of ['visibilitychange','prerenderingchange']) document.removeEventListener(name,resume); }};
+  return {render,leave,canLeave:() => screen?.canLeave() !== false,restoreHistory:state => screen?.restoreHistory(state) || false,url:() => pageURL,dispose:() => { disposed = true; pending?.abort(); observer.disconnect(); clearInterval(timer); leave(); window.removeEventListener('storage',storage); for (const name of ['focus','pageshow']) window.removeEventListener(name,resume); for (const name of ['visibilitychange','prerenderingchange']) document.removeEventListener(name,resume); }};
 }

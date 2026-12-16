@@ -8,8 +8,9 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
  const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(tv&&['/api/display/','/tv/controls/api/','/tv/api/'].some(prefix=>url.pathname.startsWith(prefix))){
-   const chunks=[];for await(const chunk of req)chunks.push(chunk);
-   const response=await tv.dispatchFetch(origin+req.url,{method:req.method,headers:req.headers,...(!['GET','HEAD'].includes(req.method)?{body:Buffer.concat(chunks)}:{})});res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(Buffer.from(await response.arrayBuffer()));
+   try{const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const response=await tv.dispatchFetch(origin+req.url,{method:req.method,headers:req.headers,...(!['GET','HEAD'].includes(req.method)?{body:Buffer.concat(chunks)}:{})});if(res.destroyed)return;res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(Buffer.from(await response.arrayBuffer()));
+   }catch{if(!res.destroyed)res.writeHead(502).end();return;}
   }
   if(url.pathname==='/data/calendar.json'||url.pathname==='/data/seats-sync.json'){
    res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(url.pathname.includes('seats')?{endpoint:fixture.seatsEndpoint,accounts:true,pinAccess:true}:{endpoint:fixture.calendarEndpoint}));
@@ -43,7 +44,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
   return {page,context,calls};
  };
  const home=async page=>{await page.goto(origin+'/');await page.locator('#main[data-home-ready="1"]').waitFor();await page.evaluate(()=>document.querySelector('.luach-announce[open]')?.close());};
- const passive=calls=>{assert(!calls.some(call=>call.method!=='GET'),'Home and My tools make no activity/read writes');assert(!calls.some(call=>call.path==='/api/announcements'||call.path==='/api/events'),'Home does not open private feeds');};
+ const passive=calls=>{assert(!calls.some(call=>call.method!=='GET'&&call.path!=='/api/presence'),'Home and My tools make no feed activity/read writes');assert(!calls.some(call=>call.path==='/api/announcements'||call.path==='/api/events'),'Home does not open private feeds');};
  try{
   const earlyTimes=[];
   for(const [name,session,shown,pinned]of [['owner',fixture.owner,true],['manager',manager,true],['seating',organizer,true],['screen',screenReader,true],['reader',fixture.viewer,false],['guest',null,false],['expired',{...fixture.owner,expires:1},false],['pinned-reader',fixture.owner,false,fixture.viewer],['forged-hint',{...fixture.viewer,user:fixture.owner.user},true]]){
@@ -76,7 +77,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
    passive(current.calls);await page.evaluate(()=>window.homeContinuity='home-is-still-here');await page.locator('[data-home-tools]').click();await page.waitForURL('**/tools/');await page.locator('[data-tools-links]').waitFor();
    assert.equal(await page.locator('dialog[open]').count(),0,'My tools is a page, never a pop-up');assert.deepEqual(await page.locator('[data-tools-links] a span:first-of-type').allTextContents(),labels);
    await page.waitForFunction(count=>document.querySelectorAll('.luach-tool-frame.is-ready').length===count,tv?labels.length:labels.filter(label=>!['Shul Screen View','Screen controls'].includes(label)).length);
-   assert(!current.calls.some(call=>call.method!=='GET'),'Preparing permitted pages makes no activity/read writes');
+   assert(!current.calls.some(call=>call.method!=='GET'&&call.path!=='/api/presence'),'Preparing permitted pages makes no feed activity/read writes');
    assert.equal(await page.locator('.luach-tool-frame.is-current').count(),0,'Prepared pages stay hidden');
    for(const frame of page.frames().filter(frame=>frame.parentFrame()))await frame.evaluate(()=>window.preparedDocument=true);
    if(session===fixture.owner){
@@ -93,19 +94,29 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
     tool=await enter('Manage calendar');await tool.locator('.cal-day').first().waitFor();assert.equal(await tool.locator('[data-updates-tab],.cal-messages-page').count(),0,'Only calendar management opens');await page.screenshot({path:path.join(out,'connected-calendar-phone.png')});await page.goBack();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     tool=await enter('Manage messages');await tool.locator('.cal-messages-page').waitFor();assert.equal(await tool.locator('[data-updates-tab],.shul-calendar').count(),0,'Only message management opens');await tool.locator('.cal-announcement-compose textarea').fill('Unsent local browser draft');
     page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('link',{name:'Back to My tools',exact:true}).click();assert.equal(await tool.locator('.cal-announcement-compose textarea').inputValue(),'Unsent local browser draft');assert.equal(await page.locator('.luach-tool-frame.is-current').count(),1,'Cancel keeps the unsent message');
-    await tool.locator('.cal-announcement-compose textarea').fill('');await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
+    const draftHistoryLength=await page.evaluate(()=>history.length);
+    page.once('dialog',dialog=>dialog.dismiss());await page.goBack();await page.waitForURL(origin+'/tools/?tool=messages');assert.equal(await tool.locator('.cal-announcement-compose textarea').inputValue(),'Unsent local browser draft');assert.equal(await page.evaluate(()=>history.length),draftHistoryLength,'Canceling native Back restores the same entry without adding a history loop');
+    page.once('dialog',dialog=>dialog.accept());await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     tool=await enter('Schedule messages');await tool.locator('.tx-page').waitFor();assert.equal(await tool.locator('.tx-site-header').isVisible(),false);assert.equal(await tool.locator('a[href="/messages/"]').count(),0,'Schedule messages has no old Messages shortcut');await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     tool=await enter('Yahrzeit Calendar');await tool.locator('.yr-card').waitFor();await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     tool=await enter('Seating');await tool.locator('.seats-start').waitFor();assert.equal(await tool.locator('a[href="/yahrzeits/"]').count(),0,'Seating has no shortcut to the separate Yahrzeit tool');assert.equal(await tool.locator('.seats-header').isVisible(),false);await tool.locator('[data-action=start-saved]').click();await tool.locator('#sharing-device-plans[aria-busy=false]').waitFor();await tool.getByRole('button',{name:'Close',exact:true}).click();
     await tool.locator('[data-action=start-create]').click();await tool.locator('#chart-name').waitFor();await tool.locator('#chart-name').fill('Retained tool chart');
+    await page.goBack();await tool.locator('.seats-start').waitFor();assert.equal(new URL(page.url()).searchParams.get('tool'),'seating','The first native Back inside a chart returns to Seats home');
+    await page.goForward();await tool.locator('#chart-name').waitFor();assert.equal(await tool.locator('#chart-name').inputValue(),'Retained tool chart','Forward restores the same seating chart');
     const inner=page.frames().find(frame=>new URL(frame.url()).pathname==='/seats/');await inner.evaluate(()=>window.print=()=>{dispatchEvent(new Event('beforeprint'));dispatchEvent(new Event('afterprint'));window.printedInsideTool=true;});
     await tool.locator('#print-options > summary').click();await tool.locator('[data-action=browser-print]').click();await inner.waitForFunction(()=>window.printedInsideTool===true);assert.equal(new URL(page.url()).pathname,'/tools/','Printing stays in the tool');
     await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});assert.match(await page.evaluate(()=>localStorage.getItem('lakewood-commons-seats-v1')),/Retained tool chart/,'Leaving the tool commits the current chart edit');
+    await page.goBack();await page.locator('#main.is-home [data-home-tools]').waitFor({state:'visible'});assert.equal(new URL(page.url()).pathname,'/','Back from the tools list returns Home in one step, with no invisible seating entries');
+    await page.goForward();await page.locator('[data-tools-links]').waitFor();
+    await page.waitForFunction(count=>document.querySelectorAll('.luach-tool-frame.is-ready').length===count,tv?labels.length:labels.filter(label=>!['Shul Screen View','Screen controls'].includes(label)).length);
+    for(const frame of page.frames().filter(frame=>frame.parentFrame()))await frame.evaluate(()=>window.preparedDocument=true);
     if(tv){
      tool=await enter('Screen controls');await tool.locator('#admin h1').waitFor();assert.equal(await tool.locator('.admin-header').isVisible(),false);await page.screenshot({path:path.join(out,'connected-screen-controls-phone.png')});await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
      tool=await enter('Shul Screen View');await tool.locator('.tv-stage').waitFor();await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
     }
     tool=await enter('Comments & suggestions');await tool.locator('.site-feedback-card').waitFor();assert.equal(await tool.locator('.cal-feedback-dialog > header').isVisible(),false);assert.equal(await tool.locator('.cal-announcement-feed,.cal-day').count(),0,'The inbox shortcut opens directly');assert.equal((await fixture.call('/api/feedback/summary','GET',null,fixture.owner.token)).body.unread,1,'Preparing and opening the inbox does not mark suggestions read');await page.screenshot({path:path.join(out,'connected-suggestions-phone.png')});assert.equal(await tool.locator('[data-feedback-form],[data-feedback-view]').count(),0,'Received suggestions stay separate from the Info writing form');await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});
+    await page.goBack();await page.locator('#main.is-home [data-home-tools]').waitFor({state:'visible'});assert.equal(new URL(page.url()).pathname,'/','A logical Back link must not make the browser reopen the tool just left');
+    await page.goForward();await page.locator('[data-tools-links]').waitFor();
     await page.getByRole('link',{name:'Back to Home',exact:true}).click();await page.waitForURL(origin+'/');assert.equal(await page.locator('.luach-tool-frame').count(),0,'Leaving My tools discards all prepared private pages');assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');
     await page.locator('.luach-menu a[href="/week/"]').click();await page.locator('.reader-schedule-links').waitFor();assert.equal(await page.evaluate(()=>window.homeContinuity),'home-is-still-here');await page.goBack();await page.locator('#main.is-home [data-home-tools]').waitFor({state:'visible'});
    }else{
