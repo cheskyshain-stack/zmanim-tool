@@ -11,7 +11,10 @@ export function clearCombinedChartPrint() {
 
 function prepareCombinedChartPrint() {
   clearCombinedChartPrint();
-  const pages = [...document.querySelectorAll('.pages > .page.is-combined-chart, .pages > .chart-stacked-sheet')]
+  const selector = document.querySelector('.pages > .page.is-four-section-chart')
+    ? '.pages > .page, .pages > .chart-stacked-sheet'
+    : '.pages > .page.is-combined-chart, .pages > .chart-stacked-sheet';
+  const pages = [...document.querySelectorAll(selector)]
     .filter(page => !page.classList.contains('page-excluded') && !page.closest('.chart-spread.is-chart-print-hidden') && page.getClientRects().length);
   if (!pages.length) return;
   const run = document.createElement('div');
