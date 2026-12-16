@@ -886,6 +886,25 @@ table { width: 100%; border-collapse: collapse; font-size: var(--sheet-font-size
 .is-combined-chart .parsha-note.is-molad { white-space: normal; }
 .combined-chart-body .combined-morning-panel { right: auto; padding: 0.12in 0.035in; font-size: var(--sheet-font-size); }
 .combined-morning-panel .shacharis-panel-in { max-width: 100%; }
+.chart-four-section-hint { margin:0.5rem 0 1rem; color:var(--muted); font:400 13px Arial,sans-serif; }
+.page.is-four-section-chart .four-section-body { display:flex; flex-direction:column; gap:0.12in; }
+.page.is-four-section-chart .four-section-shabbos { flex:none; }
+.page.is-four-section-chart .four-section-shabbos table { width:100%; flex:none; }
+.page.is-four-section-chart .four-section-weekday { flex:none; table-layout:fixed; width:100%; }
+.page.is-four-section-chart .four-section-weekday caption {
+  background:var(--sheet-accent); color:var(--sheet-head-ink); padding:0.045in 0.03in;
+  font-size:calc(var(--sheet-font-size) + 1pt); font-weight:700; line-height:1.2;
+}
+.page.is-four-section-chart .four-section-weekday th {
+  background:color-mix(in srgb,var(--sheet-accent) 35%,white); color:var(--ink);
+  font-size:var(--sheet-font-size); padding:0.045in 0.025in; min-height:0;
+}
+.page.is-four-section-chart .four-section-weekday td { padding:0.08in 0.025in; }
+.page.is-four-section-chart .four-section-weekday .sh-row.is-big { font-size:inherit; }
+.page.is-four-section-chart .four-section-weekday .sh-sched { direction:ltr; line-height:1.35; }
+.page.is-four-section-chart .four-section-special,
+.page.is-four-section-chart .four-section-special * { font-weight:400!important; }
+.page.is-four-section-chart .four-section-weekday .four-section-special { font-size:calc(var(--sheet-font-size) * 0.94); }
 /* The grid is heavier on a phone than on a desktop and this is not the place it can be
    fixed. Shrinking the page to fit does not thin these rules: a border is never painted
    thinner than one pixel however small the zoom, so at 0.34 the 1px rule still lands on
@@ -4770,6 +4789,14 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
    the floor, which leaves 86px of text once the padding is off. The longest of the three
    labels is "A sheet each" at 84px, which is why the third one cannot say "sheet" too. */
 .poster-bar-switch .week-switch.is-three .week-switch-side { min-width: 6.5rem; }
+@media (max-width:32rem) {
+  .poster-bar .chart-print-layout { min-width:0; max-width:100%; }
+  .poster-bar .chart-print-layout .week-switch.is-three { min-width:0; }
+  .poster-bar .chart-print-layout .week-switch.is-three .week-switch-side {
+    min-width:0; white-space:normal; padding:0.4rem; min-height:44px;
+    display:flex; align-items:center; justify-content:center;
+  }
+}
 
 /* The same switch in Settings, where a question with two answers was a dropdown too.
    .form-grid label is written for the form's own fields and would reach the switch's two

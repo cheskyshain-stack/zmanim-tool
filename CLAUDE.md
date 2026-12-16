@@ -776,6 +776,22 @@ stay detached, with temporary measuring jobs removed immediately; native printin
 must still contain only the selected pair. Cancel warm-up work and release the cache
 and font listeners when leaving the chart view. Preserve Cancel, date/year filenames,
 the printable-copy lifecycle and the minimum side margins.
+Admin Saved copies also offers **Four sections** when a matching pair has an eligible
+part. This is one landscape Letter sheet with the original Shabbos table above regular
+Shacharis, Rosh Chodesh/fast-day Shacharis, Mincha and Maariv. The special morning
+heading and every one of its times are regular weight (400), at 94% of body size. Keep the congregation's
+view and its existing print choices unchanged until the owner approves a public change.
+Only collapse a part whose rendered weekday Mincha and Maariv cells all match, whose
+dates match the Shabbos rows, and whose morning panel has one regular and one special
+schedule. Changing times, extra sunrise-dependent morning blocks, Chanukah or unmatched
+dates retain their original separate pages in the same print job. Never hide an exception.
+Store `style.chartPrintLayout: 'four-sections'` on both saved companions, with independent
+`fourSectionPaddingX/Y` (0.35in / 0.25in defaults), retaining the quarter-inch side minimum.
+Do not copy these choices into new-chart defaults. Preserve source cells, explanations,
+underlines, stars, Molad and saved notes. The native SVG print run must include every
+fallback page along with the condensed parts. `tests/four-section-chart.cjs` checks
+current/future parts, mixed jobs, ordinary-weight special mornings, saved state, exact
+PDF clocks, actual printer margins and the unchanged public view.
 The congregation's `/chart/` enables `highlightCurrentWeek` on the chart browser.
 Show a gold This week badge, light row bands and a pointer in each page's right
 margin. Draw them outside `.pages`, as a screen-only sibling, without modifying

@@ -31,6 +31,7 @@ import { chartReferenceDates } from '../zmanim/references.js';
 import { chartPrintLayoutHtml, isCombinedChartLayout, chartPrintSize, stackChartPages } from './chart-print-layout.js';
 import { wireCombinedChartPrint } from './combined-chart-print.js';
 import { keepPosition } from './keep-position.js';
+import { canUseFourSections, fourSectionChartPages, sizeFourSectionPages } from './four-section-chart.js';
 
 const chartInk = state => state.settings.chartInk ?? state.settings.sheetStyle?.ink ?? 'colour';
 const CHART_PAD_MIN = 0.15, CHART_SIDE_PAD_MIN = 0.25, CHART_PAD_MAX = 0.75;
@@ -432,6 +433,7 @@ export function syncPageHeights(pagesEl) {
     return;
   }
   syncHeaderRowHeight(pagesEl);
+  if (pagesEl.querySelector('.is-four-section-chart')) atPaperSize(pagesEl, pages => { sizeFourSectionPages(pages); centerMoladNotes(pagesEl); });
 }
 
 /** Fit the actual paper before scaling its screen preview. Capture the chosen sizes
@@ -446,7 +448,7 @@ export function chartPaperFitter(pagesEl, { height = 8.5, combined = false } = {
   };
   const overflowing = () => pageEls.filter(el => {
     if (el.getBoundingClientRect().height > paperHeight + PAGE_HEIGHT_EPSILON) return true;
-    if (el.classList.contains('is-full-season') || el.classList.contains('is-stacked-chart-half')) {
+    if (el.classList.contains('is-full-season') || el.classList.contains('is-stacked-chart-half') || el.classList.contains('is-four-section-chart')) {
       const page = el.getBoundingClientRect(), style = getComputedStyle(el);
       const left = page.left + parseFloat(style.paddingLeft), right = page.right - parseFloat(style.paddingRight);
       if ([...el.querySelectorAll('table')].some(table => {
@@ -524,16 +526,26 @@ export function renderSheet(container, state, sheet, onChange) {
   const winterSheet = sheet.season === 'choref' ? sheet : companion?.season === 'choref' ? companion : null;
   if (winterSheet && !winterSheet.style) winterSheet.style = { ...state.settings.sheetStyle };
   const paddingSheets = [sheet, companion].filter(Boolean);
-  const printLayout = companion && sheet.style.chartPrintLayout === 'stacked' ? 'stacked' : 'separate';
+  const printLayout = companion && ['stacked','four-sections'].includes(sheet.style.chartPrintLayout) ? sheet.style.chartPrintLayout : 'separate';
   const stackedPrint = printLayout === 'stacked';
+  const fourSections = printLayout === 'four-sections';
   const sharedLetterhead = stackedPrint && sheet.style.stackedLetterhead === 'shared';
-  const padY = stackedPrint ? 'stackedPaddingY' : 'paddingY', padX = stackedPrint ? 'stackedPaddingX' : 'paddingX';
-  const originalY = stackedPrint ? 0.15 : 0.35, originalX = stackedPrint ? CHART_SIDE_PAD_MIN : 0.5;
+  const padY = stackedPrint ? 'stackedPaddingY' : fourSections ? 'fourSectionPaddingY' : 'paddingY';
+  const padX = stackedPrint ? 'stackedPaddingX' : fourSections ? 'fourSectionPaddingX' : 'paddingX';
+  const originalY = stackedPrint ? 0.15 : fourSections ? 0.25 : 0.35, originalX = stackedPrint ? CHART_SIDE_PAD_MIN : fourSections ? 0.35 : 0.5;
   const originalPadding = (field, original) => paddingSheets.every(target =>
     Math.abs(chartPad((target.style || state.settings.sheetStyle)?.[field], original,
       field === padX ? CHART_SIDE_PAD_MIN : CHART_PAD_MIN) - original) < 0.001);
   const combinedPrint = isCombinedChartLayout(printLayout);
   const printSize = chartPrintSize(printLayout);
+  const shabbosFirst = sheet.season === 'weekday' && companion;
+  const primarySheet = shabbosFirst ? companion : sheet;
+  const weekdaySheet = shabbosFirst ? sheet : companion;
+  const buildPagesFor = sh => buildSheetPages(sh, state, {
+    showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint, compactFullSeason: !fourSections,
+  });
+  const primaryPages = buildPagesFor(primarySheet), companionPages = buildPagesFor(weekdaySheet);
+  const fourSectionCount = primaryPages.filter((page,index) => canUseFourSections(page,companionPages[index])).length;
 
   // A board is 11in across. See setPrintPage for why the document's one page size is set
   // from the view rather than from a named page in the stylesheet.
@@ -546,7 +558,7 @@ export function renderSheet(container, state, sheet, onChange) {
     <div id="chart-layout-panel" class="panel no-print">
       <div class="panel-body">
         <div class="poster-bar">
-          ${chartPrintLayoutHtml(printLayout, Boolean(companion), { allowStacked: true })}
+          ${chartPrintLayoutHtml(printLayout, Boolean(companion), { allowStacked: true, allowFourSections: fourSectionCount > 0 || fourSections })}
           ${stackedPrint ? `<div class="poster-bar-switch">${switchHtml('chart-letterhead', 'Header and footer', [
             { value: 'each', label: 'Each chart', on: !sharedLetterhead },
             { value: 'shared', label: 'One per sheet', on: sharedLetterhead },
@@ -580,6 +592,7 @@ export function renderSheet(container, state, sheet, onChange) {
         </div>
       </div>
     </div>
+    ${fourSections && fourSectionCount < Math.max(primaryPages.length,companionPages.length) ? `<p class="chart-four-section-hint no-print">${fourSectionCount} of ${Math.max(primaryPages.length,companionPages.length)} parts ${fourSectionCount === 1 ? 'uses' : 'use'} four sections. Other parts keep separate pages.</p>` : ''}
     <div id="page-overflow-warning" class="error no-print" hidden></div>
     <div id="sheet-stack">
       <div id="pages" class="pages"></div>
@@ -591,7 +604,7 @@ export function renderSheet(container, state, sheet, onChange) {
   wireSwitch(container, 'chart-print-layout', value => {
     for (const target of paddingSheets) {
       if (!target.style) target.style = { ...state.settings.sheetStyle };
-      target.style.chartPrintLayout = value === 'stacked' ? 'stacked' : 'separate';
+      target.style.chartPrintLayout = ['stacked','four-sections'].includes(value) ? value : 'separate';
     }
     onChange({ save: true });
   });
@@ -612,17 +625,16 @@ export function renderSheet(container, state, sheet, onChange) {
   // Style variables are set per *page* rather than per container, because the two sheets
   // carry their own font/size/colour and they now share a parent.
   const pagesEl = container.querySelector('#pages');
-  const buildPagesFor = (sh) => buildSheetPages(sh, state, {
-    showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint,
-  });
-  const shabbosFirst = sheet.season === 'weekday' && companion;
-  const primarySheet = shabbosFirst ? companion : sheet;
-  const weekdaySheet = shabbosFirst ? sheet : companion;
-  const primaryPages = combinedPrint ? buildCombinedChartPages(primarySheet, weekdaySheet, state, {
-    showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(primarySheet?.style?.splitSpringDst), printLayout,
-  }) : buildPagesFor(primarySheet);
-  const companionPages = combinedPrint ? [] : buildPagesFor(weekdaySheet);
-  if (stackedPrint) {
+  if (fourSections) {
+    const condensed = fourSectionChartPages(primaryPages,companionPages,{english:isEnglish});
+    for (const page of condensed) {
+      if (page.classList.contains('is-four-section-chart')) {
+        applyStyle(page,primarySheet.style,chartInk(state));
+        fillChartLocationLegend(page);
+      }
+    }
+    pagesEl.append(...condensed);
+  } else if (stackedPrint) {
     pagesEl.append(...stackSheetPages(primaryPages, companionPages, { sharedLetterhead }));
   }
   else for (let i = 0; i < Math.max(primaryPages.length, companionPages.length); i++) {
@@ -730,7 +742,7 @@ export function renderSheet(container, state, sheet, onChange) {
   // Persists sheet.style as the app's "last used" style too, so the next *newly
   // generated* sheet starts from it (see generate-view.js / settings.js sheetStyle).
   const commit = () => {
-    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, stackedLetterhead, ...sharedStyle } = sheet.style;
+    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, stackedLetterhead, fourSectionPaddingX, fourSectionPaddingY, ...sharedStyle } = sheet.style;
     state.settings.sheetStyle = { ...sharedStyle,
       splitSpringDst: winterSheet ? Boolean(winterSheet.style.splitSpringDst) : Boolean(state.settings.sheetStyle.splitSpringDst),
     };
@@ -749,7 +761,7 @@ export function renderSheet(container, state, sheet, onChange) {
         target.style[field] = Math.round(chartPad(value, original, minimum) * 100) / 100;
       }
       restylePages(paddingSheets);
-      if (stackedPrint) onChange({ save: true });
+      if (stackedPrint || fourSections) onChange({ save: true });
       else commit();
     };
     select.addEventListener('change', () => change(select.value));
@@ -861,10 +873,11 @@ function grayChartAccent(color) {
 
 function applyStyle(target, style, ink = style.ink) {
   const stacked = target.classList.contains('is-stacked-chart-half');
+  const fourSections = target.classList.contains('is-four-section-chart');
   // Keep chart rules and images clear of ordinary printers' unprintable side strips,
   // including older saved copies. Apply the same inset before preview and paper fitting.
-  target.style.padding = chartPad(stacked ? style.stackedPaddingY : style.paddingY, stacked ? 0.15 : 0.35) + 'in '
-    + chartPad(stacked ? style.stackedPaddingX : style.paddingX, stacked ? CHART_SIDE_PAD_MIN : 0.5, CHART_SIDE_PAD_MIN) + 'in';
+  target.style.padding = chartPad(stacked ? style.stackedPaddingY : fourSections ? style.fourSectionPaddingY : style.paddingY, stacked ? 0.15 : fourSections ? 0.25 : 0.35) + 'in '
+    + chartPad(stacked ? style.stackedPaddingX : fourSections ? style.fourSectionPaddingX : style.paddingX, stacked ? CHART_SIDE_PAD_MIN : fourSections ? 0.35 : 0.5, CHART_SIDE_PAD_MIN) + 'in';
   // CSS filters rasterize chart text in PDFs. Set neutral colours directly instead.
   target.style.filter = '';
   target.classList.toggle('is-mono', ink === 'mono');
@@ -939,6 +952,8 @@ function sizeFullSeasonColumns(page) {
  *  Rows share that height, with a taller header only where its content needs it. */
 function syncHeaderRowHeight(pagesEl) {
   atPaperSize(pagesEl, pages => {
+    pages = pages.filter(page => !page.classList.contains('is-four-section-chart'));
+    if (!pages.length) return;
     const layouts = pages.map(page => {
       const header = page.querySelector('.page-header');
       const footer = page.querySelector('.page-footer');
