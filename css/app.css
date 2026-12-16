@@ -5605,6 +5605,8 @@ button.reader-time:focus-visible { outline: 2px solid #b88f3a; outline-offset: 4
   .reader-sub .reader-time { font-size:.85rem; }
 }
 .reader-digits { white-space:nowrap; }
+ .reader-agenda-row .reader-time:has(.reader-time-note) { flex-direction:column; align-items:center; gap:4px; }
+ .reader-time-note { display:block; max-width:7rem; color:#586474; text-align:center; white-space:normal; font:400 11px/1.35 Arial,sans-serif; }
 .reader-room-mark { position:static; vertical-align:super; font-size:.65em; line-height:0; margin-left:1px; }
 .reader-room-mark:empty { display:none; }
 .reader-time > small:not(.reader-reckoning) { flex-basis:100%; width:0; min-width:100%; contain:inline-size; }

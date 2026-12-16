@@ -907,6 +907,11 @@ Shacharis list. Add `סליחות קודם שחרית` at 6:40 only when sunrise
 Center that note directly beneath 6:40 in a column wide enough for its wording,
 with extra space before 7:00. Keep the original words and clock sizes in public
 and admin layouts and on paper, so it clearly applies only to the first minyan.
+The shared minyan collector must preserve each timeNote on both computed and listed
+times. The weekly phone page shows it directly beneath its own clock, as escaped
+right-to-left text, and includes it in the room button's accessible label. Keep notes
+in schedule-group comparisons, so dated exceptions cannot disappear into ordinary
+days. Do not attach this note to later minyanim or dates whose sunrise rule omits it.
 From Asara B'Teves 5787 onward, weekday Mincha begins at 1:00 downstairs, replacing
 the former 12:45. Preserve pre-5787 schedules and the shared summer fast's existing
 opening rules. The remaining list is 1:15 Ezras Nashim, 1:35 downstairs, 1:50 main,
