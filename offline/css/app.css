@@ -825,6 +825,7 @@ button.btn-danger:hover { background: color-mix(in srgb, var(--danger) 10%, whit
 .page.is-stacked-chart-half { --chart-header-scale: 0.75; }
 .chart-fit-reference { position:fixed; left:-20000px; top:0; visibility:hidden; pointer-events:none; }
 .combined-chart-print-run { display:none; }
+.pages > .is-hidden-chart-part { display:none!important; }
 .page.is-mono { --ruled: #f3f3f3; }
 
 .page-header { display: flex; flex-direction: column; align-items: center; margin-bottom: 0.1in; }
@@ -869,6 +870,7 @@ table { width: 100%; border-collapse: collapse; font-size: var(--sheet-font-size
 .chart-sections > table { flex: none; }
 .chart-print-layout { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font: 400 14px Arial,sans-serif; }
 .chart-print-layout select { width: auto; max-width: 100%; font: inherit; }
+.poster-bar > .chart-print-layout { align-self:flex-start; }
 .week-nav-print-one { flex-wrap: wrap; }
 .week-nav-print-one .chart-print-layout { flex-basis: 100%; justify-content: center; }
 .week-nav-print-one .chart-print-paper-hint { flex-basis: 100%; margin: 0; text-align: center; font: 400 12px Arial,sans-serif; }
@@ -4790,6 +4792,9 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
    labels is "A sheet each" at 84px, which is why the third one cannot say "sheet" too. */
 .poster-bar-switch .week-switch.is-three .week-switch-side { min-width: 6.5rem; }
 @media (max-width:32rem) {
+  #chart-layout-panel .poster-year-step select { min-width:0; width:0; flex:1; }
+  #chart-layout-panel .poster-year-step button { min-height:44px; min-width:40px; flex-shrink:0; }
+  #chart-layout-panel .poster-year-step .poster-year-reset { padding-inline:0.5rem; }
   .poster-bar .chart-print-layout { min-width:0; max-width:100%; }
   .poster-bar .chart-print-layout .week-switch.is-three { min-width:0; }
   .poster-bar .chart-print-layout .week-switch.is-three .week-switch-side {

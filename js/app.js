@@ -12,7 +12,7 @@ import { renderGuide } from './ui/guide-view.js';
 import { renderProgram } from './ui/program-view.js';
 import { renderPosters, posterRoute, setPosterRoute } from './ui/posters-view.js';
 import { renderWeek } from './ui/week-view.js';
-import { renderChartBrowser } from './ui/chart-view.js';
+import { renderAdminChartBrowser } from './ui/admin-chart-browser.js';
 import { renderTraffic } from './ui/traffic-view.js';
 import { renderDonationPreview } from './ui/donation-preview.js';
 import { renderStatus } from './ui/status-view.js';
@@ -319,8 +319,8 @@ function paint() {
       () => persist()
     );
   } else if (currentTab === 'charts') {
-    main.innerHTML = '<h2 class="no-print">Seasonal charts</h2><p class="hint no-print">Automatic seasonal schedules. Use Print layouts for your own page splits, or Saved copies to reopen a chart saved on this device.</p><div id="season-chart-view"></div>';
-    renderChartBrowser(main.querySelector('#season-chart-view'), buildAutomaticCharts(state, tables), { confine: false });
+    main.innerHTML = '<h2 class="no-print">Seasonal charts</h2><p class="hint no-print">Adjust print options here. Use Print layouts for custom page splits, or Saved copies for charts saved on this device.</p><div id="season-chart-view"></div>';
+    renderAdminChartBrowser(main.querySelector('#season-chart-view'), state, tables, persist);
   } else if (currentTab === 'generate') {
     renderGenerate(
       main,

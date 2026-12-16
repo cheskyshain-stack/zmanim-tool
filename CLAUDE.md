@@ -747,7 +747,19 @@ linked with media=print and cannot hide the retained copy after returning. Keep
 the cached copy for Android's native-preview reprints. Screen fitting must wait
 until print media ends, including afterprint before that change; refit on return,
 focus and visibility without deleting the printable copy or changing its contents.
-The admin chart browser keeps separate landscape pages. The congregation's Print
+The admin **View charts** browser uses the same `renderSheet` print controls as Saved
+copies: layouts (including Four sections), shared letterhead, padding, spring headers,
+Ink, Molad and format. Fit the entire matching season before hiding other parts with
+`is-hidden-chart-part`, inert and aria-hidden, on screen and paper. Refit all parts
+before each native print, then restore the selected part before making any SVG copy.
+Only that part prints, with its own dates/year filename. Retain Previous/Today/Next
+and swiping the chart. Store automatic-sheet print styles in the device's
+`settings.adminChartPrintStyles`, without creating saved sheets, changing custom page
+splits or replacing Saved copies' styles. Ink/Molad remain the existing shared admin
+preferences. None of these choices changes the public chart or its print picker.
+`tests/admin-chart-print.cjs` checks all controls, navigation/reload, original values,
+native PDFs, printer margins and independent saved/public preferences.
+The congregation's Print
 button first opens a native dialog with only a Two pages / One page toggle and a
 live preview built from the selected pair's original announced cells. Each physical
 page has one header and one footer: One page always consolidates them, while Two

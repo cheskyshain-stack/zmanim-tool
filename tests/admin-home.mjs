@@ -28,7 +28,7 @@ function adminShellFixture({ open = true, hash = '' } = {}) {
     isOpen: () => open, renderLock: (_, callback) => { unlock = callback; calls.push('lock'); },
     buildAutomaticCharts: () => ({}), posterRoute: () => posterParts, setPosterRoute: parts => { posterParts = parts; },
   };
-  for (const name of ['AdminHome', 'WebsitePreview', 'DonationPreview', 'Settings', 'Generate', 'SavedSheets', 'Sheet', 'Guide', 'Program', 'Posters', 'Calculations', 'Week', 'ChartBrowser', 'Traffic', 'Status']) {
+  for (const name of ['AdminHome', 'WebsitePreview', 'DonationPreview', 'Settings', 'Generate', 'SavedSheets', 'Sheet', 'Guide', 'Program', 'Posters', 'Calculations', 'Week', 'AdminChartBrowser', 'Traffic', 'Status']) {
     scope[`render${name}`] = () => calls.push(`render${name}`);
   }
   scope.renderWebsitePreview = () => { calls.push('renderWebsitePreview'); return () => calls.push('disposeWebsitePreview'); };
