@@ -3836,3108 +3836,6 @@ function newId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-// ==== ui/admin-home.js ====
-/** Shared task names keep the home page and navigation consistent. */
-const ADMIN_TAB_LABELS = {
-  home: 'Admin home', week: 'Weekly schedules', charts: 'Seasonal charts',
-  generate: 'Print layouts', saved: 'Saved copies', posters: 'Special schedules',
-  status: 'Website schedule status', traffic: 'Site statistics',
-  preview: 'Website preview', calendar: 'Shul Updates',
-  donations: 'Donation checkout preview',
-  settings: 'Schedule settings',
-  guide: 'Help & instructions', program: 'Offline program',
-};
-
-const ADMIN_NAV_SECTIONS = [
-  { title: 'Schedules', description: 'View times and prepare charts for printing.', items: [
-    { tab: 'week', icon: 'week', description: 'Browse the weekday and Shabbos schedules, one week at a time.' },
-    { tab: 'charts', icon: 'generate', description: 'View seasonal charts, adjust print layouts, and reopen saved copies.' },
-    { tab: 'posters', icon: 'posters', description: 'View and print Yom Tov, fast day, and other special schedules.' },
-  ] },
-  { title: 'Website & screen', description: 'Manage what people see and read.', items: [
-    { tab: 'calendar', icon: 'calendar', description: 'Read and manage private messages from the shul.' },
-    { tab: 'preview', icon: 'site', description: 'Choose a date and time to see how the congregation website will look.' },
-    { tab: 'donations', icon: 'donations', description: 'Try the proposed card and ACH donation form. Preview only, no payments.' },
-    { href: '/admin/display/', label: 'Shul Screen View controls', icon: 'screen', description: 'Edit announcements, Parnes Hayom, screen settings, and date previews.' },
-    { href: '/texts/', label: 'Schedule messages', icon: 'texts', description: 'Prepare and copy schedule messages to share.' },
-    { href: '/seats/', label: 'Seats', icon: 'generate', description: 'Arrange tables, assign names, and print the shul seating plan.' },
-    { href: '/yahrzeits/', label: 'Yahrzeit Calendar', icon: 'calendar', description: 'Track members’ yahrzeits using their Hebrew dates.' },
-    { tab: 'status', icon: 'status', description: 'Check which schedules are showing on the website and when they change.' },
-    { tab: 'traffic', icon: 'traffic', description: 'Review website views, visits, traffic sources, and admin activity for the same date range.' },
-  ] },
-  { title: 'Settings & help', description: 'Adjust schedules and find instructions.', items: [
-    { tab: 'settings', icon: 'settings', description: 'Change local schedule rules and print preferences, or save a backup.' },
-    { tab: 'guide', icon: 'guide', description: 'Find printing instructions, saved-copy help, and the offline program.' },
-  ] },
-];
-
-/** No live status is inferred here. Each task opens its own source of information. */
-function renderAdminHome(container, onOpenTab) {
-  const admHomeLink = (item) => `<a class="admin-home-task" href="${item.tab ? `#${item.tab}` : item.href}"${item.tab ? ` data-admin-tab="${item.tab}"` : ''}>
-    <span class="admin-home-task-title">${item.tab ? ADMIN_TAB_LABELS[item.tab] : item.label}<span aria-hidden="true">&rarr;</span></span>
-    <span class="admin-home-task-description">${item.description}</span>
-  </a>`;
-  container.innerHTML = `<div class="admin-home">
-    <header class="admin-home-heading">
-      <p class="admin-home-eyebrow">Bais Medrash of Lakewood Commons</p>
-      <h2>Admin home</h2>
-      <p>Schedules, announcements, and the tools that keep the shul informed.</p>
-      <div class="admin-home-quick-links">
-        <a class="admin-home-primary" href="/admin/display/">Shul Screen View controls <span aria-hidden="true">&rarr;</span></a>
-        <a href="/tv/">Shul Screen View</a>
-        <a href="/">Open website</a>
-      </div>
-    </header>
-    <div class="admin-home-grid">${ADMIN_NAV_SECTIONS.map((section) => `<section class="admin-home-section">
-      <header><h3>${section.title}</h3><p>${section.description}</p></header>
-      ${section.items.map(admHomeLink).join('')}
-      ${section.title === 'Schedules' ? '<div class="admin-home-secondary"><a href="#generate" data-admin-tab="generate">Print layouts</a><a href="#saved" data-admin-tab="saved">Saved copies</a></div>' : ''}
-    </section>`).join('')}</div>
-    <p class="admin-home-note">Saved copies and schedule settings are kept in this browser. Use Schedule settings to export a backup. Screen announcements are managed separately in Shul Screen View controls.</p>
-  </div>`;
-  container.querySelectorAll('[data-admin-tab]').forEach((link) => link.addEventListener('click', (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    onOpenTab(link.dataset.adminTab);
-  }));
-}
-
-// ==== calendar/message-wording.js ====
-const messageClockSource = String.raw`(\d{1,2})(?::([0-5]\d))?(?:\s*([ap])\.?m\.?)?`;
-const messageMilestoneNames = String.raw`chup(?:p)?a[h]?|s\.?c\.?v\.?k\.?|simchas\s+chosson\s+(?:v[’']?kallah|vekallah|and\s+kallah)`;
-const wordingPad = value => String(value).padStart(2, '0');
-
-/** Only explicit AM/PM or an unambiguous evening context supplies a period. */
-function messageClockValue(hour, minute = '00', period = '', evening = false) {
-  if (+hour < 1 || +hour > 12) return null;
-  const suffix = period ? period.toUpperCase() + 'M' : evening && +hour !== 12 ? 'PM' : '';
-  return { text: `${+hour}:${minute || '00'}${suffix ? ' ' + suffix : ''}`,
-    time: suffix ? wordingPad((+hour % 12) + (suffix === 'PM' ? 12 : 0)) + ':' + (minute || '00') : '' };
-}
-
-/** Keep named wedding milestones separate. Simchas chosson v'kallah is not an end time. */
-function simchaWeddingMilestones(value) {
-  const text = String(value || ''), evening = /\b(?:tonight|evening|night|motzai)\b/iu.test(text);
-  const pattern = new RegExp(`\\b(${messageMilestoneNames})\\s*:?\\s*${messageClockSource}(?=\\s|[.,;!?]|$)`, 'giu');
-  return [...text.matchAll(pattern)].map(match => {
-    const clock = messageClockValue(match[2], match[3], match[4], evening);
-    return { kind: /^chup/iu.test(match[1]) ? 'chuppah' : 'simchas', label: /^chup/iu.test(match[1]) ? 'Chuppah' : 'Simchas Chosson V’Kallah',
-      text: clock?.text || match[0], time: clock?.time || '', valid: !!clock, start: match.index, end: match.index + match[0].length };
-  });
-}
-
-/** An unambiguous labelled chuppah is the wedding start, never the later dancing time. */
-function simchaWeddingTime(value) {
-  const text = String(value || ''), milestones = simchaWeddingMilestones(text);
-  const chuppah = milestones.filter(item => item.kind === 'chuppah');
-  const clocks = [...text.matchAll(/\b\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?\b/giu), ...text.matchAll(/\b\d{1,2}:[0-5]\d\b/gu)];
-  if (chuppah.length !== 1 || milestones.filter(item => item.kind === 'simchas').length > 1
-    || milestones.some(item => !item.valid || !item.time)
-    || clocks.some(clock => !milestones.some(item => clock.index >= item.start && clock.index < item.end))) return '';
-  return chuppah[0].time;
-}
-
-/** Canonical source wording is also used for duplicate matching. */
-function simchaSourceWording(value) {
-  return String(value || '')
-    .replace(/\br\s*&\s*m\b\.?/giu, 'Rabbi & Mrs')
-    .replace(/\brabbi\s*(?:&|and)\s*mrs\.?\s+/giu, 'Rabbi & Mrs ')
-    .replace(/\bmr\.?\s*(?:&|and)\s*mrs\.?\s+/giu, 'Mr & Mrs ')
-    .replace(/(?:\bA\s+)?May\s+the\s+Zivug\s+Oleh\s+Yaf[ae]h?\b[.!]?/giu, '')
-    .replace(/\bMTZOY\b[.!]?/giu, '')
-    .replace(/May\s+they\s+be\s+Zoche\s+Legadlo\s+Ltorah\s+Lchupa\s+Ulmassim\s+Tovim[.!]?/giu, '')
-    .replace(/שיזכו\s+לבנות\s+בית\s+נאמן\s+בישראל[.!]?/gu, '')
-    .replace(/^\s*(?:maz[ae]l\s*tov|m["'״’]?t)[!.:,]?\s*(?:to\s+)?/iu, '')
-    .replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
-}
-
-function messagePeopleWording(value) {
-  return value.replace(/\bRabbi & Mrs\b/gu, 'Rabbi and Mrs.')
-    .replace(/\bMr & Mrs\b/gu, 'Mr. and Mrs.')
-    .replace(/\b(their|our|his|her)\s+(son|daughter)\b/giu, (_, pronoun, child) => pronoun.toLowerCase() + ' ' + child.toLowerCase())
-    .replace(/\bon (their|our) (son|daughter)['’]s ([^.!?\n]+?) (bar|bas)\s*mitzva[h]?\b/giu, (_, whose, child, name, kind) => 'on the ' + kind.toLowerCase() + ' mitzvah of ' + whose.toLowerCase() + ' ' + child.toLowerCase() + ' ' + name)
-    .replace(/\bbar\s*mitzva[h]?\b/giu, 'bar mitzvah')
-    .replace(/\bbas\s*mitzva[h]?\b/giu, 'bas mitzvah');
-}
-
-/** Short calendar headings name the occasion and known family, never the entire SMS. */
-function calendarEventHeading(value, category) {
-  const source = simchaSourceWording(value);
-  const family = /^((?:Rabbi & Mrs|Mr & Mrs)\s+.+?)(?=\s+(?:on|upon|are|would|will|invite|invites)\b|[!\n]|$)/iu.exec(source)?.[1]?.trim().replace(/[.!]+$/u, '');
-  if (family && family.length <= 100 && !/\b(?:chasuna|wedding|bris|vort|kiddush|shacharis|tonight|tomorrow)\b/iu.test(family))
-    return `${category}: ${messagePeopleWording(family)}`.slice(0, 160);
-  const forWhom = /^(?:shalom\s+zachor|kiddush|vort|aufruf|bris|chasuna|wedding|bar\s+mitzva[h]?(?:\s+(?:dessert|shabbos))?)\s+for\s+(.+?)(?=\s+(?:on|at|tonight|today|tomorrow|this|next)\b|[\n!]|$)/iu.exec(source)?.[1]?.trim().replace(/[.!]+$/u, '');
-  return (forWhom && forWhom.length <= 100 ? `${category}: ${messagePeopleWording(forWhom)}` : category).slice(0, 160);
-}
-
-function messageDatedOccasion(value) {
-  const pattern = new RegExp(String.raw`^((?:shalom zachor|kiddush|vort|chas[su]?na[h]?|wedding|bris|aufruf|bar mitzva[h]?|shiur|hespedim|tehillim)\b.+?)\s+on\s+(\d{4}-\d{2}-\d{2})(?:\s+at\s+` + messageClockSource + String.raw`)?[.!]?$`, 'iu');
-  const match = pattern.exec(value);
-  if (!match) return value;
-  const date = new Date(match[2] + 'T12:00:00Z');
-  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== match[2]) return value;
-  const clock = match[3] ? messageClockValue(match[3], match[4], match[5]) : null;
-  const label = new Intl.DateTimeFormat('en-US', { timeZone:'UTC', weekday:'long', year:'numeric', month:'long', day:'numeric' }).format(date);
-  return match[1] + '\n\nDate: ' + label + (clock ? '\nTime: ' + clock.text : '');
-}
-
-function messageOccasionLine(value) {
-  const match = /^(?:the\s+)?(chas[su]?na[h]?|wedding|vort|bris|kiddush|shalom\s+zachor|shiur|hespedim|tehillim|asifa)\s+(.+)$/iu.exec(value.replace(/[.!]+$/u, '').trim());
-  if (!match) return value;
-  const name = /^(?:chas[su]?na[h]?|wedding)$/iu.test(match[1]) ? 'chasuna' : match[1].toLowerCase();
-  let rest = match[2].trim();
-  const when = /^(tonight|tomorrow(?:\s+night)?|today|now|(?:this\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|shabbos)(?:\s+night)?)\b/iu.exec(rest);
-  if (!when) return value;
-  let timing = when[1].toLowerCase().replace(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|shabbos)\b/gu, word => word[0].toUpperCase() + word.slice(1));
-  if (/^(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Shabbos)\b/u.test(timing)) timing = 'on ' + timing;
-  rest = rest.slice(when[0].length).trim();
-  if (/^(?:for|in honou?r of|celebrating|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|January|February|March|April|May|June|July|August|September|October|November|December)\b/iu.test(rest)) return value;
-  let clock = '';
-  const leadingClock = new RegExp(`^(?:at\\s+)?${messageClockSource}(?=\\s|$)`, 'iu').exec(rest);
-  if (leadingClock) {
-    const parsed = messageClockValue(leadingClock[1], leadingClock[2], leadingClock[3], /night|evening/iu.test(timing));
-    if (!parsed) return value;
-    clock = parsed.text; rest = rest.slice(leadingClock[0].length).trim();
-  }
-  // A venue with its own sentence, address or instructions is kept verbatim.
-  const sentence = /[.!](?:\s|$)|\n/u.exec(rest);
-  const venue = (sentence ? rest.slice(0, sentence.index) : rest).replace(/^(?:at|in)\s+/iu, '').replace(/[,.]$/u, '').trim();
-  const tail = sentence ? rest.slice(sentence.index + 1).trim() : '';
-  if (venue && !/^(?:at|in)\s+/iu.test(rest) && !/\b(?:hall|ballroom|shul|home|house|hotel|restaurant|room|street|st|avenue|ave|road|rd|way|lane|ln)\b/iu.test(venue)) return value;
-  const main = `The ${name} ${timing === 'now' ? 'is taking place' : 'will take place'} ${timing}${venue ? ' at ' + venue : ''}.`;
-  return main + (clock ? '\nTime: ' + clock : '') + (tail ? '\n' + tail : '');
-}
-
-/** Polish only recognizable announcement language. Preserve names, addresses and unknown instructions. */
-function calendarMessageWording(value) {
-  const hadGreeting = /^\s*(?:maz[ae]l\s*tov|m["'״’]?t)\b/iu.test(String(value || ''));
-  let text = simchaSourceWording(value);
-  if (!text) return hadGreeting ? 'Mazel tov!' : String(value || '').trim();
-  if (/\b(?:cancelled|canceled|postponed|rescheduled|correction|not|no|maybe|possibly|tentative)\b|נדחה|בוטל/iu.test(text)) return String(value || '').trim();
-  // Reformatting a generated entry must not duplicate its greeting or time labels.
-  text = text.replace(/^((?:Rabbi & Mrs|Mr & Mrs)\s+.+?)\s+are making a\s+(bar\s*mitzva[h]?|bas\s*mitzva[h]?|chas[su]?na[h]?)\s+for their\s+(son|daughter)\s+([\p{L}\p{M}'’ -]{1,100})([.!])(?=\s|$)/iu, (_, family, occasion, child, name, stop) => family + ' on the ' + occasion.toLowerCase() + ' of their ' + child.toLowerCase() + ' ' + name + stop);
-  const boundary = String.raw`(?=!(?:\s|$)|\.(?:\s+(?:chas[su]?na[h]?|wedding|vort|shacharis|mincha|maariv|mariv|dessert|kiddush|shalom|bris|the|please|at|location|reception|time|entrance)\b|$)|\n|$)`;
-  const familyOpening = new RegExp(String.raw`^((?:Rabbi & Mrs|Mr & Mrs)\s+.+?\s+(?:on|upon)\s+.+?)` + boundary, 'iu');
-  const greetingOpening = new RegExp(String.raw`^(.+?\s+(?:on|upon)\s+.+?)` + boundary, 'iu');
-  const opening = (hadGreeting ? greetingOpening : familyOpening).exec(text);
-  let greeting = '';
-  if (opening) {
-    greeting = 'Mazel tov to ' + messagePeopleWording(opening[1]).replace(/[.!]+$/u, '') + '!';
-    text = text.slice(opening[0].length).replace(/^[.!\s]+/u, '');
-  }
-  if (!opening && hadGreeting) text = 'Mazel tov to ' + text;
-  text = messagePeopleWording(text).replace(/\bfor (MEN|WOMEN)\b/gu, (_, audience) => 'for ' + audience.toLowerCase());
-  const milestones = simchaWeddingMilestones(text);
-  for (const item of [...milestones].reverse()) text = text.slice(0, item.start).trimEnd().replace(/\s+(?:and|&)$/iu, '') + '\n' + item.label + ': ' + item.text + text.slice(item.end);
-  text = text.replace(/\b(TONIGHT|TODAY|TOMORROW|NOW)\b/gu, word => word.toLowerCase());
-  // Put prayer times on their own labelled line without supplying a missing period.
-  text = text.replace(new RegExp(`\\b(Shacharis|Mincha|Maariv|Mariv)\\s*:?\\s*${messageClockSource}(?=\\s|[.,;!?]|$)`, 'giu'), (all, label, hour, minute, period) => {
-    const clock = messageClockValue(hour, minute, period || (/^shacharis$/iu.test(label) && +hour < 12 ? 'a' : ''), false);
-    return clock ? '\n' + (/mariv|maariv/iu.test(label) ? 'Maariv' : label[0].toUpperCase() + label.slice(1).toLowerCase()) + ': ' + clock.text : all;
-  });
-  let lines = text.trim().split('\n').map(line => line.trim());
-  if (lines.length) lines[0] = messageOccasionLine(messageDatedOccasion(lines[0]));
-  lines = lines.join('\n').split('\n');
-  const timingLine = lines.findIndex(line => /^(?:Date|Chuppah|Simchas Chosson V’Kallah|Shacharis|Mincha|Maariv|Time): /u.test(line));
-  text = lines.map((line, index) => (index === timingLine && index > 0 && lines[index - 1] ? '\n' : '') + line).join('\n');
-  return [greeting, text].filter(Boolean).join('\n\n').replace(/\n{3,}/gu, '\n\n');
-}
-
-// ==== rain-prayer.js ====
-// The first daytime date, whose preceding evening begins recitation.
-function rainPrayerFirstDay(year, settings = {}) {
-  if (settings.inIsrael) return dateFromHebrew(7, 8, year);
-  const civilYear = dateFromSerial(dateFromHebrew(1, 7, year)).getUTCFullYear();
-  const drift = Math.floor(civilYear / 100) - Math.floor(civilYear / 400) - 15;
-  const decemberDay = 5 + drift + ((civilYear + 1) % 4 === 0 ? 1 : 0);
-  const first = excelSerial(new Date(Date.UTC(civilYear, 11, decemberDay)));
-  return excelWeekday(first) === 7 ? first + 1 : first;
-}
-
-// ==== calendar/model.js ====
-const CALENDAR_TYPES = [
-  { id: 'shalom-zachor', label: 'Shalom Zachor', compact: 'Shalom Z.', colour: '#356a9a' },
-  { id: 'kiddush', label: 'Kiddush', compact: 'Kiddush', colour: '#24736c' },
-  { id: 'vort', label: 'Vort', compact: 'Vort', colour: '#705494' },
-  { id: 'aufruf', label: 'Aufruf', compact: 'Aufruf', colour: '#8c651e' },
-  { id: 'wedding', label: 'Chasuna', compact: 'Chasuna', colour: '#a4476e' },
-  { id: 'bar-mitzva-shabbos', label: 'Bar mitzva shabbos', compact: 'B.M. Shabbos', colour: '#356a9a' },
-  { id: 'bar-mitzva-dessert', label: 'Bar mitzva dessert', compact: 'B.M. dessert', colour: '#456b3b' },
-  { id: 'custom', label: 'Custom', compact: 'Custom', colour: '#596573' },
-];
-
-const CALENDAR_LEGACY_TYPES = [
-  { id: 'bar-mitzvah', label: 'Bar mitzvah', compact: 'Bar M.', colour: '#356a9a' },
-  { id: 'simcha', label: 'Simcha', compact: 'Simcha', colour: '#8c651e' },
-  { id: 'schedule', label: 'Schedule', compact: 'Times', colour: '#456b3b' },
-  { id: 'announcement', label: 'Announcement', compact: 'Notice', colour: '#705494' },
-  { id: 'other', label: 'Other', compact: 'Event', colour: '#596573' },
-];
-
-const CALENDAR_TYPE_ORDER = new Map([...CALENDAR_TYPES, ...CALENDAR_LEGACY_TYPES].map((type, index) => [type.id, index]));
-const CALENDAR_EVENT_DETAILS_MAX = 4364;
-
-function calendarEventCategory(event) {
-  const type = [...CALENDAR_TYPES, ...CALENDAR_LEGACY_TYPES].find(item => item.id === event.type) || CALENDAR_LEGACY_TYPES.at(-1);
-  return event.type === 'custom' ? { ...type, label: event.customCategory || 'Custom', compact: event.customCategory || 'Custom' } : type;
-}
-
-function calendarISO(serial) { return dateFromSerial(serial).toISOString().slice(0, 10); }
-
-function calendarSerial(value) {
-  if (typeof value !== 'string' || !/^(19|20|21|22)\d{2}-\d{2}-\d{2}$/.test(value)) return NaN;
-  const date = new Date(value + 'T12:00:00Z');
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return NaN;
-  return Math.floor(excelSerial(date));
-}
-
-function calendarEvent(value, original) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Choose a valid calendar event.');
-  const adminDetails = calendarAudienceText(value.adminDetails, 'admin');
-  if (Object.hasOwn(value, 'congregationDetails')) {
-    const congregationDetails = calendarAudienceText(value.congregationDetails, 'congregation');
-    if (!congregationDetails && !adminDetails) throw new Error('Enter admin information or congregation information.');
-    const visibility = congregationDetails ? 'everyone' : 'admins';
-    const sameAudience = visibility === (original?.visibility ?? 'everyone');
-    value = { ...value, ...calendarDetailsFields(congregationDetails || adminDetails, sameAudience ? original : undefined), visibility };
-  }
-  const text = (key, limit, required = false) => {
-    if (typeof (value[key] ?? '') !== 'string') throw new Error('Enter valid event information.');
-    const out = (value[key] || '').trim();
-    if (out.length > limit) throw new Error(`${key === 'description' ? 'Description' : key === 'customCategory' ? 'Category name' : key[0].toUpperCase() + key.slice(1)} is too long.`);
-    if (required && !out) throw new Error('Enter an event title.');
-    return out;
-  };
-  const date = text('date', 10), endDate = text('endDate', 10) || date;
-  const start = calendarSerial(date), end = calendarSerial(endDate);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error('Choose a valid date between 1900 and 2299.');
-  if (end < start || end - start > 366) throw new Error('The end date must be on or after the start, within one year.');
-  const type = text('type', 30);
-  if (![...CALENDAR_TYPES, ...CALENDAR_LEGACY_TYPES].some(item => item.id === type)) throw new Error('Choose an event category.');
-  const customCategory = type === 'custom' ? text('customCategory', 60) : '';
-  if (type === 'custom' && !customCategory) throw new Error('Enter a category name.');
-  if (value.allDay != null && typeof value.allDay !== 'boolean') throw new Error('Choose valid event times.');
-  const time = value.allDay === true ? '' : text('time', 5), endTime = value.allDay === true ? '' : text('endTime', 5);
-  const allDay = !time && !endTime;
-  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('Choose a valid start time.');
-  if (endTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) throw new Error('Choose a valid end time.');
-  if (endDate === date && time && endTime && endTime <= time) throw new Error('The end time must follow the start time.');
-  const revision = value.revision ?? 0;
-  if (!Number.isInteger(revision) || revision < 0) throw new Error('This event needs to be reloaded.');
-  const visibility = value.visibility ?? 'everyone';
-  if (!['everyone', 'admins'].includes(visibility)) throw new Error('Choose who can see this event.');
-  const details = value.details;
-  if (details !== undefined && (typeof details !== 'string' || !details.trim() || details.length > CALENDAR_EVENT_DETAILS_MAX)) throw new Error('Enter up to 4,364 characters of event details.');
-  const reminder = text('reminder', 10);
-  if (reminder && !['day-of', 'day-before', 'schedule'].includes(reminder)) throw new Error('Choose a valid phone reminder.');
-  return { title: text('title', 160, true), type, customCategory, date, endDate, allDay, time, endTime,
-    location: text('location', 200), description: text('description', 4000), ...(details === undefined ? {} : { details }),
-    visibility, ...(adminDetails && visibility === 'everyone' ? { adminDetails } : {}), ...(reminder && visibility === 'everyone' ? { reminder } : {}), revision };
-}
-
-function calendarAudienceText(value = '', audience) {
-  if (typeof value !== 'string' || value.length > CALENDAR_EVENT_DETAILS_MAX) throw new Error(`Enter up to 4,364 characters of ${audience} information.`);
-  return value.trim() ? value : '';
-}
-
-function calendarEventDetails(event) {
-  return event.details ?? [event.title, event.location, event.description].filter(Boolean).join('\n');
-}
-
-const calendarCongregationDetails = event => event.visibility === 'admins' ? '' : calendarEventDetails(event);
-const calendarAdminDetails = event => event.visibility === 'admins' ? calendarEventDetails(event) : event.adminDetails || '';
-
-function calendarDetailsFields(details, original = {}) {
-  const text = details.trim(), firstLine = text.split('\n', 1)[0];
-  if (!text) throw new Error('Enter the event details.');
-  // Keep legacy fields intact when only a category, date or time is changed.
-  if (details === calendarEventDetails(original)) return { title: original.title || '', location: original.location || '', description: original.description || '', details: original.details };
-  // Keep the legacy summary fields bounded while storing the full, unchanged text.
-  const title = firstLine.slice(0, 160), description = text.slice(title.length).trim().slice(0, 4000);
-  return { title, location: '', description, details };
-}
-
-const calendarIsLechaim = event => event.type === 'lechaim' || event.type === 'custom' && /^(?:le?chaim|l[’']chaim)$/iu.test((event.customCategory || '').trim());
-
-function calendarDateInMonth(date, month, preferredDay = Number(date.slice(8))) {
-  if (!Number.isFinite(calendarSerial(date)) || !Number.isFinite(calendarSerial(month+'-01')) || !Number.isInteger(preferredDay) || preferredDay < 1 || preferredDay > 31) throw new Error('Choose a valid calendar date.');
-  const [year,number]=month.split('-').map(Number);
-  const last=new Date(Date.UTC(year,number,0)).getUTCDate();
-  return month+'-'+String(Math.min(preferredDay,last)).padStart(2,'0');
-}
-
-function calendarEventsOn(events, date) {
-  return events.filter(item => !calendarIsLechaim(item) && item.date <= date && item.endDate >= date)
-    .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')
-      || (CALENDAR_TYPE_ORDER.get(a.type) ?? 99) - (CALENDAR_TYPE_ORDER.get(b.type) ?? 99)
-      || (a.type === 'custom' && b.type === 'custom' ? (a.customCategory || '').localeCompare(b.customCategory || '') : 0)
-      || a.title.localeCompare(b.title));
-}
-
-// Calendar wording follows the supplied monthly-calendar examples. These labels
-// do not replace the workbook's holiday names or change any minyan calculations.
-function calendarHoliday(serial, hebrew, settings, table) {
-  const source = hasYomTov(serial, settings, table);
-  const { month, dayOfMonth: day } = hebrew;
-  if (month === 1) {
-    if (day === 14) return 'ערב פסח';
-    if (day === 20) return 'ערב ז׳ פסח';
-    if (source.includes('חול המועד')) return 'חול המועד';
-    if (source === 'פסח') return ({ 15: 'א׳ פסח', 16: 'ב׳ פסח', 21: 'ז׳ פסח', 22: 'ח׳ פסח' })[day] || source;
-  }
-  if (month === 9 && day === 24) return 'ערב חנוכה';
-  if (source.includes('חול המועד')) return 'חול המועד';
-  return source;
-}
-
-function calendarRainPrayer(serial, hebrew, settings) {
-  return serial === rainPrayerFirstDay(hebrew.year, settings);
-}
-
-function calendarMonth(month, settings, tables) {
-  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Choose a valid month.');
-  const first = calendarSerial(month + '-01');
-  if (!Number.isFinite(first)) throw new Error('Choose a month between 1900 and 2299.');
-  const date = dateFromSerial(first), year = date.getUTCFullYear(), index = date.getUTCMonth();
-  const last = first + new Date(Date.UTC(year, index + 1, 0)).getUTCDate() - 1;
-  const start = first - date.getUTCDay(), count = Math.ceil((last - start + 1) / 7) * 7;
-  const hebrewSettings = { ...settings, english: false };
-  const days = Array.from({ length: count }, (_, offset) => {
-    const serial = start + offset, iso = calendarISO(serial), hebrew = hebrewDateExtended(serial, settings.useGregorianBefore1582);
-    const label = jewishDateString(serial, false, settings.useGregorianBefore1582);
-    const holiday = calendarHoliday(serial, hebrew, hebrewSettings, tables.specialDays);
-    const roshChodesh = hasRoshChodesh(serial, hebrewSettings).replace(/^ראש חדש /, 'ר״ח ');
-    const fast = hasTaanis(serial, hebrewSettings);
-    const special = hasSpecialParsha(serial, hebrewSettings);
-    const specialLabel = special ? (['שובה', 'שירה', 'הגדול', 'חזון', 'נחמו'].includes(special) ? 'שבת ' + special : special) : '';
-    const parsha = hasParsha(serial, hebrewSettings, tables);
-    const mevarchim = isShabbosMevarchim(serial, hebrewSettings);
-    const bechoros = dateFromHebrew(14, 1, hebrew.year);
-    const bechorosDate = dateFromSerial(bechoros).getUTCDay() === 6 ? bechoros - 2 : bechoros;
-    const yizkor = hebrew.month === 7 && [10, 22].includes(hebrew.dayOfMonth)
-      || hebrew.month === 1 && hebrew.dayOfMonth === (settings.inIsrael ? 21 : 22)
-      || hebrew.month === 3 && hebrew.dayOfMonth === (settings.inIsrael ? 6 : 7);
-    const facts = [...new Set([holiday, roshChodesh, fast, serial === bechorosDate ? 'ת׳ בכורים' : '',
-      hasBehab(serial, hebrewSettings), calendarRainPrayer(serial, hebrew, settings) ? 'טל ומטר' : '', yizkor ? 'יזכור' : ''].filter(Boolean))];
-    return { serial, iso, inMonth: serial >= first && serial <= last, day: dateFromSerial(serial).getUTCDate(),
-      hebrew, hebrewLabel: label, hebrewDay: label.split(' ')[0].replace(/[׳״]/g, ''), parsha, special, specialLabel, mevarchim, facts,
-      shabbos: dateFromSerial(serial).getUTCDay() === 6 };
-  });
-  const a = hebrewDateExtended(first, settings.useGregorianBefore1582), b = hebrewDateExtended(last, settings.useGregorianBefore1582);
-  const hebrewRange = a.month === b.month ? `${JEWISH_MONTHS_HE[a.month - 1]} ${hebrewYear(a.year)}`
-    : `${JEWISH_MONTHS_HE[a.month - 1]}${a.year === b.year ? '' : ' ' + hebrewYear(a.year)} - ${JEWISH_MONTHS_HE[b.month - 1]} ${hebrewYear(b.year)}`;
-  return { month, first: calendarISO(first), last: calendarISO(last), days, hebrewRange,
-    title: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date) };
-}
-
-function calendarStepMonth(month, amount) {
-  const date = new Date(month + '-01T12:00:00Z'); date.setUTCMonth(date.getUTCMonth() + amount);
-  return date.toISOString().slice(0, 7);
-}
-
-function calendarReaderMonths(today) {
-  if (!Number.isFinite(calendarSerial(today))) throw new Error('Choose a valid calendar date.');
-  const current = today.slice(0, 7);
-  return {
-    first: current === '1900-01' ? current : calendarStepMonth(current, -1),
-    current,
-    last: current === '2299-12' ? current : calendarStepMonth(current, 1),
-  };
-}
-
-function calendarClock(time) {
-  if (!time) return '';
-  const [hour, minute] = time.split(':').map(Number);
-  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`;
-}
-
-function calendarEventTime(event) {
-  if (event.time && event.endTime) return `${calendarClock(event.time)} - ${calendarClock(event.endTime)}`;
-  if (event.endTime) return `Until ${calendarClock(event.endTime)}`;
-  return calendarClock(event.time);
-}
-
-// ==== calendar/reminder-date.js ====
-const CALENDAR_REMINDER_TYPES = CALENDAR_TYPES.filter(type => type.id !== 'custom');
-const calendarSupportsReminderSchedule = type => CALENDAR_REMINDER_TYPES.some(category => category.id === type);
-const DEFAULT_CALENDAR_REMINDER_RULE = { day: 'day-of', time: '09:00', fridayTime: '' };
-const DEFAULT_CALENDAR_REMINDER_SCHEDULE = { revision: 0, standard: null, categories: {} };
-
-function calendarReminderSchedule(value) {
-  const validTime = time => typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
-  const timing = rule => {
-    const { day, time, fridayTime = '' } = rule || {};
-    if (!['day-of', 'day-before'].includes(day)) throw new Error('Choose the day of the simcha or the day before.');
-    if (!validTime(time) || fridayTime !== '' && !validTime(fridayTime)) throw new Error('Choose valid reminder times.');
-    return { day, time, fridayTime };
-  };
-  const { revision, standard, categories, sameTime } = value || {};
-  if (!Number.isSafeInteger(revision) || revision < 0 || !categories || typeof categories !== 'object' || Array.isArray(categories)) throw new Error('Reload the reminder schedule before saving.');
-  if (sameTime !== undefined && typeof sameTime !== 'boolean') throw new Error('Choose how to set the reminder times.');
-  const overrides = Object.entries(categories).map(([id, rule]) => {
-    if (!calendarSupportsReminderSchedule(id)) throw new Error('Choose a simcha category.');
-    return [id, timing(rule)];
-  });
-  return { revision, standard: standard == null ? null : timing(standard), categories: Object.fromEntries(overrides), ...(sameTime === undefined ? {} : { sameTime }) };
-}
-
-const calendarReminderShabbos = date => new Date(date + 'T12:00:00Z').getUTCDay() === 6;
-
-function calendarReminderDate(date, mode) {
-  const day = calendarSerial(date);
-  if (!Number.isFinite(day) || !['day-of', 'day-before'].includes(mode)) return '';
-  return calendarISO(day - (calendarReminderShabbos(date) || mode === 'day-before' ? 1 : 0));
-}
-
-function calendarReminderSlot(event, schedule = DEFAULT_CALENDAR_REMINDER_SCHEDULE) {
-  if (!event.reminder || event.visibility === 'admins') return null;
-  const supported = calendarSupportsReminderSchedule(event.type);
-  if (!supported && event.reminder === 'schedule') return null;
-  const override = schedule.sameTime === true ? null : schedule.categories[event.type];
-  const personal = supported && (override || schedule.standard);
-  const rule = personal || (event.reminder === 'schedule' ? DEFAULT_CALENDAR_REMINDER_RULE : { ...DEFAULT_CALENDAR_REMINDER_RULE, day: event.reminder });
-  const date = calendarReminderDate(event.date, rule.day);
-  const time = calendarReminderShabbos(event.date) && rule.fridayTime || rule.time;
-  return date ? { date, time } : null;
-}
-
-// ==== calendar/announcement-model.js ====
-const CALENDAR_ANNOUNCEMENT_LENGTH = 4000;
-const CALENDAR_ANNOUNCEMENT_HISTORY_DAYS = 10;
-
-const calendarAnnouncementDate = message => message.addedAt || message.createdAt;
-const calendarAnnouncementOrder = (a, b) => calendarAnnouncementDate(b).localeCompare(calendarAnnouncementDate(a)) || b.sequence - a.sequence;
-
-function calendarAnnouncementAddedAt(value, now = Date.now()) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value || Date.parse(value) < 0 || Date.parse(value) > now + 300000) throw new Error('Choose a valid added date and time that is not in the future.');
-  return value;
-}
-
-function calendarAnnouncementLocalTime(value, timeZone) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(({ type, value }) => [type, value]));
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
-}
-
-function calendarAnnouncementInstant(value, timeZone, original = '') {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('Choose an added date and time.');
-  if (original && calendarAnnouncementLocalTime(original, timeZone) === value) return original;
-  const wall = Date.parse(value + ':00.000Z');
-  if (!Number.isFinite(wall) || new Date(wall).toISOString().slice(0, 16) !== value) throw new Error('Choose a valid added date and time.');
-  const matches = new Set();
-  for (const hours of [-36, -12, 0, 12, 36]) {
-    const probe = wall + hours * 3600000;
-    const offset = Date.parse(calendarAnnouncementLocalTime(probe, timeZone) + ':00.000Z') - probe;
-    const candidate = new Date(wall - offset).toISOString();
-    if (calendarAnnouncementLocalTime(candidate, timeZone) === value) matches.add(candidate);
-  }
-  if (matches.size !== 1) throw new Error(matches.size ? 'This time occurs twice when the clocks change. Choose a time outside that repeated hour.' : 'This time does not exist when the clocks change. Choose another time.');
-  return calendarAnnouncementAddedAt([...matches][0]);
-}
-
-function calendarAnnouncementView(message) {
-  const { lastEditId, ...record } = message;
-  return { ...record, authorName: 'Shul', revision: message.revision || 1 };
-}
-
-function calendarAnnouncementText(value, maximum = CALENDAR_ANNOUNCEMENT_LENGTH) {
-  if (typeof value !== 'string' || !value.trim()) throw new Error('Enter an announcement.');
-  if (value.length > maximum) throw new Error('Use up to ' + maximum.toLocaleString('en-US') + ' characters for an announcement.');
-  return value.replace(/\r\n?/g, '\n').trim();
-}
-
-// ==== calendar/simcha-message.js ====
-function simchaEventWording(value) { return calendarMessageWording(value); }
-
-const types = [
-  ['shalom-zachor', /\bsh[ao]l[oa]m\s+z[ao]ch[oa]r\b|שלום\s+זכ[ו]?ר/iu],
-  ['kiddush', /\bkidd?ush\b|קידוש/iu],
-  ['vort', /\bvort\b|ווארט|אירוסין/iu],
-  ['aufruf', /\b[ao]ufruf\b|אויפרוף|עליה\s+לתורה/iu],
-  ['wedding', /\b(?:wedding|chas[su]?na[h]?|ch[au]s[su]?neh)\b|חתונה/iu],
-  ['bar-mitzva-dessert', /\bbar\s*mitzva[h]?\s+dessert\b/iu],
-  ['bar-mitzva-shabbos', /\bbar\s*mitzva[h]?\s+shabb[oa][st]\b/iu],
-  ['bar-mitzvah', /\bbar\s*mitzva[h]?\b|בר\s+מצוה|בר\s+מצווה/iu],
-  ['custom', /\bbris\b|ברית|\bpidyon\s+haben\b|פדיון\s+הבן|\bbas\s*mitzva[h]?\b|בת\s+מצוה|בת\s+מצווה|\bsheva\s+brach[oa][st]\b|שבע\s+ברכות/iu],
-];
-const days = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
-const dateISO = value => new Date(value).toISOString().slice(0, 10);
-const shifted = (date, days) => dateISO(Date.parse(date + 'T12:00:00Z') + days * 86400000);
-const pad = n => String(n).padStart(2, '0');
-const simchaTextKey = text => text.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, ' ').trim();
-
-/** Conservative, local extraction. No message is sent to an external AI service.
- * Dates are civil New York dates, anchored to the original message timestamp. */
-function simchaFromMessage(message) {
-  const text = String(message.text || '').trim();
-  if (/kidd?ush\s+lev[ao]n[ao]h?|קידוש\s+לבנה/iu.test(text)) return null;
-  const matches = types.filter(([, pattern]) => pattern.test(text));
-  if (!matches.length) return null;
-  let type = matches.some(([id]) => id.startsWith('bar-mitzva-'))
-    ? matches.find(([id]) => id.startsWith('bar-mitzva-'))[0] : matches[0][0];
-  const bar = matches.some(([id]) => id.startsWith('bar-mitzva'));
-  if (bar && /dessert|reception/iu.test(text)) type = 'bar-mitzva-dessert';
-  else if (bar && /kidd?ush|shabb[oa][st]/iu.test(text)) type = 'bar-mitzva-shabbos';
-  const distinct = matches.filter(([id]) => !(bar && (id.startsWith('bar-mitzva') || id === 'kiddush')));
-  if (bar) distinct.push([type]);
-  const result = { text, type, reason: '', event: null };
-  if (distinct.length > 1) return { ...result, reason: 'This message mentions multiple simchos. Review each event separately.' };
-  if (/\b(?:cancelled|canceled|postponed|correction|rescheduled|not|no|maybe|possibly|tentative)\b|נדחה|בוטל/iu.test(text))
-    return { ...result, reason: 'Cancellation or correction. Check the existing calendar event before changing it.' };
-  if (/details to follow|date to follow|time to follow/iu.test(text)) return {...result, reason:'Details are still to follow. Confirm the event before adding it.'};
-  if (text.includes('?')) return {...result,reason:'This message asks a question. Confirm that the simcha is scheduled.'};
-  if (text.length > 4364) return { ...result, reason: 'The message is too long for one calendar event. Review the complete original text.' };
-  const received = calendarAnnouncementDate(message);
-  if (!Number.isFinite(Date.parse(received))) return { ...result, reason: 'The original message date is unavailable.' };
-  const base = new Intl.DateTimeFormat('en-CA', { timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit' }).format(new Date(received));
-  const day = new Date(base + 'T12:00:00Z').getUTCDay();
-  const dates = new Set();
-  if (/\b(?:every|weekly|monthly)\b|כל\s+(?:שבוע|שבת)/iu.test(text)) return {...result,reason:'Recurring simcha. Confirm its individual dates.'};
-  if (/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d/iu.test(text)) return {...result,reason:'Confirm the written month and day before adding this simcha.'};
-  for (const match of text.matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)) {
-    if (!Number.isFinite(calendarSerial(match[1]))) return { ...result, reason: 'Invalid calendar date.' };
-    dates.add(match[1]);
-  }
-  for (const match of text.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(20\d{2}))?\b/g)) {
-    if (!match[3]) return { ...result, reason: 'Confirm the year for the numeric date.' };
-    const date = `${match[3]}-${pad(match[1])}-${pad(match[2])}`;
-    if (!Number.isFinite(calendarSerial(date))) return { ...result, reason: 'Invalid calendar date.' };
-    dates.add(date);
-  }
-  // An explicit numeric date takes precedence over supporting weekday wording.
-  if (!dates.size) {
-    if (/\btoday\b|\btonight\b|היום|הערב/iu.test(text)) dates.add(base);
-    if (/\btomorrow\b|מחר/iu.test(text)) dates.add(shifted(base, 1));
-    const normalized = text.toLowerCase().replace(/motz[aei' ]*\s*shabb[oa][st]/g,'saturday night').replace(/shabb[oa][st]/g,'saturday');
-    for (const [index, name] of days.entries()) {
-      if (!new RegExp('\\b'+name+'\\b','i').test(normalized)) continue;
-      let offset = (index-day+7)%7;
-      if (new RegExp('\\bnext\\s+'+name+'\\b','i').test(normalized) && offset === 0) offset=7;
-      dates.add(shifted(base, offset));
-    }
-  }
-  if (!dates.size) {
-    const target = ['kiddush','aufruf','bar-mitzva-shabbos'].includes(type) ? 6 : type === 'shalom-zachor' ? 5 : day;
-    dates.add(shifted(base, (target-day+7)%7));
-  }
-  if (dates.size !== 1) return { ...result, reason: dates.size ? 'Multiple possible event dates. Confirm the date.' : 'No clear event date. Choose the date before adding this simcha.' };
-  const date = [...dates][0];
-  // Do not invent a clock time from an ambiguous bare 8:30 or a relative prayer time.
-  let time = '', endTime = '';
-  const clocks = [...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m\.?\b/gi)];
-  if (/\d\s*[-–]\s*\d/.test(text.replace(/20\d{2}-\d{2}-\d{2}/g,''))) return { ...result, reason: 'Confirm the time range before adding this simcha.' };
-  const milestones = type === 'wedding' ? simchaWeddingMilestones(text) : [];
-  const chuppah = milestones.filter(item => item.kind === 'chuppah');
-  if (type === 'wedding' && /\bchup(?:p)?a[h]?\b/iu.test(text) && !chuppah.length) return { ...result, reason: 'Confirm the chuppah time before adding this simcha.' };
-  if (chuppah.length) {
-    time = simchaWeddingTime(text);
-    if (!time) return { ...result, reason: 'Confirm the separately labelled wedding times before adding this simcha.' };
-  } else if (clocks.length > 1) return { ...result, reason: 'Confirm the time range before adding this simcha.' };
-  else if (clocks.length) {
-    const [, hour, minute = '00', period] = clocks[0];
-    if (+hour < 1 || +hour > 12) return { ...result, reason:'Invalid event time.' };
-    time = pad((+hour%12)+(period.toLowerCase()==='p'?12:0))+':'+minute;
-  } else if (/\b\d{1,2}:[0-5]\d\b/u.test(text)) {
-    const bare = [...text.matchAll(/\b(\d{1,2}):([0-5]\d)\b/gu)];
-    if (bare.length !== 1 || +bare[0][1] < 1 || +bare[0][1] > 12) return {...result,reason:'Confirm the event time.'};
-    const morning = /shacharis|שחרית/iu.test(text) && !/tonight|evening/iu.test(text);
-    const evening = /tonight|evening|night|dessert|chupah/iu.test(text) || type === 'bar-mitzva-dessert';
-    if (+bare[0][1] === 12) return { ...result, reason: 'Confirm AM or PM and the calendar date for this time.' };
-    if (!morning && !evening) return {...result,reason:'The clock time is unclear. Confirm it before adding this simcha.'};
-    time = pad((+bare[0][1]%12)+(evening?12:0))+':'+bare[0][2];
-  } else if (/(?:\bat\s+|@)\d|\b\d{1,2}:[0-5]\d\b|\b(?:after|before)\b.*(?:maariv|shacharis|mincha|davening)|אחרי|לאחר/iu.test(text))
-    return { ...result, reason: 'The clock time is unclear. Confirm it before adding this simcha.' };
-  if(time && +time.slice(0,2)<6 && /\b(?:tonight|night|motzai)\b/iu.test(text)) return {...result,reason:'After midnight wording. Confirm the civil calendar date.'};
-  const customCategory = type === 'custom' ? (/\bbris\b|ברית/iu.test(text)?'Bris':/pidyon|פדיון/iu.test(text)?'Pidyon Haben':/sheva|שבע/iu.test(text)?'Sheva Brachos':'Bas Mitzvah') : '';
-  const wording=simchaEventWording(text);
-  if (wording.length > CALENDAR_EVENT_DETAILS_MAX) return { ...result, reason: 'Review this message before adding its complete calendar wording.' };
-  const fields = {title:wording.split('\n').find(line=>line.trim()).slice(0,160),type,customCategory,date,endDate:date,time,endTime,allDay:!time,visibility:'everyone',details:wording,description:'',location:/\bshacharis\s+NS\b/iu.test(text)?'NS':/\bSimcha Hall\b/iu.test(text)?'Simcha Hall':/\bTiferes Hall\b/iu.test(text)?'Tiferes Hall':''};
-  fields.title = calendarEventHeading(wording, calendarEventCategory(fields).label);
-  return { ...result, event: calendarEvent(fields) };
-}
-
-/** Presentation only: never replace an editor's wording or write back from the browser. */
-function simchaEventPresentation(event) {
-  if (!event.simchaPreview && event.updatedBy !== 'simcha-message-import') return event;
-  const source = calendarEventDetails(event), wording = simchaEventWording(source);
-  if (!wording || wording.length > CALENDAR_EVENT_DETAILS_MAX) return event;
-  const time = event.type === 'wedding' ? simchaWeddingTime(source) || event.time : event.time;
-  return { ...event, details: wording, title: calendarEventHeading(wording, calendarEventCategory(event).label), time, allDay: !time && !event.endTime };
-}
-
-// Compare people rather than treating every simcha of one type as a duplicate.
-function simchaRelation(a, b) {
-  const kind = e => ['bar-mitzvah','bar-mitzva-shabbos'].includes(e.type) ? 'bar-mitzvah' : e.type;
-  if (a.date !== b.date || kind(a) !== kind(b) || (a.customCategory||'') !== (b.customCategory||'')) return 'different';
-  const text = e => e.details || e.title || '';
-  if (simchaTextKey(simchaSourceWording(text(a))) === simchaTextKey(simchaSourceWording(text(b)))) return 'same';
-  const identity = e => {
-    const t = simchaSourceWording(text(e));
-    const parent = t.match(/(?:r\s*&\s*m|rabbi\s*&\s*mrs|mr\s*&\s*mrs)\.?\s+(.+?)(?=\s+(?:on|are|upon|would)\b|[.!,\n]|$)/iu)?.[1] || '';
-    const child = t.match(/\b(?:son|daughter)['’]?s?\s+(.+?)(?=\s+(?:bar|bas|to|dessert|vort|chasuna)\b|[.!,\n]|$)/iu)?.[1] || '';
-    return {p:simchaTextKey(parent).split(' ').filter(Boolean),c:simchaTextKey(child)};
-  };
-  const x=identity(a),y=identity(b);
-  if (x.p.length && y.p.length) {
-    if (x.p[0]!==y.p[0]) return 'different';
-    if (x.p.length>1 && y.p.length>1 && x.p.at(-1)!==y.p.at(-1)) return 'different';
-    if (x.p[0]===y.p[0] && (x.p.join(' ')===y.p.join(' ') || x.c && x.c===y.c)) return 'same';
-  }
-  return 'unclear';
-}
-function mergeSimchaFollowup(old, incoming) {
-  // A NOW reminder preserves the original scheduled time and complete invitation.
-  if (/\bnow\b/iu.test(incoming.details || '') && old.time) return {...old};
-  return {...incoming,time:incoming.time||old.time,endTime:incoming.endTime||old.endTime,
-    allDay:!(incoming.time||old.time),location:incoming.location||old.location};
-}
-
-/** Device preview built only from messages this account may already read. */
-function simchaMessagePreview(messages, existing = []) {
-  const events = [], review = [];
-  for (const message of [...messages].sort((a,b)=>calendarAnnouncementDate(a).localeCompare(calendarAnnouncementDate(b)) || a.id.localeCompare(b.id))) {
-    const parsed = simchaFromMessage(message);
-    if (!parsed) continue;
-    if (!parsed.event) { review.push({id:message.id,text:message.text,reason:parsed.reason}); continue; }
-    const all=[...existing,...events], same=all.find(event=>simchaRelation(event,parsed.event)==='same');
-    if (same) {
-      const index=events.indexOf(same);
-      if(index>=0) events[index]={...mergeSimchaFollowup(same,parsed.event),id:same.id,simchaPreview:true,revision:0};
-      continue;
-    }
-    if (all.some(event=>simchaRelation(event,parsed.event)==='unclear')) { review.push({id:message.id,text:message.text,reason:'Possible duplicate. Check the existing event.'}); continue; }
-    events.push({...parsed.event,id:'message-preview-'+message.id,simchaPreview:true,revision:0});
-  }
-  return {events,review};
-}
-
-// ==== calendar/storage.js ====
-const CALENDAR_STORAGE_KEY = 'lakewood-commons-calendar-preview-v1';
-
-function calendarReadPreview(storage) {
-  let saved;
-  try { saved = (storage || localStorage).getItem(CALENDAR_STORAGE_KEY); }
-  catch { throw new Error('This browser cannot read calendar storage. Allow site storage to save test events.'); }
-  if (!saved) return [];
-  try {
-    const value = JSON.parse(saved);
-    if (value.version !== 1 || !Array.isArray(value.events) || value.events.length > 2000) throw new Error();
-    const ids = new Set();
-    return value.events.map(item => {
-      if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(item.id) || ids.has(item.id)) throw new Error();
-      ids.add(item.id);
-      return { ...calendarEvent(item), id: item.id, createdAt: String(item.createdAt || ''), updatedAt: String(item.updatedAt || ''), createdBy: 'device' };
-    });
-  } catch { throw new Error('The saved test calendar could not be read. Its data has been kept. Restore a calendar backup to continue.'); }
-}
-
-function calendarWritePreview(events, storage) {
-  if (events.length > 2000) throw new Error('This calendar has reached its limit of 2,000 events.');
-  try { (storage || localStorage).setItem(CALENDAR_STORAGE_KEY, JSON.stringify({ version: 1, events })); }
-  catch { throw new Error('The calendar could not be saved. Allow site storage or download a backup before continuing.'); }
-}
-
-// ==== tool-activity.js ====
-/** Prepared tools may fetch their contents, but become viewed only when revealed. */
-function toolPageIsActive() {
-  if (typeof window === 'undefined') return true;
-  const frame = window.frameElement;
-  return !frame?.classList.contains('luach-tool-frame') || frame.dataset.toolActive !== 'false';
-}
-
-// ==== ui/calendar-activity.js ====
-async function openCalendarActivity({ dialog, timeZone }) {
-  const view = dialog('<p>Successful sign-ins recorded since tracking was enabled. Earlier sign-ins were not recorded.</p><p>Last active shows recorded visits while signed in. Earlier visits were not recorded.</p><div data-cal-activity-accounts>Loading sign-in history…</div><p class="cal-error" role="status"></p><button type="button" data-cal-activity-retry hidden>Try again</button>');
-  view.title('Sign-in history');
-  const content = view.el.querySelector('[data-cal-activity-accounts]'), status = view.el.querySelector('[role=status]');
-  const retry = view.el.querySelector('[data-cal-activity-retry]');
-  const when = value => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
-  const lastActive = account => account.lastActiveAt ? `<time data-cal-last-active datetime="${escAttr(account.lastActiveAt)}">${escText(when(account.lastActiveAt))}</time>` : '<span data-cal-last-active>Not recorded yet</span>';
-  async function load() {
-    retry.disabled = true;
-    try {
-      const value = await calendarRequest('/api/access/activity'); if (!view.el.isConnected) return;
-      content.innerHTML = value.users.map(account => `<article class="cal-activity-account"><header><strong dir="auto">${escText(account.name)}</strong><span>${account.active ? account.pending ? 'Invitation pending' : account.role === 'owner' ? 'Owner' : account.role === 'editor' ? 'Calendar editor' : 'Viewer' : 'Access removed'}</span></header><p>${escText(account.email)}</p><p><strong>Last active:</strong> ${lastActive(account)}</p><p><strong>${account.signInCount}</strong> recorded sign-ins${account.lastSignInAt ? ` · Last sign-in: ${escText(when(account.lastSignInAt))}` : ''}</p>${account.signInCount ? `<button type="button" data-cal-account-history="${escAttr(account.id)}">View sign-ins for ${escText(account.name)}</button><div data-cal-account-signins hidden><ol></ol><button type="button" data-cal-signins-more hidden>Load older sign-ins</button><p class="cal-error" role="status"></p></div>` : ''}</article>`).join('');
-      status.textContent = ''; retry.hidden = true;
-      content.querySelectorAll('[data-cal-account-history]').forEach(button => {
-        const details = button.nextElementSibling, list = details.querySelector('ol'), more = details.querySelector('button'), error = details.querySelector('[role=status]');
-        let loaded = false, before = null, busy = false;
-        async function entries() {
-          if (busy) return; busy = true; button.disabled = more.disabled = true;
-          try {
-            const result = await calendarRequest('/api/access/activity/' + encodeURIComponent(button.dataset.calAccountHistory) + (before ? '?before=' + before : ''));
-            if (!details.isConnected) return;
-            list.insertAdjacentHTML('beforeend', result.entries.map(entry => `<li><time datetime="${escAttr(entry.at)}">${escText(when(entry.at))}</time> · ${entry.type === 'account-created' ? 'Account created' : entry.type === 'invitation-claimed' ? 'Invitation accepted' : 'Signed in'}</li>`).join(''));
-            before = result.nextBefore; more.hidden = !before; loaded = true; error.textContent = '';
-          } catch (issue) { if (details.isConnected) error.textContent = issue.message; }
-          finally { busy = false; if (details.isConnected) button.disabled = more.disabled = false; }
-        }
-        button.addEventListener('click', () => { details.hidden = loaded && !details.hidden; if (!loaded) entries(); });
-        more.addEventListener('click', entries);
-      });
-    } catch (error) { if (view.el.isConnected) { status.textContent = error.message; retry.hidden = false; } }
-    finally { if (view.el.isConnected) retry.disabled = false; }
-  }
-  retry.addEventListener('click', load); await load();
-}
-
-// ==== ui/calendar-message-wording.js ====
-/** Messages retain the original wording, punctuation, case and paragraph breaks. */
-function calendarMessageHtml(value) {
-  return escText(String(value ?? ''));
-}
-
-/** Calendar descriptions use known emphasis; source markup is still plain text. */
-function calendarEventHtml(value) {
-  return calendarMessageWording(value).split('\n').map(line => {
-    const opening = /^(Mazel tov to )(.+?)( on .+)$/u.exec(line);
-    if (opening) return escText(opening[1]) + '<strong>' + escText(opening[2]) + '</strong>' + escText(opening[3]);
-    const label = /^(Date|Chuppah|Simchas Chosson V’Kallah|Shacharis|Mincha|Maariv|Time):(?= )/u.exec(line);
-    return label ? '<strong>' + escText(label[0]) + '</strong>' + escText(line.slice(label[0].length)) : escText(line);
-  }).join('\n');
-}
-
-// ==== ui/calendar-announcements.js ====
-function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messageAlertsAvailable, openMessageAlerts, isActive = () => true, onUnreadChange, eventLink, openEvent }) {
-  let actor = null, timer = null, button = null, active = null;
-  let firstPage = null, firstPageRequest = null;
-  let total = 0, readCount = 0, deletedCount = 0, editCount = 0, canPost = false, canDelete = false, canEdit = false, unavailable = false;
-  let dateEditing = false, historySince = null, snapshotAt = '';
-  const dayFormat = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone });
-  const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone });
-  const timeFormat = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone });
-  const fullFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone });
-  const unread = () => Math.max(0, total - readCount);
-  const matches = value => actor === value;
-  const previewing = () => actor?.preview === true;
-  const request = (path, options) => calendarRequest(path + (actor?.role === 'viewer' ? (path.includes('?') ? '&' : '?') + 'view=congregation' : ''), options);
-  function localDay(date) {
-    const parts = Object.fromEntries(dayFormat.formatToParts(date).map(({ type, value }) => [type, value]));
-    return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) / 86400000;
-  }
-  function whenDate(value) {
-    const date = new Date(value);
-    if (actor?.role !== 'viewer') return fullFormat.format(date);
-    const age = localDay(new Date()) - localDay(date);
-    return age === 0 ? timeFormat.format(date) : age === 1 ? 'Yesterday' : dateFormat.format(date);
-  }
-  function paint() {
-    onUnreadChange?.({ unread: unread(), unavailable });
-    if (button?.isConnected) {
-      const count = unread(), badge = button.querySelector('[data-cal-announcement-count]');
-      badge.textContent = unavailable ? '!' : count;
-      badge.hidden = !unavailable && !count;
-      const label = button.dataset.calAnnouncementLabel || 'Announcements';
-      button.setAttribute('aria-label', unavailable ? `${label}, unread count unavailable` : count ? `${label}, ${count} unread` : label);
-    }
-    if (active) {
-      active.newButton.hidden = total <= active.latest || active.following;
-      active.form.hidden = !canPost;
-      active.form.querySelectorAll('input,textarea,button').forEach(control => { if (previewing()) control.disabled = true; });
-      active.form.querySelector('[data-cal-added-date]').hidden = !dateEditing;
-      active.form.elements.addedAt.disabled = !dateEditing || previewing();
-      active.expire();
-      active.feed.querySelectorAll('[data-cal-delete-announcement]').forEach(control => { control.hidden = !canDelete; if (previewing()) control.disabled = true; });
-      active.feed.querySelectorAll('[data-cal-edit-announcement]').forEach(control => { control.hidden = !canEdit; if (previewing()) control.disabled = true; });
-      active.feed.querySelectorAll('.cal-announcement-message > header > time').forEach(time => { time.textContent = whenDate(time.dateTime); });
-    }
-  }
-  function status(value) {
-    if (value.snapshotAt && value.snapshotAt < snapshotAt) return;
-    if (value.snapshotAt) {
-      snapshotAt = value.snapshotAt; total = value.total; readCount = value.total - value.unread;
-      dateEditing = value.dateEditing === true; historySince = value.historySince || null;
-    } else {
-      total = Math.max(total, value.total); readCount = Math.max(readCount, value.total - value.unread);
-    }
-    deletedCount = Math.max(deletedCount, value.deletedCount || 0);
-    editCount = Math.max(editCount, value.editCount || 0);
-    const editor = hasAccountPermission(actor, 'messages');
-    canPost = editor && value.canPost === true; canDelete = editor && value.canDelete === true; canEdit = editor && value.canEdit === true; unavailable = false; paint();
-  }
-  function failed(error, id) {
-    if (matches(id) && error.status === 401) { onSessionExpired(error.message); return true; }
-    return false;
-  }
-  function currentFirstPage() {
-    if (!firstPage || (firstPage.deletedCount || 0) < deletedCount || (firstPage.editCount || 0) < editCount || (firstPage.historySince || null) !== historySince) return null;
-    if (firstPage.historySince && firstPage.snapshotAt && localDay(new Date(firstPage.snapshotAt)) !== localDay(new Date())) return null;
-    return firstPage;
-  }
-  function fetchFirstPage() {
-    if (firstPageRequest) return firstPageRequest;
-    const id = actor;
-    firstPageRequest = request('/api/announcements').then(value => {
-      if (matches(id)) firstPage = value;
-      return value;
-    }).finally(() => { if (matches(id)) firstPageRequest = null; });
-    return firstPageRequest;
-  }
-  async function preload() {
-    const id = actor;
-    try {
-      const value = await fetchFirstPage();
-      if (matches(id)) status(value);
-    } catch (error) {
-      if (matches(id) && !failed(error, id) && !firstPage && !snapshotAt) { unavailable = true; paint(); }
-    }
-  }
-  function keepFirstPageReady() {
-    const cached = currentFirstPage();
-    if (!cached || cached.total !== total || cached.unread !== unread()) preload();
-  }
-  async function applyStatus(value) {
-    if (value.snapshotAt && value.snapshotAt < snapshotAt) return;
-    // Check the scroll position before the new-message button changes the feed height.
-    if (active && value.total > active.latest) active.followNew();
-    status(value);
-    if (!active) { keepFirstPageReady(); return; }
-    await active?.syncDeleted(); await active?.syncEdits();
-  }
-  async function refresh() {
-    if (!actor || document.prerendering || document.visibilityState !== 'visible') return;
-    if (calendarSession()?.token !== actor.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
-    const id = actor;
-    try {
-      const value = await request('/api/announcements/status');
-      if (!matches(id)) return;
-      await applyStatus(value);
-    }
-    catch (error) { if (matches(id) && !failed(error, id)) { unavailable = true; paint(); } }
-  }
-  function visible() { refresh(); active?.recordOpen(); active?.observe(); }
-  function stop() {
-    actor = null; clearInterval(timer); timer = null;
-    document.removeEventListener('visibilitychange', visible); window.removeEventListener('focus', visible);
-    active?.cleanup(); active?.view.el.calDispose(); active = null;
-    firstPage = firstPageRequest = null;
-    total = readCount = deletedCount = editCount = 0; canPost = canDelete = canEdit = unavailable = false;
-    dateEditing = false; historySince = null; snapshotAt = '';
-  }
-  function start(user, { previewRole = '', readOnly = false } = {}) {
-    const role = readOnly ? 'viewer' : previewRole || user.role, preview = !!previewRole;
-    const token = calendarSession()?.token;
-    if (actor?.id === user.id && actor.role === role && actor.preview === preview && actor.token === token) return;
-    stop(); actor = { ...user, ...(readOnly || previewRole ? { permissions: undefined } : {}), role, preview, token };
-    document.addEventListener('visibilitychange', visible); window.addEventListener('focus', visible);
-    timer = setInterval(refresh, 30000); preload();
-  }
-  function bind(container) {
-    button = container.querySelector('[data-cal-announcements]');
-    button?.addEventListener('click', open); paint();
-  }
-  function markup({ label = 'Announcements', icon = false } = {}) {
-    return `<button type="button" data-cal-announcements data-cal-announcement-label="${escAttr(label)}">${icon ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>' : ''}<span>${escText(label)}</span><span class="cal-unread-count" data-cal-announcement-count hidden aria-hidden="true"></span></button>`;
-  }
-  async function open({ host = null, onOptions = null, showOptions = true } = {}) {
-    if (!actor || active) return;
-    const id = actor, reader = id.role === 'viewer';
-    if (!id.token || calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
-    const cached = currentFirstPage();
-    let posting = false, deleting = false, reading = false, pendingTimer = null, operation = null, nextBefore = null, nextCursor = null, loading = false, syncing = null, knownDeletedCount = 0;
-    const pending = new Set(), messages = new Map(), deletedIds = new Set(), visitUnread = new Set();
-    let pageLoaded = false, initialPositioned = false;
-    let editing = null, syncingEdits = null, knownEditCount = 0;
-    let observer;
-    const intro = previewing() ? '<p class="cal-announcement-intro">Preview only. Posts and read status stay unchanged. Choose Main admin to make changes.</p>' : '';
-    const olderControl = `<button type="button" data-cal-older-announcements hidden>Load older ${reader ? 'messages' : 'announcements'}</button>`;
-    const newControl = `<button type="button" data-cal-new-announcements hidden>Show new ${reader ? 'messages' : 'announcements'}</button>`;
-    const composer = `<form class="cal-form cal-announcement-compose" hidden>
-      <details class="cal-extra" data-cal-added-date hidden><summary>Set date and time</summary><label>Added date and time (optional)<input type="datetime-local" name="addedAt" step="60" disabled></label><p class="cal-form-note">${escText(timeZone.replaceAll('_', ' '))} time. Leave blank to use now.</p></details>
-      <div class="cal-announcement-compose-row"><textarea name="message" aria-label="New announcement" dir="auto" maxlength="4000" rows="2" required placeholder="Write a message…"></textarea><button class="cal-primary" type="submit" aria-label="Send announcement">Send</button></div>
-    </form>`;
-    const content = intro + `<div class="cal-announcement-feed" tabindex="0" aria-label="Shul messages">${olderControl}<div data-cal-message-list><p>Loading messages…</p></div>${host ? '<p class="cal-latest-marker">Latest messages <span aria-hidden="true">↓</span></p>' : ''}</div>${newControl}<p class="cal-announcement-status" role="status" aria-live="polite"></p><button type="button" data-cal-announcement-retry hidden>Try again</button>${composer}`;
-    const canLeave = () => !(posting || deleting || editing?.saving || (textarea.value.trim() || form.elements.addedAt.value || editDirty()) && !confirm('Discard your unsaved announcement changes?'));
-    const canClose = () => {
-        if (!canLeave()) return false;
-        cleanup(); active = null; keepFirstPageReady(); return true;
-    };
-    let view;
-    if (host) {
-      const el = document.createElement('section');
-      el.className = 'cal-messages-page';
-      el.innerHTML = content + '<footer class="cal-dialog-header cal-messages-toolbar"><button type="button" data-cal-latest>Latest <span aria-hidden="true">↓</span></button>' + (showOptions ? '<button type="button" data-cal-message-options aria-label="Message options" title="Message options">⋯</button>' : '') + '</footer>';
-      host.replaceChildren(el);
-      el.calDispose = () => { cleanup(); el.remove(); };
-      view = { el, title() {}, close() { if (canClose()) el.calDispose(); } };
-      el.querySelector('[data-cal-message-options]')?.addEventListener('click', () => onOptions?.());
-    } else view = dialog(content, { onClose: canClose });
-    view.title(button?.dataset.calAnnouncementLabel || 'Announcements'); view.el.classList.add('cal-announcements-dialog');
-    const controls = view.el.querySelector('.cal-dialog-header');
-    if (messageAlertsAvailable()) {
-      const close = controls.querySelector('[data-cal-close],[data-cal-message-options]');
-      const alertButton = '<button type="button" data-cal-message-alerts>Phone alerts</button>';
-      if (close) close.insertAdjacentHTML('beforebegin', alertButton);
-      else controls.insertAdjacentHTML('beforeend', alertButton);
-      controls.querySelector('[data-cal-message-alerts]').addEventListener('click', openMessageAlerts);
-    }
-    if (reader && !host) {
-      view.el.classList.add('cal-announcement-reader');
-      view.el.append(controls);
-      controls.querySelector('[data-cal-close]').focus({ preventScroll: true });
-    }
-    const feed = view.el.querySelector('.cal-announcement-feed'), form = view.el.querySelector('form');
-    const list = feed.querySelector('[data-cal-message-list]');
-    const unreadDivider = document.createElement('div');
-    unreadDivider.className = 'cal-unread-divider';
-    unreadDivider.setAttribute('role', 'separator'); unreadDivider.setAttribute('aria-label', 'Unread messages');
-    unreadDivider.innerHTML = '<span>Unread</span>';
-    const textarea = form.elements.message, dateOptions = form.querySelector('[data-cal-added-date]');
-    const send = form.querySelector('button[type=submit]'), messageStatus = view.el.querySelector('[role=status]');
-    const older = view.el.querySelector('[data-cal-older-announcements]'), retry = view.el.querySelector('[data-cal-announcement-retry]');
-    const newButton = view.el.querySelector('[data-cal-new-announcements]');
-    const current = () => matches(id) && active?.view === view && view.el.isConnected;
-    const atLatest = () => feed.scrollHeight - feed.clientHeight - feed.scrollTop <= 16;
-    const scrollToLatest = (smooth = false) => {
-      feed.scrollTo({ top: feed.scrollHeight, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
-    };
-    const scrollToUnread = () => {
-      const first = [...list.querySelectorAll('[data-announcement-id]')].find(node => !messages.get(node.dataset.announcementId)?.read);
-      if (!first) { scrollToLatest(); return; }
-      const target = first.previousElementSibling === unreadDivider ? unreadDivider : first;
-      feed.scrollTop += target.getBoundingClientRect().top - feed.getBoundingClientRect().top - 12;
-    };
-    function placeUnreadDivider() {
-      const first = [...list.querySelectorAll('[data-announcement-id]')].find(node => visitUnread.has(node.dataset.announcementId));
-      if (!first) unreadDivider.remove();
-      else if (first.previousElementSibling !== unreadDivider) list.insertBefore(unreadDivider, first);
-    }
-    const updateSend = () => { send.disabled = previewing() || posting || deleting || loading; };
-    function rememberFeedPosition(follow = atLatest()) {
-      if (follow) return scrollToLatest;
-      const top = feed.scrollTop;
-      const box = feed.getBoundingClientRect(), visible = [];
-      for (const node of list.children) {
-        const rect = node.getBoundingClientRect();
-        if (rect.top >= box.bottom) break;
-        if (rect.bottom > box.top) visible.push({ node, offset: rect.top - box.top });
-      }
-      return () => {
-        const anchor = visible.find(({ node }) => node.isConnected);
-        if (!anchor) { feed.scrollTop = top; return; }
-        feed.scrollTop += anchor.node.getBoundingClientRect().top - feed.getBoundingClientRect().top - anchor.offset;
-      };
-    }
-    const editDirty = () => editing && (editing.field.value !== editing.original || editing.dateField && editing.dateField.value !== editing.originalDate);
-    function unsaved(event) {
-      if (textarea.value.trim() || form.elements.addedAt.value || editDirty()) { event.preventDefault(); event.returnValue = ''; }
-    }
-    if (host) window.addEventListener('beforeunload', unsaved);
-    function cleanup() { observer?.disconnect(); clearTimeout(pendingTimer); window.removeEventListener('beforeunload', unsaved); document.removeEventListener('prerenderingchange', activate); }
-    function notice(text, error = false, source = '') {
-      messageStatus.textContent = text; messageStatus.classList.toggle('cal-error', error); messageStatus.dataset.source = source;
-    }
-    function card(message) {
-      const at = calendarAnnouncementDate(message);
-      // A saved receipt changes the account's count, while this visit keeps its landmark.
-      if (!message.read) visitUnread.add(message.id);
-      const marked = visitUnread.has(message.id);
-      return `<article class="cal-announcement-message${marked ? ' is-unread' : ''}" data-announcement-id="${escAttr(message.id)}"><header><strong>Shul</strong><time datetime="${escAttr(at)}">${escText(whenDate(at))}</time><span class="cal-announcement-new" ${marked ? '' : 'hidden'}>Unread</span></header><p dir="auto">${calendarMessageHtml(message.text)}</p>${eventLink?.(message) || ''}<div class="cal-announcement-actions"><button type="button" data-cal-edit-announcement="${escAttr(message.id)}" aria-label="${escAttr('Edit announcement from ' + whenDate(at))}" ${canEdit ? '' : 'hidden'}>Edit</button><button type="button" class="cal-announcement-delete" data-cal-delete-announcement="${escAttr(message.id)}" aria-label="${escAttr('Delete announcement from ' + whenDate(at))}" ${canDelete ? '' : 'hidden'}>Delete</button></div><span class="cal-announcement-end" data-cal-announcement-end="${escAttr(message.id)}" aria-hidden="true"></span></article>`;
-    }
-    const messageNode = key => [...feed.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
-    function paintMessage(message) {
-      const node = messageNode(message.id); if (!node) return;
-      node.querySelector(':scope > p').innerHTML = calendarMessageHtml(message.text);
-      const at = calendarAnnouncementDate(message), time = node.querySelector('header time'); time.dateTime = at; time.textContent = whenDate(at);
-      node.querySelector('[data-cal-edit-announcement]').setAttribute('aria-label', 'Edit announcement from ' + whenDate(at));
-      node.querySelector('[data-cal-delete-announcement]').setAttribute('aria-label', 'Delete announcement from ' + whenDate(at));
-    }
-    function sortMessages() {
-      if (editing) return;
-      const focused = document.activeElement; let previous = null;
-      for (const message of [...messages.values()].sort((a, b) => calendarAnnouncementOrder(b, a))) {
-        const node = messageNode(message.id), before = previous ? previous.nextElementSibling : list.firstElementChild;
-        if (node && node !== before) list.insertBefore(node, before);
-        previous = node;
-      }
-      placeUnreadDivider();
-      if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
-    }
-    function expire() {
-      if (!historySince) return;
-      const ids = [...messages.values()].filter(message => calendarAnnouncementDate(message) < historySince).map(message => message.id);
-      if (ids.length) removeDeleted(ids, false);
-      if (nextCursor && nextCursor < historySince) { nextCursor = nextBefore = null; older.hidden = true; }
-    }
-    function applyEdits(values) {
-      const restorePosition = rememberFeedPosition();
-      for (const value of values) {
-        const old = messages.get(value.id);
-        if (deletedIds.has(value.id) || old && (value.revision || 1) <= (old.revision || 1)) continue;
-        if (historySince && calendarAnnouncementDate(value) < historySince) { removeDeleted([value.id], false); continue; }
-        const next = { ...old, ...value, read: old?.read ?? value.read ?? false }; messages.set(value.id, next);
-        if (!old) { list.querySelector('.cal-empty')?.remove(); list.insertAdjacentHTML('beforeend', card(next)); }
-        else if (editing?.id !== value.id) paintMessage(next);
-      }
-      sortMessages(); restorePosition(); observe();
-    }
-    async function syncEdits() {
-      if (!current() || knownEditCount >= editCount) return;
-      if (syncingEdits) return syncingEdits;
-      syncingEdits = (async () => {
-        try {
-          do {
-            const value = await request('/api/announcements/updates?after=' + knownEditCount); if (!current()) return;
-            removeDeleted(value.hiddenIds || [], false); applyEdits(value.messages); editCount = Math.max(editCount, value.editCount);
-            knownEditCount = value.nextAfter ?? value.editCount;
-            if (value.nextAfter === null) break;
-          } while (current() && knownEditCount < editCount);
-          if (messageStatus.dataset.source === 'edits') { notice(''); retry.hidden = true; }
-        } catch (error) { if (current() && !failed(error, id)) { notice('Edited announcements could not be loaded. Use Try again to retry.', true, 'edits'); retry.hidden = false; } }
-      })();
-      try { await syncingEdits; } finally { syncingEdits = null; }
-    }
-    function closeEditor() {
-      if (!editing) return;
-      const key = editing.id; messageNode(key)?.querySelector('.cal-announcement-edit-form')?.remove(); editing = null;
-      if (messages.has(key)) paintMessage(messages.get(key));
-      sortMessages();
-      messageNode(key)?.querySelector('[data-cal-edit-announcement]')?.focus({ preventScroll: true });
-    }
-    function editMessage(key) {
-      if (previewing() || !canEdit || posting || deleting || editing?.saving) return;
-      if (editing?.id === key) { editing.field.focus(); return; }
-      if (editDirty() && !confirm('Discard your unsaved announcement changes?')) return;
-      closeEditor(); const message = messages.get(key), node = messageNode(key); if (!message || !node) return;
-      const originalAt = calendarAnnouncementDate(message), originalDate = calendarAnnouncementLocalTime(originalAt, timeZone);
-      node.insertAdjacentHTML('beforeend', `<form class="cal-form cal-announcement-edit-form"><label>Edit announcement<textarea name="text" rows="4" maxlength="${message.authorId === 'shul-sms-import' ? 16000 : 4000}" required>${escText(message.text)}</textarea></label>${dateEditing ? `<label>Added date and time<input type="datetime-local" name="addedAt" step="60" value="${escAttr(originalDate)}" required></label><p class="cal-form-note">${escText(timeZone.replaceAll('_', ' '))} time. Changing this moves the message in the list.</p>` : ''}<p class="cal-error" role="status"></p><div class="cal-form-actions"><button class="cal-primary" type="submit">Save changes</button><button type="button" data-cal-cancel-edit>Cancel</button></div></form>`);
-      const editor = node.querySelector('.cal-announcement-edit-form'), field = editor.elements.text, error = editor.querySelector('[role=status]');
-      const dateField = editor.elements.addedAt;
-      const state = editing = { id: key, original: message.text, originalDate, dateField, revision: message.revision || 1, field, saving: false, operation: null };
-      editor.querySelector('[data-cal-cancel-edit]').addEventListener('click', () => { if (!state.saving) closeEditor(); });
-      editor.addEventListener('submit', async event => {
-        event.preventDefault(); if (state.saving || !current()) return;
-        try {
-          const text = calendarAnnouncementText(field.value, message.authorId === 'shul-sms-import' ? 16000 : 4000);
-          const addedAt = dateField ? calendarAnnouncementInstant(dateField.value, timeZone, originalAt) : undefined;
-          if (!state.operation || state.operation.text !== text || state.operation.addedAt !== addedAt) state.operation = { operationId: crypto.randomUUID(), text, revision: state.revision, ...(addedAt ? { addedAt } : {}) };
-          state.saving = true; field.disabled = true; editor.querySelectorAll('input,button').forEach(button => { button.disabled = true; }); error.textContent = 'Saving…';
-          const value = await request('/api/announcements/' + encodeURIComponent(key), { method: 'PUT', body: state.operation });
-          if (!current()) return;
-          state.saving = false; closeEditor(); applyEdits([value.message]); status(value); notice('Announcement updated.'); await syncEdits();
-        } catch (issue) { if (current() && !failed(issue, id)) { error.textContent = issue.message + ' Your changes are kept.'; if (issue.status === 409) await refresh(); else await syncEdits(); } }
-        finally { state.saving = false; if (editor.isConnected) { field.disabled = false; editor.querySelectorAll('input,button').forEach(button => { button.disabled = false; }); } }
-      });
-      field.focus(); field.scrollIntoView({ block: 'nearest' });
-    }
-    function removeDeleted(ids, permanent = true) {
-      const restorePosition = rememberFeedPosition();
-      for (const key of ids) {
-        if (editing?.id === key) closeEditor();
-        if (permanent) deletedIds.add(key); pending.delete(key); messages.delete(key); visitUnread.delete(key);
-        const node = [...feed.querySelectorAll('[data-announcement-id]')].find(item => item.dataset.announcementId === key);
-        if (!node) continue;
-        const focused = node.contains(document.activeElement), neighbor = node.nextElementSibling || node.previousElementSibling;
-        observer?.unobserve(node.querySelector('[data-cal-announcement-end]')); node.remove();
-        if (focused) (neighbor?.querySelector('[data-cal-delete-announcement]') || feed).focus({ preventScroll: true });
-      }
-      if (!messages.size) list.innerHTML = '<p class="cal-empty">No announcements yet.</p>';
-      placeUnreadDivider();
-      restorePosition();
-    }
-    async function syncDeleted() {
-      if (!current() || knownDeletedCount >= deletedCount) return;
-      if (syncing) return syncing;
-      syncing = (async () => {
-        try {
-          const value = await request('/api/announcements/deleted'); if (!current()) return;
-          removeDeleted(value.ids); knownDeletedCount = Math.max(knownDeletedCount, value.deletedCount);
-          deletedCount = Math.max(deletedCount, value.deletedCount);
-          if (messageStatus.dataset.source === 'deletions') { notice(''); retry.hidden = true; }
-        } catch (error) { if (current() && !failed(error, id)) { notice('Announcement updates could not be loaded. Use Try again to retry.', true, 'deletions'); retry.hidden = false; } }
-      })();
-      try { await syncing; } finally { syncing = null; }
-    }
-    async function markRead() {
-      if (!isActive() || previewing() || !current() || document.prerendering || reading || !pending.size || document.visibilityState !== 'visible') return;
-      if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
-      reading = true; let saved = false;
-      const ids = [...pending].slice(0, 100); ids.forEach(value => pending.delete(value));
-      try {
-        const value = await request('/api/announcements/read', { method: 'POST', body: { ids } });
-        if (!matches(id)) return;
-        status(value); saved = true;
-        const cached = currentFirstPage();
-        if (cached) {
-          for (const message of cached.messages) if (ids.includes(message.id)) message.read = true;
-          if (cached.total === total && value.snapshotAt === snapshotAt) cached.unread = value.unread;
-        }
-        if (current() && messageStatus.dataset.source === 'read') { notice(''); retry.hidden = true; }
-        if (current()) for (const key of ids) {
-          if (messages.has(key)) messages.get(key).read = true;
-        }
-      } catch (error) {
-        if (current() && !failed(error, id)) { ids.forEach(value => pending.add(value)); notice('Read status could not be saved. Use Try again to retry.', true, 'read'); retry.hidden = false; }
-      } finally { reading = false; if (saved && pending.size && current()) pendingTimer = setTimeout(markRead, 250); }
-    }
-    function observe() {
-      observer?.disconnect();
-      if (!isActive() || previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
-      for (const node of feed.querySelectorAll('[data-cal-announcement-end]')) {
-        if (!messages.get(node.dataset.calAnnouncementEnd)?.read) observer.observe(node);
-      }
-    }
-    observer = new IntersectionObserver(entries => {
-      if (!isActive() || previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
-      for (const entry of entries) if (entry.isIntersecting) {
-        pending.add(entry.target.dataset.calAnnouncementEnd); observer.unobserve(entry.target);
-      }
-      clearTimeout(pendingTimer); pendingTimer = setTimeout(markRead, 250);
-    }, { threshold: 1 });
-    function followNew() {
-      if (pageLoaded && !editing && !deleting && atLatest()) load(false, true);
-    }
-    active = { view, latest: 0, following: false, form, feed, newButton, expire, observe, cleanup, canLeave, syncDeleted, syncEdits, followNew, recordOpen }; paint();
-    async function load(append = false, follow = false, cachedPage = null, { latest = false } = {}) {
-      if (!current() || loading || posting) return;
-      if (!append && editing) {
-        if (editing.saving || editDirty() && !confirm('Discard your unsaved announcement changes?')) return;
-        closeEditor();
-      }
-      let loaded = false;
-      loading = true; active.following = follow; older.disabled = retry.disabled = newButton.disabled = true; updateSend();
-      try {
-        const value = cachedPage || (append
-          ? await request('/api/announcements' + (nextCursor ? '?cursor=' + encodeURIComponent(nextCursor) : '?before=' + nextBefore))
-          : await fetchFirstPage());
-        if (!current() || !append && editing || follow && !atLatest()) return;
-        const seekUnread = !initialPositioned && !document.prerendering && !append;
-        const pages = [value], found = new Map(value.messages.map(message => [message.id, message]));
-        let oldest = value;
-        const cursors = new Set();
-        // The first unread can be older than the newest 30 messages. Fetch only
-        // the pages needed to include it, and never do this during prerendering.
-        while (seekUnread && [...found.values()].filter(message => !message.read).length < oldest.unread) {
-          const cursor = oldest.nextCursor ? '?cursor=' + encodeURIComponent(oldest.nextCursor) : oldest.nextBefore ? '?before=' + oldest.nextBefore : '';
-          if (!cursor || cursors.has(cursor)) break;
-          cursors.add(cursor);
-          oldest = await request('/api/announcements' + cursor);
-          if (!current()) return;
-          pages.push(oldest);
-          for (const message of oldest.messages) if (!found.has(message.id)) found.set(message.id, message);
-        }
-        const firstLoad = !pageLoaded;
-        pageLoaded = true;
-        if (messageStatus.dataset.source === 'load') notice('');
-        const previousTop = feed.scrollTop;
-        const restorePosition = append ? rememberFeedPosition(false) : latest ? () => { feed.scrollTop = previousTop; scrollToLatest(true); } : follow ? scrollToLatest : scrollToUnread;
-        const previous = new Map(messages);
-        const oldFirst = [...previous.values()].sort(calendarAnnouncementOrder).at(-1);
-        const fetchedFirst = [...found.values()].sort(calendarAnnouncementOrder).at(-1);
-        const keepOlderCursor = !append && oldFirst && fetchedFirst && calendarAnnouncementOrder(oldFirst, fetchedFirst) >= 0;
-        if (!append) list.innerHTML = '';
-        else if (!messages.size) list.innerHTML = '';
-        for (const item of pages.flatMap(page => page.messages)) if ((!append || !messages.has(item.id)) && !deletedIds.has(item.id)) {
-          const old = previous.get(item.id), chosen = old && (old.revision || 1) > (item.revision || 1) ? old : item;
-          const next = { ...chosen, read: !!(old?.read || item.read) };
-          messages.set(item.id, next);
-          if (append) list.insertAdjacentHTML('beforeend', card(next));
-        }
-        if (!append) for (const message of messages.values()) list.insertAdjacentHTML('beforeend', card(message));
-        if (!messages.size) list.innerHTML = '<p class="cal-empty">No announcements yet.</p>';
-        if (!append) {
-          active.latest = Math.max(active.latest, value.total);
-          knownEditCount = firstLoad ? value.editCount || 0 : Math.min(knownEditCount, value.editCount || 0);
-          if (firstLoad) knownDeletedCount = value.deletedCount || 0;
-        }
-        else knownEditCount = Math.min(knownEditCount, value.editCount || 0);
-        if (!keepOlderCursor) { nextBefore = oldest.nextBefore; nextCursor = oldest.nextCursor || null; }
-        older.hidden = !nextCursor && !nextBefore; retry.hidden = true; status(oldest); sortMessages();
-        if (seekUnread) initialPositioned = true;
-        restorePosition();
-        await syncDeleted(); await syncEdits(); observe();
-        loaded = true;
-      } catch (error) {
-        if (current() && !failed(error, id)) {
-          notice(error.message, true, 'load'); retry.hidden = false;
-          if (!messages.size) list.innerHTML = '<p class="cal-empty">Announcements could not be loaded.</p>';
-        }
-      } finally {
-        loading = false;
-        if (current()) {
-          active.following = false; older.disabled = retry.disabled = newButton.disabled = false; updateSend();
-          paint();
-          if (loaded && !initialPositioned && !document.prerendering) load(false, false, currentFirstPage());
-        }
-      }
-    }
-    form.addEventListener('submit', async event => {
-      event.preventDefault(); if (!current() || !canPost || send.disabled || editing?.saving) return;
-      let text, addedAt; try { text = calendarAnnouncementText(textarea.value); if (dateEditing && form.elements.addedAt.value) addedAt = calendarAnnouncementInstant(form.elements.addedAt.value, timeZone); } catch (error) { notice(error.message, true, 'post'); return; }
-      if (!operation || operation.text !== text || operation.addedAt !== addedAt) operation = { id: crypto.randomUUID(), text, ...(addedAt ? { addedAt } : {}) };
-      posting = true; textarea.disabled = true; form.elements.addedAt.disabled = true; updateSend(); notice('Sending…');
-      try {
-        const value = await request('/api/announcements', { method: 'POST', body: operation });
-        if (!current()) return;
-        const message = value.message;
-        if (message.sequence === active.latest + 1) active.latest = message.sequence;
-        textarea.value = ''; form.elements.addedAt.value = ''; dateOptions.open = false; operation = null;
-        status(value); notice('Announcement posted.');
-        applyEdits([{ ...message, read: true }]);
-        if (!addedAt) scrollToLatest();
-        await syncDeleted(); await syncEdits();
-      } catch (error) { if (current() && !failed(error, id)) notice(error.message + ' Your text is kept; try posting again.', true, 'post'); }
-      finally { posting = false; if (current()) { textarea.disabled = false; form.elements.addedAt.disabled = !dateEditing; updateSend(); } }
-    });
-    feed.addEventListener('click', async event => {
-      const calendar = event.target.closest('[data-cal-message-event]');
-      if (calendar) { const message = messages.get(calendar.dataset.calMessageEvent); if (message) openEvent?.(message); return; }
-      const edit = event.target.closest('[data-cal-edit-announcement]'); if (edit) { editMessage(edit.dataset.calEditAnnouncement); return; }
-      const control = event.target.closest('[data-cal-delete-announcement]');
-      if (previewing() || !control || !canDelete || posting || deleting || editing?.saving || !current() || !confirm('Delete this announcement for everyone?')) return;
-      const messageId = control.dataset.calDeleteAnnouncement;
-      deleting = true; control.disabled = true; updateSend(); notice('Deleting…');
-      try {
-        const value = await request('/api/announcements/' + encodeURIComponent(messageId), { method: 'DELETE' });
-        if (!current()) return;
-        status(value); removeDeleted([messageId]); notice('Announcement deleted.'); await syncDeleted();
-      } catch (error) { if (current() && !failed(error, id)) notice(error.message + ' Try Delete again to retry.', true, 'delete'); }
-      finally { deleting = false; if (current()) { control.disabled = false; updateSend(); } }
-    });
-    older.addEventListener('click', () => load(true));
-    newButton.addEventListener('click', () => load());
-    view.el.querySelector('[data-cal-latest]')?.addEventListener('click', () => {
-      if (total > active.latest) load(false, false, null, { latest: true }); else { scrollToLatest(true); observe(); }
-    });
-    retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
-    let openRecorded = false;
-    async function recordOpen() {
-      if (!isActive() || openRecorded || !current() || previewing() || document.prerendering || document.visibilityState !== 'visible') return;
-      if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
-      openRecorded = true;
-      try {
-        const value = await request('/api/announcements/open', { method: 'POST', body: { id: crypto.randomUUID(), recordOnly: true } });
-        if (matches(id)) await applyStatus(value);
-      } catch (error) { failed(error, id); }
-    }
-    async function activate() {
-      if (!current()) return;
-      await load(false, false, currentFirstPage());
-      await recordOpen();
-    }
-    if (document.prerendering) document.addEventListener('prerenderingchange', activate, { once: true });
-    active.ready = load(false, false, cached);
-    active.reveal = async key => {
-      await active?.ready;
-      for (let page = 0; current() && !messages.has(key) && (nextCursor || nextBefore) && page < 50; page++) await load(true);
-      if (!current()) return;
-      const node = [...list.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
-      if (node) { feed.scrollTop += node.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8; observe(); }
-      else notice('The original message is no longer in the available message history.');
-    };
-    await active.ready;
-    await recordOpen();
-  }
-  return { start, stop, bind, markup, open, reveal: key => active?.reveal?.(key), resume: () => { active?.observe(); active?.recordOpen(); }, canLeave: () => active?.canLeave() ?? true, dispose: stop };
-}
-
-// ==== ui/calendar-day-facts.js ====
-function calendarCompactDayFacts(day) {
-  const observances = day.facts.map(fact => `<span class="cal-observance">${escText(fact)}</span>`);
-  if (day.parsha) return observances.join('') + `<span class="cal-parsha">${escText(day.parsha)}</span>`;
-  if (observances.length) return observances.join('');
-  const fallback = day.specialLabel || (day.mevarchim ? 'מברכים' : '');
-  return fallback ? `<span class="cal-observance">${escText(fallback)}</span>` : '';
-}
-
-function fitCalendarDayFacts(container, compact) {
-  const context = document.createElement('canvas').getContext('2d');
-  for (const facts of container.querySelectorAll('.cal-facts')) {
-    const labels = [...facts.children];
-    if (compact && getComputedStyle(facts).visibility === 'hidden') continue;
-
-    // Keep a complete Hebrew word on one line, even in a narrow Shabbos column.
-    const initialSizes = new Map();
-    for (const label of labels) {
-      if (!compact && !label.classList.contains('cal-parsha')) continue;
-      label.hidden = false;
-      label.style.fontSize = '';
-      const style = getComputedStyle(label);
-      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const widest = Math.max(...label.textContent.split(/\s+/).map(word => context.measureText(word).width));
-      if (widest > facts.clientWidth && facts.clientWidth > 1) {
-        label.style.fontSize = `${parseFloat(style.fontSize) * (facts.clientWidth - 1) / widest}px`;
-      }
-      initialSizes.set(label, label.style.fontSize);
-    }
-
-    if (!compact) continue;
-    const fits = () => {
-      const space = facts.getBoundingClientRect();
-      return labels.every(label => {
-        const box = label.getBoundingClientRect();
-        return box.top >= space.top + .5 && box.bottom <= space.bottom - .5;
-      });
-    };
-    while (!fits()) {
-      let shrank = false;
-      const initialSizes = new Map();
-    for (const label of labels) {
-        const size = parseFloat(getComputedStyle(label).fontSize);
-        if (size > 7) {
-          label.style.fontSize = `${Math.max(7, size - .25)}px`;
-          shrank = true;
-        }
-      }
-      // Observances come first. Drop the lowest-priority label if shrinking is insufficient.
-      if (!shrank) {
-        labels.pop().hidden = true;
-        for (const label of labels) label.style.fontSize = initialSizes.get(label);
-      }
-    }
-  }
-}
-
-// ==== ui/calendar-email-import.js ====
-async function openCalendarEmailImport({ dialog, timeZone }) {
-  let script = '', connection = null, saving = false, includeExisting = true;
-  const drafts = new Map();
-  const view = dialog('<p>Import LC Text messages into Shul Messages.</p><p role="status" aria-live="polite">Checking connection…</p><div data-cal-inbox-content></div>', {
-    onClose: () => { if (saving || [...drafts.values()].some(text => text.trim()) && !confirm('Discard your unsaved notification wording?')) return false; script = ''; drafts.clear(); return true; },
-  });
-  view.title('LC Text connection'); view.el.classList.add('cal-inbox-dialog');
-  const status = view.el.querySelector('[role=status]'), content = view.el.querySelector('[data-cal-inbox-content]');
-  const current = () => view.el.isConnected;
-  const date = value => value ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)) : 'Not yet';
-  const connectionLabel = () => !connection.enabled ? 'Not connected' : !connection.lastCheckedAt ? 'Waiting for Google setup' : Date.now() - Date.parse(connection.lastCheckedAt) >= 20 * 60000 ? 'No recent check' : connection.catchingUp ? 'Importing earlier messages' : 'Connected';
-  const paint = () => keepPosition(view.el, draw);
-  function draw() {
-    content.innerHTML = `<div class="cal-inbox-summary"><strong>${connectionLabel()}</strong><span>ads@neileich.org</span><span>Lc Text (848) 356-4187</span><dl><div><dt>Last checked</dt><dd data-cal-inbox-checked>${escText(date(connection.lastCheckedAt))}</dd></div><div><dt>Notifications imported</dt><dd data-cal-inbox-imported>${connection.importedCount || 0}</dd></div></dl><button type="button" data-cal-inbox-refresh>Refresh connection</button></div>
-      <details class="cal-extra"><summary>How this connection works</summary><p>Google checks this mailbox every five minutes for the exact LC Text sender and subject. Only the message wording is posted, with its original date. Your other emails and the Comments newsletter connection stay unchanged. Messages that cannot be extracted safely wait here for your review.</p><p>Earlier messages become unread messages. Deleted or edited notifications are never replaced by an import retry.</p></details>
-      <form class="cal-form cal-inbox-setup"><label class="cal-checkbox"><input type="checkbox" name="includeExisting" ${includeExisting ? 'checked' : ''}>Include existing LC Text messages</label><button class="cal-primary" type="submit">${connection.enabled ? 'Create replacement script' : 'Create connection script'}</button></form>
-      <div data-cal-inbox-script ${script ? '' : 'hidden'}><h3>Finish in Google</h3><ol><li>Open a <a href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">new Google Apps Script project</a> as ads@neileich.org.</li><li>Copy this script into the new project’s Code.gs file and save it.</li><li>Run <strong>setupLcTextCalendar</strong> and approve Google access.</li></ol><div class="cal-form-actions"><button type="button" data-cal-inbox-copy>Copy script</button><button type="button" data-cal-inbox-download>Download script</button></div><details class="cal-extra"><summary>Show private script</summary><textarea readonly rows="8" aria-label="Private Google connection script"></textarea></details><p class="cal-form-note">Keep the script private. Creating another script replaces this connection key. Use a separate project from Commons Comments.</p></div>
-      <details class="cal-extra" data-cal-inbox-review><summary>Messages needing review (${connection.reviewCount || 0})</summary><div data-cal-inbox-review-list></div></details>
-      ${connection.enabled ? '<button type="button" data-cal-inbox-disable>Disconnect LC Text</button>' : ''}`;
-    if (script) content.querySelector('[aria-label="Private Google connection script"]').value = script;
-    content.querySelector('[name=includeExisting]').addEventListener('change', event => { includeExisting = event.target.checked; });
-    content.querySelector('[data-cal-inbox-refresh]').addEventListener('click', () => refresh().catch(error => { if (current()) status.textContent = error.message; }));
-    content.querySelector('form').addEventListener('submit', async event => {
-      event.preventDefault(); if (saving) return;
-      if (connection.enabled && !confirm('Replace this connection script? The previous script will stop working.')) return;
-      includeExisting = event.currentTarget.elements.includeExisting.checked;
-      await change(async () => {
-        const result = await calendarRequest('/api/email-import', { method: 'POST', body: { revision: connection.revision, includeExisting } });
-        connection = result.connection; script = result.script; paint(); status.textContent = 'Script ready. Finish the three Google steps below, then refresh the connection.';
-      });
-    });
-    content.querySelector('[data-cal-inbox-disable]')?.addEventListener('click', async () => {
-      if (!confirm('Stop importing LC Text messages? Existing notifications will stay.')) return;
-      await change(async () => {
-        const result = await calendarRequest('/api/email-import', { method: 'DELETE', body: { revision: connection.revision } });
-        connection = result.connection; script = ''; paint(); status.textContent = 'LC Text disconnected.';
-      });
-    });
-    content.querySelector('[data-cal-inbox-copy]')?.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(script); status.textContent = 'Script copied.'; }
-      catch { const details = content.querySelector('[aria-label="Private Google connection script"]').closest('details'); details.open = true; const field = details.querySelector('textarea'); field.focus(); field.select(); status.textContent = 'Select and copy the private script, or use Download script.'; }
-    });
-    content.querySelector('[data-cal-inbox-download]')?.addEventListener('click', () => {
-      const url = URL.createObjectURL(new Blob([script], { type: 'text/plain' })), link = document.createElement('a');
-      link.href = url; link.download = 'Lakewood-Commons-LC-Text-Code.gs'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = 'Private script downloaded. Finish setup in the new Google project.';
-    });
-    const review = content.querySelector('[data-cal-inbox-review]');
-    review.addEventListener('toggle', () => { if (review.open && !review.dataset.loaded) { review.dataset.loaded = '1'; loadReview(); } });
-  }
-  async function change(action) {
-    if (saving) return;
-    saving = true; content.querySelectorAll('button').forEach(button => { button.disabled = true; }); status.textContent = 'Saving…';
-    try { await action(); }
-    catch (error) { if (current()) status.textContent = error.message; }
-    finally { saving = false; if (current()) content.querySelectorAll('button').forEach(button => { button.disabled = false; }); }
-  }
-  async function refresh() {
-    if (saving) return;
-    const result = await calendarRequest('/api/email-import'); if (!current()) return;
-    const previous = connection; connection = result.connection;
-    if (previous && previous.enabled === connection.enabled && previous.revision === connection.revision) {
-      content.querySelector('.cal-inbox-summary > strong').textContent = connectionLabel();
-      content.querySelector('[data-cal-inbox-checked]').textContent = date(connection.lastCheckedAt);
-      content.querySelector('[data-cal-inbox-imported]').textContent = connection.importedCount || 0;
-      content.querySelector('[data-cal-inbox-review] > summary').textContent = 'Messages needing review (' + (connection.reviewCount || 0) + ')';
-      if (previous.reviewCount !== connection.reviewCount && content.querySelector('[data-cal-inbox-review]').open) await loadReview();
-    } else { if (previous) script = ''; paint(); }
-    status.textContent = connection.lastCheckedAt ? 'Connection status refreshed.' : 'Finish Google setup to start importing.';
-  }
-  async function loadReview(after = '', append = false) {
-    const list = content.querySelector('[data-cal-inbox-review-list]'); if (!list) return;
-    try {
-      const result = await calendarRequest('/api/email-import/review' + (after ? '?after=' + after : '')); if (!current() || !list.isConnected) return;
-      keepPosition(view.el, () => {
-      if (!append) list.innerHTML = '';
-      for (const message of result.messages) {
-        const card = document.createElement('section'); card.className = 'cal-inbox-review-card'; card.dataset.calInboxReviewId = card.dataset.id = message.digest;
-        card.innerHTML = `<strong>${escText(date(message.receivedAt))}</strong><p>${escText(message.reason)}</p><details class="cal-extra"><summary>Original email</summary><pre dir="auto">${escText(message.text)}</pre><a href="https://mail.google.com/mail/u/${encodeURIComponent('ads@neileich.org')}/#all/${escAttr(message.sourceId)}" target="_blank" rel="noopener noreferrer">Open in Gmail</a></details><form class="cal-form"><label>Notification wording<textarea name="text" rows="4" maxlength="4000" required></textarea></label><div class="cal-form-actions"><button type="submit" class="cal-primary">Post notification</button><button type="button" data-cal-inbox-skip>Skip email</button></div></form>`;
-        async function resolve(action, text) {
-          await change(async () => {
-            const result = await calendarRequest('/api/email-import/review/' + message.digest, { method: 'POST', body: { action, ...(text ? { text } : {}) } });
-            if (!current()) return;
-            keepPosition(view.el, () => {
-              card.remove(); drafts.delete(message.digest); connection.reviewCount = Math.max(0, connection.reviewCount - 1);
-              content.querySelector('[data-cal-inbox-review] > summary').textContent = 'Messages needing review (' + connection.reviewCount + ')';
-              if (result.posted) { connection.importedCount = (connection.importedCount || 0) + 1; content.querySelector('[data-cal-inbox-imported]').textContent = connection.importedCount; }
-            });
-            status.textContent = result.resolved ? 'This email was already handled in another session.' : action === 'post' ? 'Notification posted.' : 'Email skipped.';
-          });
-        }
-        card.querySelector('form').addEventListener('submit', event => { event.preventDefault(); resolve('post', event.currentTarget.elements.text.value); });
-        const field = card.querySelector('textarea'); field.value = drafts.get(message.digest) || '';
-        field.addEventListener('input', () => drafts.set(message.digest, field.value));
-        card.querySelector('[data-cal-inbox-skip]').addEventListener('click', () => { if (confirm('Skip this email without adding a notification?')) resolve('skip'); });
-        list.append(card);
-      }
-      list.querySelector('[data-cal-inbox-more]')?.remove();
-      if (result.nextAfter) {
-        const more = document.createElement('button'); more.type = 'button'; more.dataset.calInboxMore = ''; more.textContent = 'Load more'; more.addEventListener('click', () => loadReview(result.nextAfter, true)); list.append(more);
-      } else if (!list.children.length) list.textContent = 'No messages waiting for review.';
-      });
-    } catch (error) { if (current()) { status.textContent = error.message; content.querySelector('[data-cal-inbox-review]').dataset.loaded = ''; } }
-  }
-  try {
-    const info = await calendarRequest('/api/info'); if (!current()) return;
-    if (!info.emailImport) { status.textContent = 'The email connection is awaiting activation. Shul Messages is ready to use.'; return; }
-    await refresh();
-  } catch (error) { if (current()) status.textContent = error.message; }
-}
-
-// ==== ui/calendar-google.js ====
-async function openCalendarGoogle(dialog, returnedState='') {
-  const view=dialog('<div data-google-content><p role="status">Checking Google Calendar…</p></div>');
-  view.title('Google Calendar');
-  const content=view.el.querySelector('[data-google-content]');
-  const escape=value=>escText(String(value||''));
-  let closed=false;
-  view.el.addEventListener('close',()=>{closed=true;},{once:true});
-  try {
-    const info=await calendarRequest('/api/info');
-    if(!info.googleCalendar) {content.innerHTML='<p>Google Calendar will be available after the shul admin updates the calendar service.</p>';return;}
-    let state;
-    if(returnedState && returnedState!=='cancelled') state=await calendarRequest('/api/google-calendar/complete',{method:'POST',body:{state:returnedState}});
-    else state=await calendarRequest('/api/google-calendar');
-    if(closed)return;
-    function paint(message='') {
-      content.innerHTML=`<p>Keep shul events in a separate <strong>Lakewood Commons</strong> calendar in your Google account. Event titles start with LC ·. You can choose the calendar's color in Google.</p>
-        <p>New events, changes and deletions sync automatically, usually within a few minutes. Your personal appointments stay untouched. Changes made in Google do not update this website.</p>
-        <p>Only saved congregation events sync. Message previews and private admin notes are excluded.</p>
-        <p><a href="/privacy/google-calendar/" target="_blank" rel="noopener">Google Calendar privacy</a></p>
-        ${!state.available?'<p>The shul admin still needs to finish Google setup.</p>':state.connected?`<p><strong>${state.disconnecting?'Turning off sync and removing the shul calendar…':'Google Calendar sync is on'}</strong></p>
-        ${state.lastSyncedAt?`<p>Last synced: ${escape(new Date(state.lastSyncedAt).toLocaleString())}</p>`:''}
-        ${state.disconnecting?'':`<label>Event reminders<select data-google-reminders><option value="0">No reminders</option><option value="10">10 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option><option value="1440">1 day before</option></select></label><p>Google delivers reminders according to your phone and Google settings.</p><button type="button" data-google-save>Save reminders</button><button type="button" data-google-off>Turn off and remove shul calendar</button>`}`:'<p>Google Calendar sync is off.</p><button type="button" class="cal-primary" data-google-connect>Connect Google Calendar</button>'}
-        ${state.disconnecting && state.error.includes('Reconnect')?'<p>Google permission has expired. Remove the Lakewood Commons calendar in Google to stop its existing reminders, then forget this connection here.</p><button type="button" data-google-forget>I removed it in Google. Forget connection.</button>':''}
-        ${state.connected?'<button type="button" data-google-refresh>Refresh connection status</button>':''}
-        <p role="status" aria-live="polite">${escape(message||state.error||(returnedState==='cancelled'?'Google connection cancelled.':''))}</p>`;
-      const select=content.querySelector('[data-google-reminders]');if(select)select.value=String(state.reminders);
-      const action=(selector,work)=>content.querySelector(selector)?.addEventListener('click',async()=>{
-        const buttons=content.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
-        try {await work();}catch(e){if(!closed)paint(e.message);}
-        finally{buttons.forEach(b=>b.disabled=false);}
-      });
-      action('[data-google-connect]',async()=>{
-        const result=await calendarRequest('/api/google-calendar/connect',{method:'POST',body:{}});
-        const target=new URL(result.url);
-        if(target.origin!=='https://accounts.google.com'||target.pathname!=='/o/oauth2/v2/auth')throw Error('Google returned an invalid connection link.');
-        location.assign(target.href);
-      });
-      action('[data-google-save]',async()=>{state=await calendarRequest('/api/google-calendar',{method:'PUT',body:{reminders:Number(select.value)}});if(!closed)paint('Reminder preference saved.');});
-      action('[data-google-off]',async()=>{
-        if(!confirm('Turn off sync and remove the Lakewood Commons calendar and its reminders from Google? Your personal appointments stay untouched.'))return;
-        state=await calendarRequest('/api/google-calendar',{method:'DELETE',body:{}});if(!closed)paint();
-      });
-      action('[data-google-forget]',async()=>{state=await calendarRequest('/api/google-calendar/forget',{method:'POST',body:{}});if(!closed)paint('Connection forgotten.');});
-      action('[data-google-refresh]',async()=>{state=await calendarRequest('/api/google-calendar');if(!closed)paint();});
-    }
-    paint();
-  } catch(e) {if(!closed)content.innerHTML=`<p role="status">${escape(e.message)}</p><p>If Google authorization has been revoked, remove the Lakewood Commons calendar in Google to stop its existing reminders.</p>`;}
-}
-
-// ==== ui/calendar-message-feeds.js ====
-function calendarMessageFeedInstructions(endpoint, key) {
-  return `Lakewood Commons posted messages API\n\nPrivate text link:\n${endpoint}/api/v1/messages.txt?key=${key}\n\nJSON API:\nGET ${endpoint}/api/v1/messages\nAuthorization: Bearer ${key}\n\nOnly posted messages are included, never calendar events or account details.\nThe current week runs Sunday through Shabbos in America/New_York.\nMessages are selected by their Added date, oldest first.\nThe same link automatically moves to the new week on Sunday.\n\nText returns UTF-8 wording with line breaks, separated by a blank line.\nAn empty week returns an empty text response or an empty JSON messages array.\nJSON includes schemaVersion, timezone, week.start, week.end, generatedAt and messages.\nEach message has id, text, postedAt, updatedAt and revision. Text contains no HTML.\nRender with textContent or escaped text. Do not interpret messages as HTML.\n\nPoll about once per minute. After a successful response, replace your saved weekly\nlist so edits, deletions and the new week are reflected. Keep your existing list\non a network error. Treat 401 as a missing, invalid or revoked key, 405 as a wrong\nHTTP method, and 5xx as temporary failure. Retry temporary failures with backoff.\n\nA website backend can keep the key in a server secret and send the Authorization\nheader. Browser requests are supported with CORS. Anyone who has the private\nlink or a browser-visible key can read this week's posted messages.\nIt never grants editing, calendar events, accounts or older weeks.\nKeep the link out of public source and analytics. There is no fixed expiry.\nThe shul administrator can revoke it at Message access > Share messages.\n\nReading this API does not mark messages read or count as a calendar visit.\n`;
-}
-
-async function openCalendarMessageFeeds({ dialog, timeZone }) {
-  let busy = false, issued = null, endpoint = '', links = [];
-  const view = dialog('<p>Share this week’s posted messages with another website. Links are read-only and include no calendar events.</p><p>Weeks run Sunday through Shabbos in New York time. Each link updates automatically and stays active until you revoke it.</p><p role="status" aria-live="polite">Checking availability…</p><div data-cal-feed-content hidden><form class="cal-form"><label>Website name<input name="name" required maxlength="60" autocomplete="off" placeholder="For example, community website"></label><button class="cal-primary" type="submit">Create private link</button></form><div data-cal-feed-issued hidden></div><h3>Shared links</h3><div data-cal-feed-list></div><button type="button" data-cal-feed-refresh>Refresh links</button></div>', {
-    onClose: () => { if (busy) return false; issued = null; return true; },
-  });
-  view.title('Share messages'); view.el.classList.add('cal-inbox-dialog');
-  const status = view.el.querySelector('[role=status]'), content = view.el.querySelector('[data-cal-feed-content]');
-  const form = content.querySelector('form'), list = content.querySelector('[data-cal-feed-list]'), result = content.querySelector('[data-cal-feed-issued]');
-  const current = () => view.el.isConnected;
-  const controls = () => content.querySelectorAll('button,input').forEach(control => { control.disabled = busy; });
-  const date = value => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone }).format(new Date(value));
-  async function copy(value, button, field) {
-    try { await navigator.clipboard.writeText(value); if (current()) button.textContent = 'Copied'; }
-    catch { if (field) { field.focus({ preventScroll: true }); field.select(); } status.textContent = 'Select and copy the text.'; }
-  }
-  function paint() {
-    const keyOpen = result.querySelector('details')?.open || false;
-    keepPosition(view.el, () => {
-      list.innerHTML = links.length ? links.map(link => `<div class="cal-account"><div><strong>${escText(link.name)}</strong><small>Created ${escText(date(link.createdAt))}</small></div><button type="button" data-cal-feed-revoke="${escAttr(link.id)}" aria-label="Revoke link for ${escAttr(link.name)}">Revoke</button></div>`).join('') : '<p>No shared links yet.</p>';
-      list.querySelectorAll('[data-cal-feed-revoke]').forEach(button => button.addEventListener('click', () => {
-        const link = links.find(link => link.id === button.dataset.calFeedRevoke);
-        if (!link || !confirm(`Revoke the link for ${link.name}? That website will stop receiving messages.`)) return;
-        change('DELETE', link.id);
-      }));
-      result.hidden = !issued;
-      result.replaceChildren();
-      if (issued) {
-        result.innerHTML = '<h3>Your private link is ready</h3><p>Copy it now. The key is shown only here until you close this window. Anyone with the link can read this week’s posted messages.</p><label class="cal-form">Text-only link<textarea rows="4" readonly aria-label="Private text-only message link" spellcheck="false"></textarea></label><div class="cal-form-actions"><button type="button" data-cal-feed-copy>Copy link</button><button type="button" data-cal-feed-download>Download API instructions</button></div><details><summary>API key</summary><label class="cal-form">Private API key<textarea rows="3" readonly aria-label="Private messages API key" spellcheck="false"></textarea></label><button type="button" data-cal-feed-key-copy>Copy API key</button></details>';
-        result.querySelector('details').open = keyOpen;
-        const url = endpoint + '/api/v1/messages.txt?key=' + issued.key;
-        const field = result.querySelector('[aria-label="Private text-only message link"]'); field.value = url;
-        const keyField = result.querySelector('[aria-label="Private messages API key"]'); keyField.value = issued.key;
-        result.querySelector('[data-cal-feed-copy]').addEventListener('click', event => copy(url, event.currentTarget, field));
-        result.querySelector('[data-cal-feed-key-copy]').addEventListener('click', event => copy(issued.key, event.currentTarget, keyField));
-        result.querySelector('[data-cal-feed-download]').addEventListener('click', () => {
-          const blob = new Blob([calendarMessageFeedInstructions(endpoint, issued.key)], { type: 'text/plain;charset=utf-8' });
-          const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'lakewood-commons-messages-api.txt'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-        });
-      }
-    });
-    controls();
-  }
-  async function refresh() {
-    if (busy) return; busy = true; controls();
-    try {
-      const response = await calendarRequest('/api/message-feeds'); if (!current()) return;
-      links = response.links; endpoint = response.endpoint;
-      if (issued && !links.some(link => link.id === issued.link.id)) issued = null;
-      paint(); status.textContent = 'Links are up to date.';
-    } catch (error) { if (current()) status.textContent = error.message; }
-    finally { busy = false; if (current()) controls(); }
-  }
-  async function change(method, id) {
-    if (busy) return; busy = true; controls();
-    try {
-      const response = await calendarRequest('/api/message-feeds' + (id ? '/' + id : ''), { method, ...(method === 'POST' ? { body: { name: form.elements.name.value } } : {}) });
-      if (!current()) return;
-      if (method === 'POST') { issued = response; endpoint = response.endpoint; links.push(response.link); form.reset(); }
-      else { links = links.filter(link => link.id !== id); if (issued?.link.id === id) issued = null; }
-      paint(); status.textContent = method === 'POST' ? 'Private link created. Copy it or download the instructions.' : 'Link revoked. Existing messages are unchanged.';
-    } catch (error) { if (current()) status.textContent = error.message; }
-    finally { busy = false; if (current()) controls(); }
-  }
-  form.addEventListener('submit', event => { event.preventDefault(); change('POST'); });
-  content.querySelector('[data-cal-feed-refresh]').addEventListener('click', refresh);
-  try {
-    const info = await calendarRequest('/api/info'); if (!current()) return;
-    if (!info.messageFeeds) { status.textContent = 'Message sharing is awaiting calendar service activation.'; return; }
-    content.hidden = false; await refresh();
-  } catch (error) { if (current()) status.textContent = error.message; }
-}
-
-// ==== ui/calendar-phone-reminders.js ====
-// Retain the existing worker scope so saved phone subscriptions survive the page move.
-const calendarPath = '/admin/calendar/';
-const workerPath = calendarPath + 'phone-reminders.js?v=6';
-const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const browserKey = key => Uint8Array.from(atob(key.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
-const reminderClock = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
-const reminderDateTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' });
-
-async function removePhoneReminder(subscription, mode) {
-  return calendarRequest('/api/phone-reminders', { method: 'DELETE', body: { endpoint: subscription.endpoint, mode }, signal: AbortSignal.timeout(4000) });
-}
-
-async function refreshCalendarPhoneReminderWorker() {
-  if (!supported()) return;
-  const registration = await navigator.serviceWorker.getRegistration(calendarPath);
-  if (registration?.scope === new URL(calendarPath, location.origin).href) await navigator.serviceWorker.register(workerPath);
-}
-
-async function turnOffCalendarPhoneReminders() {
-  if (!supported()) return;
-  const registration = await navigator.serviceWorker.getRegistration(calendarPath);
-  const subscription = await registration?.pushManager.getSubscription();
-  if (!subscription) return;
-  try { await removePhoneReminder(subscription, 'all'); }
-  finally { await subscription.unsubscribe(); }
-}
-
-function reminderRow(id, label) {
-  return `<div class="cal-reminder-row" data-reminder-rule="${id}">
-    <div class="cal-reminder-time"><label for="cal-reminder-${id}">${label}</label><input id="cal-reminder-${id}" name="time" type="time" required></div>
-    <details class="cal-extra cal-reminder-details"><summary></summary><div class="cal-form-row">
-      <label>Weekday reminder<select name="day"><option value="day-of">Day of the simcha</option><option value="day-before">Day before the simcha</option></select></label>
-      <label>Friday time (optional)<input name="fridayTime" type="time"></label>
-    </div></details>
-  </div>`;
-}
-
-function showReminderSchedule(container, endpoint, initial, onSaved) {
-  container.innerHTML = `<form class="cal-form cal-reminder-schedule" aria-label="Reminder times">
-    <label class="cal-reminder-toggle">All the same<input type="checkbox" name="sameTime" role="switch" aria-controls="cal-reminder-shared cal-reminder-categories"><span aria-hidden="true" class="cal-reminder-track"></span></label>
-    <p class="cal-form-note">Times are New York time. Shabbos simchos use Friday.</p>
-    <fieldset id="cal-reminder-shared" aria-label="All simcha categories">${reminderRow('all', 'Reminder time')}</fieldset>
-    <fieldset id="cal-reminder-categories" aria-label="Simcha categories">${CALENDAR_REMINDER_TYPES.map(type => reminderRow(type.id, type.label)).join('')}</fieldset>
-    <button class="cal-primary" type="submit">Save reminder times</button><p role="status" aria-live="polite"></p>
-  </form>`;
-  let schedule = initial, sharedEdited = false;
-  const edited = new Set(Object.keys(initial.categories));
-  const form = container.querySelector('form'), mode = form.elements.sameTime;
-  const shared = form.querySelector('#cal-reminder-shared'), categories = form.querySelector('#cal-reminder-categories');
-  const status = form.querySelector('[role=status]'), save = form.querySelector('[type=submit]');
-  const rows = Object.fromEntries([...form.querySelectorAll('[data-reminder-rule]')].map(row => [row.dataset.reminderRule, {
-    day: row.querySelector('select'), time: row.querySelector('[name=time]'), fridayTime: row.querySelector('[name=fridayTime]'), summary: row.querySelector('summary'),
-  }]));
-  const readRule = ({ day, time, fridayTime }) => ({ day: day.value, time: time.value, fridayTime: fridayTime.value });
-  function summarize({ day, fridayTime, summary }) {
-    const friday = fridayTime.value && reminderClock.format(new Date(`2000-01-01T${fridayTime.value}:00Z`));
-    summary.textContent = `${day.value === 'day-before' ? 'Day before' : 'Day of'}${friday ? ` · Friday ${friday}` : ''}`;
-  }
-  function fillRule(row, rule) {
-    row.day.value = rule.day; row.time.value = rule.time; row.fridayTime.value = rule.fridayTime;
-    summarize(row);
-  }
-  function displayMode() {
-    shared.disabled = shared.hidden = !mode.checked;
-    categories.disabled = categories.hidden = mode.checked;
-    const standard = readRule(rows.all);
-    if (!mode.checked) for (const type of CALENDAR_REMINDER_TYPES) {
-      if (!edited.has(type.id)) fillRule(rows[type.id], standard.time ? standard : schedule.standard || DEFAULT_CALENDAR_REMINDER_RULE);
-    }
-  }
-  mode.checked = initial.sameTime ?? !edited.size;
-  fillRule(rows.all, initial.standard || DEFAULT_CALENDAR_REMINDER_RULE);
-  for (const type of CALENDAR_REMINDER_TYPES) fillRule(rows[type.id], initial.categories[type.id] || initial.standard || DEFAULT_CALENDAR_REMINDER_RULE);
-  displayMode();
-  mode.addEventListener('change', displayMode);
-  form.addEventListener('input', event => {
-    status.textContent = '';
-    const id = event.target.closest('[data-reminder-rule]')?.dataset.reminderRule;
-    if (!id) return;
-    if (id === 'all') sharedEdited = true;
-    else edited.add(id);
-    summarize(rows[id]);
-  });
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    const sameTime = mode.checked, standard = readRule(rows.all);
-    const updated = { revision: schedule.revision, sameTime,
-      standard: sameTime || sharedEdited && standard.time ? standard : schedule.standard,
-      categories: sameTime ? schedule.categories : Object.fromEntries([...edited].map(id => [id, readRule(rows[id])])),
-    };
-    save.disabled = mode.disabled = shared.disabled = categories.disabled = true;
-    status.textContent = 'Saving…';
-    try {
-      const result = await calendarRequest('/api/phone-reminders/schedule', { method: 'PUT', body: { endpoint, schedule: updated } });
-      schedule = result.schedule;
-      onSaved(result);
-      status.textContent = 'Reminder times saved for this phone.';
-    } catch (error) { status.textContent = error.message; }
-    finally {
-      save.disabled = mode.disabled = false;
-      displayMode();
-    }
-  });
-}
-
-function installHelp() {
-  return `<details class="cal-install-help"><summary>How to add this as an app</summary>
-    <div class="cal-install-devices" role="group" aria-label="Your phone"><button type="button" data-install-device="apple" aria-pressed="false">iPhone / iPad</button><button type="button" data-install-device="android" aria-pressed="false">Android</button></div>
-    <div class="cal-install-browser-fallback" data-install-browser-fallback hidden><p class="cal-form-note" data-install-browser-status role="status"></p><button type="button" data-install-copy>Copy link</button><input type="text" readonly aria-label="Shul website link" data-install-url hidden></div>
-    <div data-install-steps="apple" hidden><ol>
-      <li>Open the <a href="/" target="_top">main page</a> in <a href="/" target="_top" rel="noreferrer" data-install-browser="safari">Safari</a>.</li>
-      <li>Tap <strong>Share</strong> (the square with an upward arrow). If you don’t see it, tap <strong>•••</strong>, then <strong>Share</strong>.</li>
-      <li>Scroll down and tap <strong>Add to Home Screen</strong>. If it’s missing, tap <strong>Edit Actions</strong> to add it.</li>
-      <li>If <strong>Open as Web App</strong> appears, turn it on. Tap <strong>Add</strong>.</li>
-      <li>Open the shul icon on your Home Screen. Tap <strong>Shul Updates</strong>, sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
-    </ol><p class="cal-form-note">iPhone and iPad alerts need iOS / iPadOS 16.4 or later. If you opened this inside another app, use its menu to open it in Safari first.</p></div>
-    <div data-install-steps="android" hidden><ol>
-      <li>Open the <a href="/" target="_top">main page</a> in <a href="/" target="_top" rel="noreferrer" data-install-browser="chrome">Chrome</a>.</li>
-      <li>Tap the <strong>⋮</strong> menu at the top right.</li>
-      <li>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>, then confirm <strong>Install</strong> or <strong>Add</strong>.</li>
-      <li>Open the shul icon on your Home Screen or in your apps. Tap <strong>Shul Updates</strong>, sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
-    </ol><p class="cal-form-note">If Chrome shows Create shortcut, that adds a Home Screen shortcut. For alerts, open it in Chrome.</p></div>
-  </details>`;
-}
-
-function wireInstallHelp(view) {
-  // Pass only the public app address to another browser, never account links or tokens.
-  const app = new URL('/', location.origin), ua = navigator.userAgent;
-  const apple = /iPhone|iPad|iPod/i.test(ua) || /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
-  const appleVersion = Number(/(?:CPU(?: iPhone)? OS|iPhone OS) (\d+)/i.exec(ua)?.[1] || (apple ? /Version\/(\d+)/.exec(ua)?.[1] : 0));
-  const fallback = view.querySelector('[data-install-browser-fallback]'), status = view.querySelector('[data-install-browser-status]'), copy = view.querySelector('[data-install-copy]'), address = view.querySelector('[data-install-url]');
-  let browser = '';
-  function showDevice(device) {
-    fallback.hidden = address.hidden = true; copy.textContent = 'Copy link';
-    view.querySelectorAll('[data-install-device]').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.installDevice === device)));
-    view.querySelectorAll('[data-install-steps]').forEach(item => { item.hidden = item.dataset.installSteps !== device; });
-  }
-  showDevice(/Android/i.test(ua) ? 'android' : 'apple');
-  view.querySelectorAll('[data-install-device]').forEach(item => item.addEventListener('click',() => showDevice(item.dataset.installDevice)));
-  view.querySelectorAll('[data-install-browser]').forEach(link => {
-    const chrome = link.dataset.installBrowser === 'chrome';
-    let href = app.href;
-    if (chrome && /Android/i.test(ua)) href = `intent://${app.host}${app.pathname}#Intent;scheme=${app.protocol.slice(0,-1)};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(app.href)};end`;
-    else if (chrome && apple) href = app.href.replace(/^http(s?):/,(_, secure) => secure ? 'googlechromes:' : 'googlechrome:');
-    else if (!chrome && app.protocol === 'https:' && (apple && (!appleVersion || appleVersion >= 17) || !apple && /Macintosh/i.test(ua))) href = app.href.replace(/^https:/,'x-safari-https:');
-    link.href = href;
-    link.addEventListener('click',() => {
-      browser = chrome ? 'Chrome' : 'Safari'; fallback.hidden = false; address.hidden = true; copy.textContent = 'Copy link';
-      const native = href !== app.href;
-      status.textContent = native ? `If ${browser} doesn’t open, copy the link and paste it into ${browser}.` : `Copy the link, then paste it into ${browser}.`;
-      // Keep the browser handoff on this explicit tap; timers lose the user gesture.
-    });
-  });
-  copy.addEventListener('click',async () => {
-    copy.textContent = 'Copy link'; address.hidden = true;
-    if (await copyToClipboard(app.href)) { copy.textContent = 'Copied'; status.textContent = `Paste the link into ${browser}.`; return; }
-    address.value = app.href; address.hidden = false;
-    address.focus(); address.select(); address.setSelectionRange(0,app.href.length);
-    status.textContent = `Copy this selected link and paste it into ${browser}.`;
-  });
-}
-
-async function openCalendarPhoneReminders(dialog, publicKey, schedules = false, mode = 'simcha') {
-  const messages = mode === 'messages', setting = messages ? 'message alerts' : 'phone reminders';
-  const description = messages ? 'Get a notification on this phone when the Shul posts a new message. Sound follows your phone’s notification settings.'
-    : schedules ? 'Get phone alerts for simchos. The default is 9:00 a.m. New York time, on the day of the simcha or on Friday for Shabbos. These settings apply to this device.' : 'Get a phone notification at 9:00 a.m. New York time on mornings when a simcha reminder is scheduled. This setting applies to this device.';
-  const view = dialog(`<div class="cal-form"><div data-reminder-schedule hidden></div><p data-reminder-description>${description}</p>
-    <div data-reminder-delivery hidden><p data-reminder-next class="cal-form-note"></p><p data-reminder-last class="cal-form-note" hidden></p></div>
-    <button type="button" data-reminder-test hidden>Send test alert</button><button type="button" class="cal-primary" disabled>Turn on ${setting}</button><p role="status" aria-live="polite"></p>${messages ? installHelp() : ''}</div>`);
-  view.title(messages ? 'Message alerts' : 'Phone reminders');
-  const status = view.el.querySelector('[role=status]'), button = view.el.querySelector('.cal-primary');
-  const test = view.el.querySelector('[data-reminder-test]'), delivery = view.el.querySelector('[data-reminder-delivery]');
-  if (messages) wireInstallHelp(view.el);
-  if (!supported()) {
-    status.textContent = 'Add the shul website to your Home Screen and open its icon. Then choose Shul Updates to turn on alerts. Use Safari on iPhone or iPad, or Chrome on Android.';
-    return;
-  }
-  try {
-    const registered = await navigator.serviceWorker.register(workerPath);
-    const update = registered.installing || registered.waiting;
-    if (update) await new Promise(resolve => {
-      const check = () => {
-        if (update.state !== 'activated' && update.state !== 'redundant') return;
-        update.removeEventListener('statechange', check); resolve();
-      };
-      update.addEventListener('statechange', check); check();
-    });
-    if (!registered.active) throw new Error('The phone-alert service could not start. Close this panel and try again.');
-    const registration = registered;
-    let subscription = await registration.pushManager.getSubscription();
-    const current = subscription && await calendarRequest('/api/phone-reminders/status', { method: 'POST', body: { endpoint: subscription.endpoint } });
-    const key = browserKey(publicKey), existingKey = subscription?.options?.applicationServerKey;
-    const wrongKey = existingKey && new Uint8Array(existingKey).toString() !== key.toString();
-    let enabled = !!(messages ? current?.messageAlerts : current?.enabled) && !wrongKey;
-    let previousEndpoint = wrongKey || !(current?.registered ?? current?.enabled) ? subscription?.endpoint : undefined;
-    if (!view.el.isConnected) return;
-    const scheduleForm = view.el.querySelector('[data-reminder-schedule]');
-    function paintDelivery(result) {
-      const next = delivery.querySelector('[data-reminder-next]'), last = delivery.querySelector('[data-reminder-last]');
-      next.textContent = result.nextAt ? `Next alert for this phone: ${reminderDateTime.format(result.nextAt)} (New York time).` : 'No upcoming simcha alerts are scheduled for this phone.';
-      if (!result.lastDelivery) return;
-      const { at, status } = result.lastDelivery;
-      last.textContent = `Last scheduled alert: ${reminderDateTime.format(at)} (New York time). ${status >= 200 && status < 300 ? 'Accepted by the notification service.' : status ? `Notification service returned HTTP ${status}.` : 'Could not reach the notification service.'}`;
-      last.hidden = false;
-    }
-    if (enabled) {
-      if (!messages) paintDelivery(current);
-      if (schedules && current.schedule) showReminderSchedule(scheduleForm, subscription.endpoint, current.schedule, paintDelivery);
-    }
-    function paint(message = '') {
-      scheduleForm.hidden = !scheduleForm.hasChildNodes();
-      view.el.querySelector('[data-reminder-description]').hidden = !scheduleForm.hidden;
-      test.hidden = !enabled;
-      delivery.hidden = messages || !enabled;
-      button.classList.toggle('cal-primary', scheduleForm.hidden);
-      button.textContent = enabled ? `Turn off ${setting}` : previousEndpoint ? `Reconnect ${setting}` : `Turn on ${setting}`;
-      button.disabled = false;
-      status.textContent = message || (Notification.permission === 'denied' ? 'Your browser reports that notifications for this site are blocked.' : enabled ? `${messages ? 'Message alerts' : 'Phone reminders'} are on for this device.` : previousEndpoint ? 'Reconnect to get alerts on this phone.' : '');
-    }
-    paint();
-    button.addEventListener('click', async () => {
-      button.disabled = test.disabled = true;
-      let failure = `Couldn’t turn off ${setting}.`;
-      try {
-        if (enabled) {
-          status.textContent = `Turning off ${setting}…`;
-          const result = await removePhoneReminder(subscription, mode);
-          enabled = false;
-          scheduleForm.replaceChildren();
-          delivery.querySelector('[data-reminder-last]').hidden = true;
-          if (!result.registered) try { await subscription.unsubscribe(); subscription = null; } catch { /* The server has already turned off alerts. */ }
-        } else {
-          if (Notification.permission !== 'granted') {
-            failure = 'Couldn’t request notification permission.';
-            status.textContent = 'Waiting for notification permission. Choose Allow if your browser asks.';
-            const permission = await Notification.requestPermission();
-            if (!view.el.isConnected) return;
-            if (permission !== 'granted') {
-              paint(permission === 'denied'
-                ? 'The browser still blocks notifications. Reset this site’s notification permission in your browser, then try again.'
-                : `Notification permission is still pending. Tap Turn on ${setting} and choose Allow when your browser asks.`);
-              return;
-            }
-            if ((!subscription || previousEndpoint) && navigator.userActivation?.isActive === false) {
-              paint(`Notifications are allowed. Tap ${button.textContent} once more to finish.`);
-              return;
-            }
-          }
-          failure = 'The browser couldn’t register this phone for notifications.';
-          status.textContent = `Registering this phone for ${setting}…`;
-          if (subscription && subscription.endpoint === previousEndpoint) {
-            await subscription.unsubscribe(); subscription = null;
-            if (navigator.userActivation?.isActive === false) {
-              paint(`Tap Reconnect ${setting} once more to finish.`);
-              return;
-            }
-          }
-          subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-          failure = `The shul couldn’t save ${setting} for this phone.`;
-          const result = await calendarRequest('/api/phone-reminders', { method: 'PUT', body: { mode, subscription: subscription.toJSON(), ...(previousEndpoint ? { previousEndpoint } : {}) } });
-          enabled = messages ? result.messageAlerts : result.enabled;
-          previousEndpoint = undefined;
-          if (!messages) paintDelivery(result);
-          if (schedules && enabled && result.schedule) showReminderSchedule(scheduleForm, subscription.endpoint, result.schedule, paintDelivery);
-        }
-        paint();
-      } catch (error) { paint(`${failure} ${error.message || ''}`.trim()); }
-      finally { test.disabled = false; }
-    });
-    test.addEventListener('click', async () => {
-      if (Notification.permission !== 'granted') {
-        paint('Allow shul notifications in this browser before sending a test alert.');
-        return;
-      }
-      test.disabled = button.disabled = true;
-      status.textContent = 'Sending a test alert…';
-      try {
-        const result = await calendarRequest('/api/phone-reminders/test', { method: 'POST', body: { endpoint: subscription.endpoint, mode } });
-        if (result.expired) {
-          previousEndpoint = subscription.endpoint; enabled = false;
-          scheduleForm.replaceChildren();
-          delivery.querySelector('[data-reminder-last]').hidden = true;
-          paint(`The notification service says this registration expired. Tap Reconnect ${setting}.`);
-        } else if (result.accepted) paint('Test alert accepted. Check this phone’s notifications.');
-        else if (result.status === 404 || result.status === 410) paint('The new registration is still getting ready. Try again in a minute.');
-        else paint(result.status ? `The notification service rejected the test alert (HTTP ${result.status}).` : 'Could not reach the notification service. Try again.');
-      } catch (error) { paint(error.message); }
-      finally { test.disabled = false; }
-    });
-  } catch (error) { status.textContent = error.message; }
-}
-
-// ==== ui/calendar-simcha-import.js ====
-async function openCalendarSimchaImport({dialog,onSaved}) {
-  let busy=false;
-  const view=dialog('<p>New simcha messages with clear dates become calendar events automatically. Dates use the original message time in New York. Unclear information and possible duplicates appear here for review.</p><button type="button" data-simcha-scan>Process existing messages</button><p role="status" aria-live="polite"></p><div data-simcha-reviews></div>',{onClose:()=>!busy});
-  view.title('Simchos from messages');
-  const status=view.el.querySelector('[role=status]'),host=view.el.querySelector('[data-simcha-reviews]'),scan=view.el.querySelector('[data-simcha-scan]');
-  const active=()=>view.el.isConnected;
-  async function load(){
-    const data=await calendarRequest('/api/simcha-import');if(!active())return;
-    status.textContent=`${data.added} messages added to the calendar. ${data.duplicates} duplicates avoided. ${data.reviewCount ?? data.review.length} to review.`;
-    host.innerHTML=data.review.map(record=>{
-      const proposed=record.proposal||{},type=proposed.type||record.type;
-      return `<section class="cal-announcement-message" data-simcha-source="${escAttr(record.messageId)}"><p><strong>Needs review</strong>: ${escText(record.reason)}</p><p dir="auto" style="white-space:pre-wrap">${escText(record.text)}</p>${record.eventId?'<p>This message is linked to an existing event. Correct that event on the calendar, then mark this review done.</p>':`<form class="cal-form"><label>Event title<input name="title" required maxlength="160" value="${escAttr(proposed.title||record.text.split('\n')[0].slice(0,160))}"></label><label>Type<select name="type">${[...CALENDAR_TYPES,...CALENDAR_LEGACY_TYPES].map(item=>`<option value="${item.id}" ${type===item.id?'selected':''}>${escText(item.label)}</option>`).join('')}</select></label><label>Custom category<input name="customCategory" maxlength="60" value="${escAttr(proposed.customCategory||'')}"></label><label>Date<input name="date" type="date" required value="${escAttr(proposed.date||'')}"></label><label>Time, if known<input name="time" type="time" value="${escAttr(proposed.time||'')}"></label><label>Details<textarea name="details" rows="5" maxlength="4364" required>${escText(proposed.details||record.text)}</textarea></label><label><input type="checkbox" name="keepReview">This message has more simchos to add</label><button class="cal-primary" type="submit">Add event</button></form>`}<button type="button" data-simcha-skip>Mark reviewed without adding</button><p role="status" data-simcha-status></p></section>`;
-    }).join('')||'<p>No simcha messages need review.</p>';
-    for(const record of data.review){
-      const row=[...host.querySelectorAll('[data-simcha-source]')].find(el=>el.dataset.simchaSource===record.messageId);
-      let operationId=crypto.randomUUID();
-      const save=async(decision,event,keepReview=false)=>{
-        if(busy)return;busy=true;
-        row.querySelectorAll('button').forEach(button=>button.disabled=true);
-        try{
-          await calendarRequest('/api/simcha-import/'+encodeURIComponent(record.messageId),{method:'POST',body:{decision,event,revision:record.revision,operationId,keepReview}});
-          operationId=crypto.randomUUID();await onSaved?.();await load();
-        }catch(error){if(active())row.querySelector('[data-simcha-status]').textContent=error.message;}
-        finally{busy=false;if(active())row.querySelectorAll('button').forEach(button=>button.disabled=false);}
-      };
-      row.querySelector('[data-simcha-skip]').addEventListener('click',()=>save('skip'));
-      row.querySelector('form')?.addEventListener('submit',e=>{
-        e.preventDefault();const form=e.currentTarget,f=new FormData(form);
-        save('add',{title:f.get('title'),type:f.get('type'),customCategory:f.get('customCategory'),date:f.get('date'),time:f.get('time'),details:f.get('details')},f.get('keepReview')==='on');
-      });
-    }
-  }
-  scan.addEventListener('click',async()=>{
-    if(busy)return;busy=true;scan.disabled=true;
-    try{
-      let after=null,total=0;
-      do{
-        const result=await calendarRequest('/api/simcha-import/scan',{method:'POST',body:{after}});total+=result.processed;after=result.next;
-        if(!active())return;status.textContent=`Checked ${total} messages…`;
-      }while(after);
-      await onSaved?.();await load();
-    }catch(error){if(active())status.textContent=error.message;}
-    finally{busy=false;scan.disabled=false;}
-  });
-  try{
-    const info=await calendarRequest('/api/info');if(!active())return;
-    if(!info.simchaImport){scan.disabled=true;status.textContent='Automatic simcha events need a calendar service update before they can be activated.';return;}
-    await load();
-  }catch(error){if(active())status.textContent=error.message;}
-}
-
-// ==== ui/calendar-sms-import.js ====
-async function openCalendarSmsImport({ dialog, timeZone }) {
-  let connection, key = '', saving = false;
-  const view = dialog('<p>Post incoming Shul SMS messages to the existing Announcements feed.</p><p role="status" aria-live="polite">Checking connection…</p><div data-cal-sms-content></div>', {
-    onClose: () => { if (saving) return false; key = ''; return true; },
-  });
-  view.title('Shul SMS connection'); view.el.classList.add('cal-inbox-dialog');
-  const status = view.el.querySelector('[role=status]'), content = view.el.querySelector('[data-cal-sms-content]');
-  const current = () => view.el.isConnected;
-  const date = value => value ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)) : 'Not yet';
-  function paint() {
-    keepPosition(view.el, () => {
-      content.innerHTML = `<div class="cal-inbox-summary"><strong>${!connection.enabled ? 'Not connected' : connection.lastCheckedAt ? 'Connected' : 'Waiting for Shul SMS setup'}</strong><dl><div><dt>Last checked</dt><dd>${escText(date(connection.lastCheckedAt))}</dd></div><div><dt>SMS announcements imported</dt><dd>${connection.importedCount || 0}</dd></div></dl></div>
-        <p>Each new SMS from your allowed sender becomes an announcement with its original wording. English, Hebrew, quotes and line breaks are kept. Duplicate retries never replace an edited or deleted post.</p>
-        <div class="cal-form-actions"><button type="button" class="cal-primary" data-cal-sms-create>${connection.enabled ? 'Replace connection key' : 'Create connection key'}</button><button type="button" data-cal-sms-refresh>Refresh connection</button></div>
-        <div data-cal-sms-key ${key ? '' : 'hidden'}><h3>Finish in Shul SMS</h3><ol><li>Copy the private key below.</li><li>Open <a href="https://shul-signs-inbox.cheskyshain.chatgpt.site" target="_blank" rel="noopener noreferrer">Shul SMS</a>, then choose Announcements.</li><li>Paste the key and choose Connect announcements.</li></ol><label class="cal-form">Private connection key<textarea readonly rows="3" aria-label="Private SMS connection key" autocomplete="off" spellcheck="false"></textarea></label><button type="button" data-cal-sms-copy>Copy private key</button><p class="cal-form-note">The key is shown only in this session. Keep it private. Replacing it disables the previous key. Your calendar password is never shared with Tasker.</p></div>
-        ${connection.enabled ? '<button type="button" data-cal-sms-disable>Disconnect Shul SMS</button>' : ''}`;
-      if (key) content.querySelector('[aria-label="Private SMS connection key"]').value = key;
-      content.querySelector('[data-cal-sms-refresh]').addEventListener('click', refresh);
-      content.querySelector('[data-cal-sms-create]').addEventListener('click', () => {
-        if (connection.enabled && !confirm('Replace the SMS connection key? The previous key will stop working.')) return;
-        change('POST');
-      });
-      content.querySelector('[data-cal-sms-disable]')?.addEventListener('click', () => {
-        if (confirm('Stop importing SMS announcements? Existing posts will stay.')) change('DELETE');
-      });
-      content.querySelector('[data-cal-sms-copy]')?.addEventListener('click', async event => {
-        try { await navigator.clipboard.writeText(key); event.target.textContent = 'Copied'; }
-        catch { const field = content.querySelector('textarea'); field.focus(); field.select(); status.textContent = 'Select and copy the private key.'; }
-      });
-    });
-  }
-  async function refresh() {
-    if (saving) return;
-    try { const result = await calendarRequest('/api/sms-import'); if (!current()) return; if (connection && result.connection.revision !== connection.revision) key = ''; connection = result.connection; paint(); status.textContent = connection.lastCheckedAt ? 'Connection status refreshed.' : 'Finish setup in Shul SMS to start posting.'; }
-    catch (error) { if (current()) status.textContent = error.message; }
-  }
-  async function change(method) {
-    if (saving) return; saving = true; content.querySelectorAll('button').forEach(button => { button.disabled = true; });
-    try {
-      const result = await calendarRequest('/api/sms-import', { method, body: { revision: connection.revision } });
-      if (!current()) return; connection = result.connection; key = result.key || ''; paint(); status.textContent = key ? 'Private key ready. Finish setup in Shul SMS.' : 'Shul SMS disconnected.';
-    } catch (error) { if (current()) status.textContent = error.message; }
-    finally { saving = false; if (current()) content.querySelectorAll('button').forEach(button => { button.disabled = false; }); }
-  }
-  try { const info = await calendarRequest('/api/info'); if (!current()) return; if (!info.smsImport) { status.textContent = 'The SMS connection is awaiting calendar service activation.'; return; } await refresh(); }
-  catch (error) { if (current()) status.textContent = error.message; }
-}
-
-// ==== ui/pull-refresh.js ====
-/** Downward pulls start only at the active view's top. Horizontal calendar swipes pass through. */
-function wirePullRefresh(root, { canPull, refresh }) {
-  const status = document.createElement('span');
-  status.className = 'cal-updates-pull'; status.hidden = true;
-  status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-  root.append(status);
-  let gesture = null, suppressUntil = 0;
-  const clear = () => { gesture = null; status.hidden = true; };
-  const start = event => {
-    clear();
-    if (event.touches.length !== 1 || !canPull() || event.target.closest('input,textarea,select,[contenteditable]')) return;
-    const touch = event.touches[0];
-    gesture = { x: touch.clientX, y: touch.clientY, pulling: false, distance: 0 };
-  };
-  const move = event => {
-    if (!gesture) return;
-    if (event.touches.length !== 1 || !canPull()) { clear(); return; }
-    const touch = event.touches[0], x = touch.clientX - gesture.x, y = touch.clientY - gesture.y;
-    if (!gesture.pulling) {
-      if (Math.abs(x) > 10 && Math.abs(x) >= Math.abs(y) || y < -10) { clear(); return; }
-      if (y < 12 || y <= Math.abs(x) * 1.25) return;
-      gesture.pulling = true;
-    }
-    if (event.cancelable) event.preventDefault();
-    gesture.distance = Math.max(0, y);
-    const ready = gesture.distance >= 64;
-    status.hidden = false;
-    const label = ready ? 'Release to refresh' : 'Pull to refresh';
-    if (status.textContent !== label) status.textContent = label;
-    status.classList.toggle('is-ready', ready);
-  };
-  const end = () => {
-    const pull = gesture; gesture = null;
-    if (pull?.pulling) suppressUntil = performance.now() + 500;
-    if (pull?.pulling && pull.distance >= 64 && canPull()) {
-      status.textContent = 'Refreshing…';
-      if (refresh() === false) status.hidden = true;
-    } else status.hidden = true;
-  };
-  const click = event => {
-    if (performance.now() < suppressUntil) { event.preventDefault(); event.stopPropagation(); }
-  };
-  root.addEventListener('touchstart', start, { passive: true });
-  root.addEventListener('touchmove', move, { passive: false });
-  root.addEventListener('touchend', end, { passive: true });
-  root.addEventListener('touchcancel', clear, { passive: true });
-  root.addEventListener('click', click, true);
-  return () => {
-    clear(); status.remove();
-    root.removeEventListener('touchstart', start); root.removeEventListener('touchmove', move);
-    root.removeEventListener('touchend', end); root.removeEventListener('touchcancel', clear);
-    root.removeEventListener('click', click, true);
-  };
-}
-
-// ==== ui/calendar-view.js ====
-let calendarAnalyticsOpened = false;
-let calendarDialogCount = 0;
-
-const calEscape = value => escText(String(value ?? ''));
-const calFullDate = iso => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso + 'T12:00:00Z'));
-
-// The same view is used by the main admin and the restricted calendar account page.
-// With no service configured, only the main admin gets a clearly labelled device preview.
-function renderCalendar(host, settings, tables, { standalone = false, management = '', setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true, updates = false, initialTab = 'messages', onPageTitle = null } = {}) {
-  let container = host, updatesShell = null, stopUpdatesPull = null, unreadStatus = { unread: 0, unavailable: false };
-  let tablesRequest = null;
-  const calendarTables = () => tables ? Promise.resolve(tables) : tablesRequest || (tablesRequest = loadTables().then(value => tables = value).finally(() => { tablesRequest = null; }));
-  const focused = standalone && ['calendar','messages'].includes(management);
-  if (focused) { messagesOnly = management === 'messages'; openMessages = false; }
-  else if (updates) messagesOnly = openMessages || !(initialTab === 'calendar' || reminderDate || googleReturnState);
-  // The public tabs are the real reading experience for everyone, including owners.
-  // My tools chooses the management context; stored server grants still authorize it.
-  const congregation = standalone && (congregationPreview || !management);
-  const areaName = updates ? 'Shul Updates' : 'Shul Messages';
-  let messageEvents = [], simchaReview = [], messageEventError = '';
-  const eventMessages = new Map();
-  let googleAvailable = true, automaticCalendar = false;
-  const googleButton = () => endpoint && user && googleAvailable && allowed('calendar') && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
-  async function loadMessageEvents(number) {
-    if(!endpoint || !user || !automaticCalendar) return;
-    const messages = [], seen = new Set(); let cursor = null;
-    try {
-      for(let page=0;page<50;page++){
-        const value = await calendarRequest('/api/announcements?view=congregation'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
-        if(disposed || number !== requestNumber) return;
-        for(const message of value.messages || []) if(!seen.has(message.id)){seen.add(message.id);messages.push(message);}
-        if(!value.nextCursor) break;
-        if(value.nextCursor===cursor) throw Error('The message list changed. Refresh the calendar.');
-        cursor=value.nextCursor;
-        if(page===49) throw Error('There are too many messages to load at once.');
-      }
-      const result=simchaMessagePreview(messages,events);
-      messageEvents=result.events;simchaReview=result.review;messageEventError='';
-      eventMessages.clear();
-      for (const message of messages) {
-        const proposal = simchaFromMessage(message)?.event;
-        if (!proposal) continue;
-        const event = [...events, ...messageEvents].find(event => simchaRelation(event, proposal) === 'same');
-        if (event) eventMessages.set(event.id, message.id);
-      }
-    }catch(error){if(disposed||number!==requestNumber)return;messageEvents=[];simchaReview=[];if(error.status===401)throw error;messageEventError=error.message;}
-  }
-  let today = calendarISO(shulNow(new Date(), settings).serial);
-  let preferredDay = Number(today.slice(8));
-  let month = today.slice(0, 7), selected = today, events = [], endpoint = '', user = null, previewRole = congregationPreview ? 'viewer' : 'owner';
-  let reminderPublicKey = '', reminderSchedules = false, eventAudienceDetails = false, messageAlerts = false;
-  let disposed = false, requestNumber = 0, busy = false, examples = false, storageError = '', loadError = '', note = '', registering = false;
-  let sessionToken = '';
-  const preparedRememberedToken = document.prerendering ? rememberedCalendarSession()?.token : '';
-  const readerCache = new Map(), readerPending = new Map();
-  let cacheEpoch = 0, swipe = null, swipeFrame = 0, suppressClickUntil = 0;
-  const wheel = { last: 0, distance: 0, moved: false };
-  const dialogs = new Set();
-  const announcements = createCalendarAnnouncements({ dialog, timeZone: settings.timezone.id,
-    isActive: () => toolPageIsActive() && (!updates || messagesOnly),
-    onUnreadChange: value => { unreadStatus = value; paintUpdatesUnread(); },
-    eventLink: updates ? message => {
-      const event = automaticCalendar ? simchaFromMessage(message)?.event : null;
-      if (!event || !dateAllowed(event.date)) return '';
-      const label = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(event.date + 'T12:00:00Z'));
-      return `<button type="button" class="cal-message-event" data-cal-message-event="${escAttr(message.id)}"><span aria-hidden="true">▦</span>${calEscape(label)} <span aria-hidden="true">↗</span></button>`;
-    } : null,
-    openEvent: async message => {
-      const event = automaticCalendar ? simchaFromMessage(message)?.event : null;
-      if (!event || !dateAllowed(event.date)) return;
-      selected = event.date; month = selected.slice(0, 7); preferredDay = Number(selected.slice(8));
-      await switchUpdatesTab('calendar');
-      if (!disposed && user && !messagesOnly && selected === event.date) openDay(event.date);
-    },
-    messageAlertsAvailable: () => phoneRemindersAvailable() && messageAlerts && !previewing(),
-    openMessageAlerts: () => openCalendarPhoneReminders(dialog, reminderPublicKey, false, 'messages'),
-    onSessionExpired: message => {
-      calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(message);
-    },
-  });
-
-  function paintUpdatesUnread() {
-    const badge = updatesShell?.querySelector('[data-updates-unread]');
-    if (!badge) return;
-    badge.textContent = unreadStatus.unavailable ? '!' : unreadStatus.unread;
-    badge.hidden = !unreadStatus.unavailable && !unreadStatus.unread;
-    updatesShell.querySelector('[data-updates-tab="messages"]').setAttribute('aria-label', unreadStatus.unavailable ? 'Messages, unread count unavailable' : unreadStatus.unread ? `Messages, ${unreadStatus.unread} unread` : 'Messages');
-  }
-  function ensureUpdatesShell() {
-    if (!updates || !user) return;
-    onPageTitle?.(focused ? 'Manage ' + management : messagesOnly ? 'Messages' : 'Calendar');
-    if (!updatesShell?.isConnected) {
-      stopUpdatesPull?.();
-      host.classList.add('cal-updates');
-      host.innerHTML = `<section class="cal-updates-shell"><h2 class="cal-updates-title">Shul Updates</h2>
-        <div class="cal-updates-bar"><button type="button" class="cal-updates-refresh" data-cal-refresh aria-label="Refresh Shul Updates" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button><div class="cal-updates-tabs" role="tablist" aria-label="Shul Updates">
-          <button type="button" role="tab" id="updates-messages-tab" aria-controls="updates-messages-panel" data-updates-tab="messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/></svg><span>Messages</span><span class="cal-unread-count" data-updates-unread hidden aria-hidden="true"></span></button>
-          <button type="button" role="tab" id="updates-calendar-tab" aria-controls="updates-calendar-panel" data-updates-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/></svg><span>Calendar</span></button>
-        </div><button type="button" class="cal-updates-account" data-cal-options data-cal-message-options aria-label="Account options" title="Account">⋯</button></div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
-      updatesShell = host.querySelector('.cal-updates-shell');
-      if (focused) {
-        updatesShell.querySelector('.cal-updates-tabs').remove();
-        updatesShell.querySelector(`#updates-${messagesOnly ? 'calendar' : 'messages'}-panel`).remove();
-        const panel = updatesShell.querySelector('.cal-updates-panel');
-        panel.hidden = false; panel.setAttribute('role','region'); panel.removeAttribute('aria-labelledby');
-        panel.setAttribute('aria-label','Manage ' + management);
-        updatesShell.querySelector('h2').textContent = 'Manage ' + management;
-        updatesShell.querySelector('.cal-updates-bar').classList.add('cal-tool-bar');
-        updatesShell.querySelector('[data-cal-refresh]').setAttribute('aria-label','Refresh ' + management);
-      }
-      updatesShell.querySelector('[data-cal-refresh]').addEventListener('click', refreshCalendar);
-      updatesShell.querySelector('[data-cal-options]').addEventListener('click', calendarOptions);
-      stopUpdatesPull = wirePullRefresh(updatesShell, { canPull: () => {
-        if (!user || document.prerendering || dialogs.size || window.scrollY > 0 || document.activeElement?.matches('input,textarea,select,[contenteditable]')) return false;
-        const feed = updatesShell.querySelector('.cal-announcement-feed');
-        return !messagesOnly || !!feed && feed.scrollTop <= 0;
-      }, refresh: refreshCalendar });
-      updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => button.addEventListener('click', () => switchUpdatesTab(button.dataset.updatesTab)));
-      updatesShell.querySelector('[role="tablist"]')?.addEventListener('keydown', event => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        switchUpdatesTab(event.key === 'Home' ? 'messages' : event.key === 'End' ? 'calendar' : messagesOnly ? 'calendar' : 'messages');
-        updatesShell.querySelector(`[data-updates-tab="${messagesOnly ? 'messages' : 'calendar'}"]`).focus();
-      });
-    }
-    const tab = messagesOnly ? 'messages' : 'calendar';
-    updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => {
-      const active = button.dataset.updatesTab === tab;
-      button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
-    });
-    for (const name of ['messages', 'calendar']) {
-      const panel = updatesShell.querySelector(`#updates-${name}-panel`);
-      if (panel) panel.hidden = name !== tab;
-    }
-    container = updatesShell.querySelector(`#updates-${tab}-panel`);
-    if (standalone) {
-      document.body.classList.toggle('cal-messages-body', messagesOnly);
-      document.body.classList.toggle('cal-reader-page', !messagesOnly);
-    }
-    paintUpdatesUnread();
-  }
-  function switchUpdatesTab(tab) {
-    if (!user || !updates || focused || !['messages', 'calendar'].includes(tab) || messagesOnly === (tab === 'messages')) return;
-    const feed = updatesShell.querySelector('.cal-announcement-feed');
-    if (messagesOnly && feed) feed.dataset.updatesScroll = feed.scrollTop;
-    requestNumber++; busy = false;
-    messagesOnly = tab === 'messages'; ensureUpdatesShell();
-    if (standalone) {
-      const url = new URL(location.href);
-      if (messagesOnly) url.searchParams.delete('tab'); else url.searchParams.set('tab', 'calendar');
-      url.searchParams.delete('messages'); history.replaceState(history.state, '', url);
-    }
-    if (messagesOnly) {
-      draw();
-      if (feed) feed.scrollTop = Number(feed.dataset.updatesScroll) || 0;
-      announcements.resume();
-    } else return loadEvents();
-  }
-
-  function previewBackupMarkup() {
-    return standalone || messagesOnly ? '' : '<details><summary>Previous device preview</summary><p>Earlier test events stay in the browser that created them. Download a backup from that device to keep a copy. They are not uploaded to the shared calendar.</p><button type="button" data-cal-preview-backup>Download device preview backup</button><p class="cal-error" role="status" data-cal-preview-status></p></details>';
-  }
-  function bindPreviewBackup(scope) {
-    scope.querySelector('[data-cal-preview-backup]')?.addEventListener('click', () => {
-      try {
-        const raw = localStorage.getItem(CALENDAR_STORAGE_KEY) || JSON.stringify({ version: 1, events: [] });
-        const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' })), link = document.createElement('a');
-        link.href = url; link.download = 'lakewood-commons-calendar-preview-backup.json'; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch { scope.querySelector('[data-cal-preview-status]').textContent = 'The stored preview could not be read for backup. Try again on the device that created it.'; }
-    });
-  }
-
-  function dialog(html, { onClose } = {}) {
-    const previous = document.activeElement, el = document.createElement('dialog');
-    const titleId = 'cal-dialog-title-' + ++calendarDialogCount;
-    el.className = 'cal-dialog no-print'; el.setAttribute('aria-labelledby', titleId);
-    el.innerHTML = `<header class="cal-dialog-header"><h2 id="${titleId}">Calendar</h2><button type="button" data-cal-close aria-label="Close">×</button></header>${html}`;
-    let focusFrame;
-    const size = () => {
-      const view = window.visualViewport;
-      el.style.setProperty('--cal-dialog-top', `${(view?.offsetTop || 0) + 16}px`);
-      el.style.setProperty('--cal-dialog-height', `${(view?.height || innerHeight) - 32}px`);
-      cancelAnimationFrame(focusFrame);
-      focusFrame = requestAnimationFrame(() => {
-        const field = document.activeElement;
-        if (!el.isConnected || !el.contains(field) || !field.matches('input,textarea,select')) return;
-        const box = el.getBoundingClientRect(), active = field.getBoundingClientRect();
-        if (active.bottom > box.bottom - 16) el.scrollTop += active.bottom - box.bottom + 16;
-        else if (active.top < box.top + 12) el.scrollTop -= box.top + 12 - active.top;
-      });
-    };
-    const close = () => {
-      if (onClose && onClose() === false) return;
-      el.close(); el.remove(); dialogs.delete(el);
-      cancelAnimationFrame(focusFrame);
-      window.visualViewport?.removeEventListener('resize', size);
-      window.visualViewport?.removeEventListener('scroll', size);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
-    };
-    el.querySelector('[data-cal-close]').addEventListener('click', close);
-    el.addEventListener('cancel', event => { event.preventDefault(); close(); });
-    el.addEventListener('click', event => {
-      if (event.target !== el) return;
-      const box = el.getBoundingClientRect();
-      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
-    });
-    el.calDispose = () => { onClose = null; close(); };
-    dialogs.add(el); document.body.appendChild(el); size();
-    window.visualViewport?.addEventListener('resize', size);
-    window.visualViewport?.addEventListener('scroll', size);
-    el.showModal();
-    return { el, close, title: text => { el.querySelector('h2').textContent = text; } };
-  }
-
-  function sampleEvents() {
-    if (!examples) return [];
-    const info = calendarMonth(month, settings, tables);
-    const firstShabbos = info.days.find(day => day.inMonth && day.shabbos)?.iso || info.first;
-    const definitions = [['kiddush', 'Example Kiddush', firstShabbos], ['wedding', 'Example Chasuna', month + '-11'],
-      ['bar-mitzva-shabbos', 'Example bar mitzva shabbos', calendarISO(calendarSerial(firstShabbos) + 14)], ['shalom-zachor', 'Example Shalom Zachor', month + '-18']];
-    return definitions.map(([type, title, date], index) => ({ ...calendarEvent({ type, title, date, description: 'An example to try the calendar design. This event is not saved.' }), id: 'example-' + index, example: true }));
-  }
-  const visibleEvents = () => [...events.filter(event => (automaticCalendar || event.createdBy !== 'simcha-message-import') && (!reader() || event.visibility !== 'admins')).map(simchaEventPresentation), ...sampleEvents(), ...(automaticCalendar ? messageEvents : [])];
-  const eventName = event => {
-    const prefix = calendarEventCategory(event).label + ': ';
-    return event.title.startsWith(prefix) ? event.title.slice(prefix.length) : event.title;
-  };
-  const eventLabel = event => eventName(event) === calendarEventCategory(event).label ? eventName(event) : calendarEventCategory(event).label + ': ' + eventName(event);
-  const role = () => congregation ? 'viewer' : user?.role === 'owner' ? previewRole : user?.role;
-  const previewing = () => !congregation && user?.role === 'owner' && previewRole !== 'owner';
-  const allowed = key => (!standalone || management === key) && hasAccountPermission(congregation || previewing() ? { role: role() } : user, key);
-  const reader = () => !!endpoint && !allowed('calendar');
-  const sharedLayout = () => !!endpoint && !!user;
-  const monthAllowed = value => !reader() || value >= calendarReaderMonths(today).first && value <= calendarReaderMonths(today).last;
-  const dateAllowed = value => value >= '1900-01-01' && value <= '2299-12-31' && monthAllowed(value.slice(0, 7));
-  const canAdd = () => !endpoint || allowed('calendar');
-  const canEdit = event => !event.example && !event.simchaPreview && (!endpoint || allowed('calendar') && (role() === 'owner' || event.createdBy === user.id));
-  const hebrewLabel = date => jewishDateString(calendarSerial(date), false, settings.useGregorianBefore1582);
-  function eventCard(event) {
-    const type = calendarEventCategory(event), adminsOnly = event.visibility === 'admins', editable = canEdit(event);
-    const shared = calendarMessageWording(calendarCongregationDetails(event)), admin = reader() ? '' : calendarAdminDetails(event);
-    const clock = !event.endTime && /^(?:Chuppah|Shacharis|Time): \d{1,2}:/mu.test(shared) ? '' : calendarEventTime(event);
-    return `<article class="cal-event-card cal-type-${type.id}"><div class="cal-event-meta"><span class="cal-tag">${calEscape(type.label)}</span>${event.example ? '<span class="cal-example-tag">Example</span>' : ''}${event.simchaPreview ? '<span class="cal-example-tag">From message</span>' : ''}${adminsOnly ? '<span class="cal-visibility-tag">Admins only</span>' : ''}</div>
-      ${shared ? `${admin ? '<h4>Congregation information</h4>' : ''}<p class="cal-event-description" dir="auto">${calendarEventHtml(shared)}</p>` : ''}
-      ${admin ? `${shared ? '<h4>Admin information</h4>' : ''}<p class="cal-event-description" dir="auto">${calEscape(admin)}</p>` : ''}
-      ${clock ? `<p class="cal-event-clock">${calEscape(clock)}</p>` : ''}
-      ${event.date !== event.endDate ? `<p class="cal-event-meta">${calEscape(calFullDate(event.date))} to ${calEscape(calFullDate(event.endDate))}</p>` : ''}
-      ${updates && automaticCalendar && eventMessages.has(event.id) ? `<button type="button" class="cal-message-event" data-cal-read-message="${escAttr(eventMessages.get(event.id))}">Read announcement</button>` : ''}
-      ${admin || editable ? `<div class="cal-event-actions">${admin ? `<button type="button" data-cal-copy-event="${escAttr(event.id)}" title="Copy admin information">Copy</button>` : ''}${editable ? `<button type="button" data-cal-edit="${escAttr(event.id)}">Edit</button><button type="button" data-cal-delete="${escAttr(event.id)}" ${previewing() ? 'disabled' : ''}>Delete</button>` : ''}</div>` : ''}</article>`;
-  }
-  function dayHtml(date) {
-    const info = calendarMonth(date.slice(0, 7), settings, tables), day = info.days.find(item => item.iso === date);
-    const list = calendarEventsOn(visibleEvents(), date);
-    return `<div class="cal-day-heading"><p class="cal-eyebrow">${date === today ? 'Today' : 'Selected day'}</p><h3>${calEscape(calFullDate(date))}</h3><p lang="he" dir="rtl">${calEscape(day.hebrewLabel)}</p></div>
-      ${day.facts.length || day.parsha || day.specialLabel || day.mevarchim ? `<div class="cal-day-facts" lang="he" dir="rtl">${day.specialLabel ? `<p>${calEscape(day.specialLabel)}</p>` : ''}${day.facts.map(fact => `<p>${calEscape(fact)}</p>`).join('')}${day.parsha ? `<p>פרשת ${calEscape(day.parsha)}</p>` : ''}${day.mevarchim ? '<p>מברכים</p>' : ''}</div>` : ''}
-      <div class="cal-day-events">${busy ? '<p class="cal-empty">Loading events…</p>' : loadError ? `<p class="cal-error">${calEscape(loadError)}</p><button type="button" data-cal-reload>Try again</button>` : list.length ? list.map(eventCard).join('') : `<p class="cal-empty">${canAdd() ? 'Nothing added yet.<br>Add a simcha, schedule or announcement.' : 'No events for this day.'}</p>`}</div>
-      <p class="cal-error cal-day-status" role="status"></p>${canAdd() ? `<button type="button" class="cal-primary cal-day-add" data-cal-add="${date}" ${busy || storageError || loadError ? 'disabled' : ''}>+ Add an event</button>` : ''}`;
-  }
-  function wireDay(scope, close = () => {}) {
-    scope.querySelectorAll('[data-cal-read-message]').forEach(button => button.addEventListener('click', () => { close(); switchUpdatesTab('messages'); announcements.reveal(button.dataset.calReadMessage); }));
-    scope.querySelectorAll('[data-cal-copy-event]').forEach(button => {
-      const item = events.find(event => event.id === button.dataset.calCopyEvent);
-      if (item) wireCopyButton(button, () => calendarAdminDetails(item));
-    });
-    scope.querySelectorAll('[data-cal-reload]').forEach(button => button.addEventListener('click', () => { close(); loadEvents(); }));
-    scope.querySelectorAll('[data-cal-add]').forEach(button => button.addEventListener('click', () => { close(); editEvent(null, button.dataset.calAdd); }));
-    scope.querySelectorAll('[data-cal-edit]').forEach(button => button.addEventListener('click', () => { const item = events.find(event => event.id === button.dataset.calEdit); close(); if (item) editEvent(item); }));
-    scope.querySelectorAll('[data-cal-delete]').forEach(button => button.addEventListener('click', async () => {
-      const event = events.find(item => item.id === button.dataset.calDelete);
-      if (!event || !confirm(`Delete “${event.title}” from the calendar?`)) return;
-      button.disabled = true;
-      try { await saveEvent(event, true); close(); note = 'Event deleted.'; redraw(); }
-      catch (error) { note = error.message; button.disabled = false; if (scope.querySelector('.cal-day-status')) scope.querySelector('.cal-day-status').textContent = error.message; redraw(); }
-    }));
-  }
-  function redraw() {
-    if (disposed) return;
-    keepPosition(container, draw);
-  }
-  function viewChoice() {
-    return `<label class="cal-view-choice">View as<select data-cal-view aria-label="View Shul Updates as"><option value="owner" ${previewRole === 'owner' ? 'selected' : ''}>Main admin</option><option value="editor" ${previewRole === 'editor' ? 'selected' : ''}>Editor</option><option value="viewer" ${previewRole === 'viewer' ? 'selected' : ''}>Congregation</option></select></label>`;
-  }
-  function bindViewChoice(scope, close = () => {}) {
-    scope.querySelector('[data-cal-view]')?.addEventListener('change', event => {
-      if ((messagesOnly || updates) && !announcements.canLeave()) { event.target.value = previewRole; return; }
-      const next = event.target.value; close(); previewRole = next;
-      clearReaderCache();
-      if (!monthAllowed(month)) { month = today.slice(0, 7); selected = today; preferredDay = Number(today.slice(8)); }
-      loadEvents();
-    });
-  }
-  async function signOut() {
-    if ((messagesOnly || updates) && !announcements.canLeave()) return;
-    try { await turnOffCalendarPhoneReminders(); } catch { /* Sign-out still ends the session. */ }
-    try { await calendarRequest('/api/session', { method: 'DELETE' }); } catch { /* The local session is always removed. */ }
-    calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn();
-  }
-  const phoneRemindersAvailable = () => standalone && !!reminderPublicKey;
-  async function feedbackInbox() {
-    let dispose = null, closed = false;
-    const cleanup = () => { closed = true; dispose?.(); dispose = null; };
-    const view = dialog('<div data-cal-feedback><p role="status">Opening suggestions…</p></div>', { onClose: cleanup });
-    view.el.classList.add('cal-feedback-dialog');
-    view.el.addEventListener('close', cleanup, { once: true });
-    view.title('Comments & suggestions');
-    if (!endpoint) { view.el.querySelector('[data-cal-feedback]').textContent = 'Open the shul website online to use suggestions.'; return; }
-    try {
-      const { mountSiteFeedback } = await import('../site-feedback.js');
-      if (!closed && view.el.isConnected) dispose = mountSiteFeedback(view.el.querySelector('[data-cal-feedback]'), { inbox: true });
-    } catch {
-      if (!closed && view.el.isConnected) view.el.querySelector('[data-cal-feedback]').textContent = 'Suggestions could not be opened. Close and try again.';
-    }
-  }
-  function wireMessageConnections(scope, close) {
-    const actions = [
-      ['LC Text connection','calEmailImport',() => openCalendarEmailImport({ dialog, timeZone: settings.timezone.id })],
-      ['Shul SMS connection','calSmsImport',() => openCalendarSmsImport({ dialog, timeZone: settings.timezone.id })],
-      ['Share messages','calMessageFeeds',() => openCalendarMessageFeeds({ dialog, timeZone: settings.timezone.id })],
-    ];
-    if (!messagesOnly && automaticCalendar) actions.push(['Simchos from messages','calSimchaImport',() => openCalendarSimchaImport({ dialog, onSaved: loadEvents })]);
-    for (const [label,key,open] of actions) {
-      const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset[key] = '';
-      button.addEventListener('click',() => { close(); open(); }); scope.append(button);
-    }
-  }
-  function calendarOptions() {
-    if (messagesOnly) {
-      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}${management === 'messages' && user.role === 'owner' && !previewing() ? '<details class="cal-extra"><summary>Message connections</summary><div class="cal-person-actions" data-cal-message-connections></div></details>' : ''}<div class="cal-options-actions"><button type="button" data-cal-signout>Sign out</button></div>`);
-      view.title('Account'); bindViewChoice(view.el, view.close);
-      const connections = view.el.querySelector('[data-cal-message-connections]');
-      if (connections) wireMessageConnections(connections, view.close);
-      view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
-      return;
-    }
-    const view = dialog(`${user.role === 'owner' && !congregation ? `${viewChoice()}${previewing() ? '<p class="cal-form-note">Preview only. Choose Main admin here to make changes.</p>' : ''}` : ''}<p>Signed in as ${calEscape(user.name)}.</p><div class="cal-options-actions">
-      ${canAdd() ? `<button type="button" data-cal-add="${selected}" ${busy || !tables || storageError || loadError ? 'disabled' : ''}>Add an event</button>` : ''}
-      ${!reader() ? '<button type="button" data-cal-choose-month>Go to month</button>' : ''}
-      ${user.role === 'owner' && !congregation && !previewing() && simchaReview.length ? `<button type="button" data-cal-simcha-unclear>Review unclear messages (${simchaReview.length})</button>` : ''}
-      ${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
-      <details class="cal-extra"><summary>Event colors</summary><div class="cal-legend">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div></details>`);
-    view.title(updates ? 'Account' : 'Calendar options'); bindViewChoice(view.el, view.close);
-    wireDay(view.el, view.close);
-    view.el.querySelector('[data-cal-choose-month]')?.addEventListener('click',()=>{view.close();chooseMonth();});
-    view.el.querySelector('[data-cal-simcha-unclear]')?.addEventListener('click',()=>{view.close();reviewMessages();});
-    view.el.querySelector('[data-cal-google]')?.addEventListener('click',()=>{view.close();openCalendarGoogle(dialog);});
-    view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
-  }
-  function reviewMessages() {
-    const view=dialog(simchaReview.map(item=>`<article class="cal-announcement-message"><p><strong>${calEscape(item.reason)}</strong></p><p dir="auto" style="white-space:pre-wrap">${calEscape(item.text)}</p></article>`).join(''));
-    view.title('Simcha messages to review');
-  }
-  function openDay(date, { event, missingEvent = false, remindToPost = false } = {}) {
-    const content = event
-      ? `<div class="cal-day-heading"><h3>${calEscape(calFullDate(event.date))}</h3><p lang="he" dir="rtl">${calEscape(hebrewLabel(event.date))}</p></div>
-        <div class="cal-day-events">${eventCard(event)}</div><p class="cal-error cal-day-status" role="status"></p>`
-      : (missingEvent ? '<p class="cal-form-note">The event in this reminder is unavailable.</p>' : '') + dayHtml(date);
-    const view = dialog(content); view.title(event ? 'Event details' : 'Day details'); wireDay(view.el, view.close);
-    if (remindToPost && !reader() && canAdd()) {
-      view.el.insertAdjacentHTML('beforeend', '<button type="button" data-cal-post-reminder>Post an announcement</button>');
-      view.el.querySelector('[data-cal-post-reminder]').addEventListener('click', () => { view.close(); announcements.open(); });
-    }
-  }
-  async function openCalendarSession(session) {
-    sessionToken = calendarSession()?.token || '';
-    googleAvailable = session.googleCalendar !== false;
-    automaticCalendar = session.simchaImport === true;
-    if (!automaticCalendar) { messageEvents = []; simchaReview = []; eventMessages.clear(); }
-    if (messagesOnly && !updates) {
-      user = session.user; reminderPublicKey = session.reminderPublicKey || '';
-      messageAlerts = session.messageAlerts === true;
-      openMessages = false; googleReturnState = ''; reminderDate = reminderEventId = '';
-      await loadEvents();
-      return;
-    }
-    const googleReturn = /^([a-f0-9]{64}|cancelled)$/.exec(googleReturnState);
-    googleReturnState='';
-    if (googleReturn) {
-      history.replaceState(null,'',location.pathname+location.search);
-      setTimeout(()=>{if(!disposed&&user) openCalendarGoogle(dialog,googleReturn[1]);},0);
-    }
-    user = session.user; reminderPublicKey = session.reminderPublicKey || '';
-    const returnPath = accountReturnPath(new URLSearchParams(location.search).get('return'));
-    if (returnPath && !document.prerendering) { location.replace(returnPath); return; }
-    reminderSchedules = session.reminderSchedules === true;
-    eventAudienceDetails = session.eventAudienceDetails === true;
-    messageAlerts = session.messageAlerts === true;
-    if (updates && !focused && messagesOnly && !navigator.connection?.saveData) calendarTables().catch(() => {});
-    const { calendarRefresh, ...historyState } = history.state || {};
-    if (calendarRefresh) {
-      if (updates && !focused && ['messages', 'calendar'].includes(calendarRefresh.tab)) messagesOnly = calendarRefresh.tab === 'messages';
-      history.replaceState(historyState, '');
-      if (user.role === 'owner' && !congregation) {
-        if (['owner','editor','viewer'].includes(calendarRefresh.role)) previewRole = calendarRefresh.role;
-        else if (calendarRefresh.preview) previewRole = 'viewer';
-      }
-      const first = calendarRefresh.month + '-01', day = calendarRefresh.selected;
-      if (Number.isFinite(calendarSerial(first)) && dateAllowed(first)) {
-        month = calendarRefresh.month;
-        selected = Number.isFinite(calendarSerial(day)) && dateAllowed(day) ? day : first;
-      }
-    }
-    const target = calendarRefresh ? '' : reminderDate;
-    const eventId = calendarRefresh ? '' : reminderEventId;
-    reminderDate = '';
-    reminderEventId = '';
-    const requested = Number.isFinite(calendarSerial(target)) && dateAllowed(target);
-    if (requested) { month = target.slice(0, 7); selected = target; }
-    preferredDay = Number(selected.slice(8));
-    const wantsAccess = new URLSearchParams(location.search).get('access') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
-    const wantsInbox = management === 'feedback' && new URLSearchParams(location.search).get('inbox') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
-    if (wantsInbox && window.frameElement?.dataset.homeToolKey === 'feedback') {
-      const url = new URL(location.href); url.searchParams.delete('inbox'); history.replaceState(history.state, '', url);
-      await feedbackInbox(); return;
-    }
-    // The Home tool opens account controls directly, without loading Calendar first.
-    if (wantsAccess && window.frameElement?.dataset.homeToolKey === 'access') {
-      const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
-      await access(); return;
-    }
-    const loading = loadEvents();
-    if (calendarRefresh?.focus) (updatesShell || container).querySelector('[data-cal-refresh]')?.focus({ preventScroll: true });
-    await loading;
-    if (wantsInbox && !disposed && user?.role === 'owner') {
-      const url = new URL(location.href); url.searchParams.delete('inbox'); history.replaceState(history.state, '', url);
-      await feedbackInbox();
-    }
-    if (wantsAccess) {
-      const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
-      await access();
-    }
-    if (openMessages && !disposed && user === session.user) {
-      openMessages = false;
-      const url = new URL(location.href);
-      if (updates) url.searchParams.delete('tab');
-      url.searchParams.delete('messages'); history.replaceState(history.state, '', url);
-      announcements.open();
-      return;
-    }
-    if (requested && !disposed && user === session.user) {
-      const event = eventId && visibleEvents().find(item => item.id === eventId);
-      openDay(target, { event, missingEvent: !!eventId && !event && !loadError, remindToPost: reminderPost && (!eventId || !!event) });
-    }
-  }
-  function fitReader() {
-    if (disposed) return;
-    if (messagesOnly) {
-      const shell = container.querySelector('.cal-messages-shell');
-      if (shell) {
-        const viewport = window.visualViewport;
-        const bottom = (viewport?.height || innerHeight) + (viewport?.offsetTop || 0);
-        shell.style.height = Math.max(140, bottom - shell.getBoundingClientRect().top) + 'px';
-      }
-      return;
-    }
-    const calendar = container.querySelector('.shul-calendar');
-    if (sharedLayout() && calendar) {
-      const top = Math.max(0, calendar.getBoundingClientRect().top), bottom = parseFloat(getComputedStyle(container).paddingBottom) || 0;
-      const rows = Number(container.style.getPropertyValue('--cal-weeks'));
-      const chrome = calendar.getBoundingClientRect().height - calendar.querySelector('tbody').getBoundingClientRect().height;
-      container.style.setProperty('--cal-reader-chrome', `${chrome}px`);
-      const rowHeight = Math.min(128, Math.max(72, calendar.clientWidth * 1.35 / 7));
-      const viewport = window.visualViewport?.height || innerHeight;
-      const available = standalone
-        ? Math.min(container.clientHeight - bottom, viewport - document.querySelector('.cal-editor-header').getBoundingClientRect().height - bottom)
-        : viewport - top - bottom;
-      container.style.setProperty('--cal-reader-height', `${Math.max(0, Math.floor(Math.min(available, chrome + rows * rowHeight)))}px`);
-    } else container.style.removeProperty('--cal-reader-height');
-    fitCalendarDayFacts(container, sharedLayout());
-  }
-  function gridFacts(day) {
-    if (sharedLayout()) return calendarCompactDayFacts(day);
-    return `${day.specialLabel ? `<span class="cal-observance">${calEscape(day.specialLabel)}</span>` : ''}${day.facts.map(fact => `<span>${calEscape(fact)}</span>`).join('')}${day.parsha ? `<span class="cal-parsha">${calEscape(day.parsha)}</span>` : ''}${day.mevarchim ? '<span class="cal-observance">מברכים</span>' : ''}`;
-  }
-  function mobileEvents(list) {
-    if (!list.length) return '';
-    const types = [...new Set(list.map(event => event.type))];
-    const text = list.length > 1 || sharedLayout() ? `${list.length} ${list.length === 1 ? 'event' : 'events'}` : calendarEventCategory(list[0]).compact;
-    return `<span class="cal-mobile-events" aria-hidden="true"><span class="cal-event-total">${calEscape(text)}</span><span class="cal-event-colors">${types.map(type => `<i class="cal-type-${type}"></i>`).join('')}</span></span>`;
-  }
-  function draw() {
-    ensureUpdatesShell();
-    if (messagesOnly) {
-      container.classList.remove('is-cal-congregation');
-      container.classList.add('is-messages-host');
-      if (standalone) document.body.classList.add('cal-messages-body');
-      if (updates && container.querySelector('.cal-messages-page')) { fitReader(); return; }
-      container.innerHTML = '<section class="cal-messages-shell"><h2>Shul Messages</h2><div data-cal-message-page></div></section>';
-      fitReader();
-      announcements.open({ host: container.querySelector('[data-cal-message-page]'), onOptions: calendarOptions, showOptions: !updates });
-      return;
-    }
-    const info = calendarMonth(month, settings, tables), all = visibleEvents();
-    const weeks = Array.from({ length: info.days.length / 7 }, (_, i) => info.days.slice(i * 7, i * 7 + 7));
-    const isReader = reader();
-    const shared = sharedLayout();
-    const messages = updates ? '' : announcements.markup({ label: 'Messages', icon: isReader });
-    const messageControls = updates ? '' : !isReader ? `<div class="cal-message-links">${messages}<a href="/texts/" class="cal-scheduled-messages" title="Open Scheduled messages">Scheduled messages</a></div>` : messages;
-    container.classList.toggle('is-cal-congregation', shared);
-    document.body.classList.toggle('cal-reader-page', standalone && shared);
-    container.style.setProperty('--cal-weeks', weeks.length);
-    container.innerHTML = `${shared ? '' : `<div class="cal-admin-heading"><div><h2>Calendar</h2><p class="hint">Simchas, shul events and announcements, all in one place.</p></div><div class="cal-admin-actions">${!endpoint || role() === 'owner' ? '<button type="button" data-cal-access>Calendar access</button>' : ''}</div></div>`}
-      ${shared ? '' : '<div class="cal-preview-banner"><strong>Admin preview</strong><span>Not on the congregation website. Test events are saved only in this browser.</span></div>'}
-      <section class="shul-calendar" aria-label="Community calendar"><header class="${shared ? 'cal-reader-heading' + (!isReader ? ' cal-manager-heading' : '') : 'cal-brand'}">${shared ? `<h2>Community Calendar ${previewing() ? '<small data-cal-view-notice>Preview</small>' : ''}</h2><div class="cal-reader-actions">${updates ? '' : '<button type="button" class="cal-reader-refresh" data-cal-refresh aria-label="Refresh calendar" title="Refresh calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button>'}${messageControls}${updates ? '' : '<button type="button" data-cal-options aria-label="Calendar options" title="Calendar options">⋯</button>'}</div>` : `<div><h3>Community Calendar</h3></div>${canAdd() ? `<button type="button" class="cal-primary" data-cal-add="${selected}" ${busy || storageError || loadError ? 'disabled' : ''}>+ Add event</button>` : ''}`}</header>
-        <div class="cal-toolbar"><div class="cal-month-nav"><button type="button" data-cal-step="-1" aria-label="Previous month" ${month === '1900-01' || !monthAllowed(calendarStepMonth(month, -1)) ? 'disabled' : ''}>‹</button><div>${shared ? `<span class="cal-month-title">${calEscape(info.title)}</span>` : `<button type="button" class="cal-month-title" data-cal-jump aria-label="Choose month">${calEscape(info.title)} <span aria-hidden="true">⌄</span></button>`}<p lang="he" dir="rtl">${calEscape(info.hebrewRange)}</p></div><button type="button" data-cal-step="1" aria-label="Next month" ${month === '2299-12' || !monthAllowed(calendarStepMonth(month, 1)) ? 'disabled' : ''}>›</button></div><button type="button" data-cal-today>Today</button></div>
-        ${shared ? '' : `<div class="cal-legend" aria-label="Event types">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div><p class="cal-interaction-hint">Choose a date to view event details.${canAdd() ? ' Use Edit or Delete beside an event to make changes.' : ''}</p>`}
-        <div class="cal-content"><div class="cal-grid-wrap"><table role="table" class="cal-grid" aria-label="${escAttr(info.title)}"><thead role="rowgroup"><tr role="row">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Shabbos'].map(day => `<th role="columnheader" scope="col">${day}</th>`).join('')}</tr></thead><tbody role="rowgroup">${weeks.map(week => `<tr role="row">${week.map(day => {
-          const list = calendarEventsOn(all, day.iso), labels = list.map(eventLabel);
-          const label = [calFullDate(day.iso), day.hebrewLabel, day.specialLabel, ...day.facts, day.parsha ? 'Parshas ' + day.parsha : '', day.mevarchim ? 'מברכים' : '', ...labels].filter(Boolean).join('. ');
-          return `<td role="cell" class="${day.inMonth ? '' : 'cal-outside'} ${day.shabbos ? 'cal-shabbos' : ''}"><button type="button" class="cal-day ${selected === day.iso ? 'is-selected' : ''} ${today === day.iso ? 'is-today' : ''}" data-cal-day="${day.iso}" tabindex="${selected === day.iso ? 0 : -1}" aria-pressed="${selected === day.iso}" ${!dateAllowed(day.iso) || isReader && busy ? 'disabled' : ''} ${today === day.iso ? 'aria-current="date"' : ''} aria-label="${escAttr(label)}"><span class="cal-date-numbers"><span class="cal-english-day">${day.day}</span></span>
-            <span class="cal-facts" lang="he" dir="rtl">${gridFacts(day)}</span>
-            <span class="cal-grid-events">${list.slice(0, 2).map(event => `<span class="cal-event-chip cal-type-${event.type}" title="${escAttr(eventLabel(event))}">${eventName(event) !== calendarEventCategory(event).label ? `<span class="cal-chip-type">${calEscape(calendarEventCategory(event).label)} · </span>` : ''}${calEscape(eventName(event))}</span>`).join('')}${list.length > 2 ? `<span class="cal-more">+${list.length - 2} more</span>` : ''}</span>
-            ${mobileEvents(list)}<span class="cal-hebrew-day" lang="he" dir="rtl">${calEscape(day.hebrewDay)}</span></button></td>`;
-        }).join('')}</tr>`).join('')}</tbody></table></div>
-        ${shared ? '' : `<aside class="cal-day-panel" aria-label="Selected day">${dayHtml(selected)}</aside>`}</div>
-        ${shared ? `<p class="cal-reader-status cal-error" role="status" aria-live="polite">${calEscape(storageError || note || (messageEventError ? 'Events from messages could not be loaded: ' + messageEventError : ''))}</p>` : `<footer class="cal-footer"><span>Preview your own events or try examples.</span><label class="cal-example-switch"><input type="checkbox" data-cal-examples ${examples ? 'checked' : ''}> Show example events</label></footer>`}
-      </section>${shared ? '' : `<p class="cal-status ${storageError ? 'cal-error' : ''}" role="status" aria-live="polite">${calEscape(storageError || note)}</p>`}${examples ? '<p class="hint cal-example-note">Example events are for testing the design. They are not saved.</p>' : ''}`;
-    container.querySelectorAll('[data-cal-step]').forEach(button => button.addEventListener('click', () => changeMonth(calendarStepMonth(month, Number(button.dataset.calStep)))));
-    container.querySelector('[data-cal-today]').addEventListener('click', () => { selected = today; preferredDay = Number(today.slice(8)); changeMonth(today.slice(0, 7), false); });
-    container.querySelector('[data-cal-jump]')?.addEventListener('click', chooseMonth);
-    container.querySelector('[data-cal-access]')?.addEventListener('click', access);
-    const adminActions = container.querySelector('.cal-admin-actions');
-    adminActions?.insertAdjacentHTML('beforeend', googleButton());
-    adminActions?.querySelector('[data-cal-google]')?.addEventListener('click',()=>openCalendarGoogle(dialog));
-    bindViewChoice(container);
-    container.querySelector('[data-cal-options]')?.addEventListener('click', calendarOptions);
-    container.querySelector('[data-cal-refresh]')?.addEventListener('click', refreshCalendar);
-    announcements.bind(container);
-    container.querySelector('[data-cal-examples]')?.addEventListener('change', event => { examples = event.target.checked; redraw(); });
-    container.querySelector('[data-cal-signout]')?.addEventListener('click', signOut);
-    container.querySelectorAll('[data-cal-day]').forEach(button => {
-      button.addEventListener('click', () => {
-        selected = button.dataset.calDay; preferredDay = Number(selected.slice(8)); redraw();
-        if (sharedLayout() || matchMedia('(max-width: 700px)').matches) openDay(selected);
-      });
-      button.addEventListener('keydown', event => {
-        const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7,
-          Home: -new Date(button.dataset.calDay + 'T12:00:00Z').getUTCDay(), End: 6 - new Date(button.dataset.calDay + 'T12:00:00Z').getUTCDay() };
-        if (!(event.key in offsets)) return;
-        event.preventDefault(); selected = calendarISO(calendarSerial(button.dataset.calDay) + offsets[event.key]);
-        if (!dateAllowed(selected)) { selected = button.dataset.calDay; return; }
-        preferredDay = Number(selected.slice(8));
-        if (!info.days.some(day => day.iso === selected)) changeMonth(selected.slice(0, 7), false);
-        else redraw();
-        container.querySelector(`[data-cal-day="${selected}"]`)?.focus({ preventScroll: true });
-      });
-    });
-    wireDay(container);
-    if (shared) wireMonthGestures(container.querySelector('.cal-grid-wrap'));
-    fitReader(); document.fonts.ready.then(fitReader);
-  }
-  function chooseMonth() {
-    const range = reader() ? calendarReaderMonths(today) : { first: '1900-01', last: '2299-12' };
-    const view = dialog(`<form class="cal-form"><label>Month<input type="month" name="month" required min="${range.first}" max="${range.last}" value="${month}"></label><button class="cal-primary" type="submit">Show month</button><p role="status"></p></form>`); view.title('Go to month');
-    view.el.querySelector('form').addEventListener('submit', event => {
-      event.preventDefault(); const next = event.currentTarget.elements.month.value;
-      try { calendarMonth(next, settings, tables); if (!monthAllowed(next)) throw new Error('Choose last month, this month or next month.'); view.close(); changeMonth(next); }
-      catch (error) { view.el.querySelector('[role=status]').textContent = error.message; }
-    });
-  }
-  async function changeMonth(next, reset = true) {
-    if (!monthAllowed(next)) return;
-    // Keep the visible month intact if a quick gesture beats its prefetch.
-    if (reader() && !readerCache.has(next)) {
-      const number = ++requestNumber;
-      try { await readerMonth(next); }
-      catch (error) {
-        if (disposed || number !== requestNumber) return;
-        if (error.status === 401) { calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(error.message); return; }
-        note = error.message; busy = false; redraw(); return;
-      }
-      if (disposed || number !== requestNumber) return;
-    }
-    month = next; if (reset) selected = calendarDateInMonth(selected, month, preferredDay); note = ''; await loadEvents();
-  }
-  function clearReaderCache() { cacheEpoch++; cancelAnimationFrame(swipeFrame); swipeFrame = 0; readerCache.clear(); readerPending.clear(); }
-  async function monthEvents(value) {
-    const info = calendarMonth(value, settings, tables);
-    const from = info.days[0].iso < '1900-01-01' ? '1900-01-01' : info.days[0].iso;
-    const to = info.days.at(-1).iso > '2299-12-31' ? '2299-12-31' : info.days.at(-1).iso;
-    const response = await calendarRequest(`/api/events?from=${from}&to=${to}${reader() ? '&view=congregation' : ''}`);
-    if (!Array.isArray(response.events)) throw new Error('The calendar returned an invalid event list.');
-    return response.events.map(item => ({ ...calendarEvent(item), id: String(item.id), createdBy: String(item.createdBy), updatedBy: String(item.updatedBy || ''), updatedAt: String(item.updatedAt || '') }));
-  }
-  function readerMonth(value) {
-    const saved = readerCache.get(value);
-    if (saved && performance.now() - saved.at < 30000) return Promise.resolve(saved.events);
-    if (readerPending.has(value)) return readerPending.get(value);
-    const epoch = cacheEpoch;
-    const pending = monthEvents(value).then(values => {
-      if (!disposed && epoch === cacheEpoch) readerCache.set(value, { events: values, at: performance.now() });
-      return values;
-    }).finally(() => { if (readerPending.get(value) === pending) readerPending.delete(value); });
-    readerPending.set(value, pending); return pending;
-  }
-  function prefetchMonths() {
-    if (!reader()) return;
-    const range = calendarReaderMonths(today), allowed = new Set([range.first, today.slice(0, 7), range.last]), epoch = cacheEpoch;
-    for (const value of readerCache.keys()) if (!allowed.has(value)) readerCache.delete(value);
-    for (const value of allowed) if (value !== month) readerMonth(value).catch(error => {
-      if (!disposed && epoch === cacheEpoch && error.status === 401) { calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(error.message); }
-    });
-  }
-  function wireMonthGestures(grid) {
-    grid.addEventListener('pointerdown', event => {
-      suppressClickUntil = 0;
-      if (!event.isPrimary) { swipe = null; return; }
-      if (event.isPrimary && event.button === 0) swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
-    }, { passive: true });
-    grid.addEventListener('touchmove', event => {
-      if (!swipe || event.touches.length !== 1 || !event.cancelable) return;
-      const touch = event.touches[0], x = touch.clientX - swipe.x, y = touch.clientY - swipe.y;
-      if (Math.abs(x) > 10 && Math.abs(x) > Math.abs(y) * 1.4) event.preventDefault();
-    }, { passive: false });
-    grid.addEventListener('pointercancel', () => { swipe = null; }, { passive: true });
-    grid.addEventListener('pointerup', event => {
-      const start = swipe; swipe = null;
-      if (!start || start.id !== event.pointerId) return;
-      const x = event.clientX - start.x, y = event.clientY - start.y;
-      if (Math.abs(x) < Math.max(45, grid.clientWidth * .15) || Math.abs(x) < Math.abs(y) * 1.4 || performance.now() - start.at > 1200) return;
-      suppressClickUntil = performance.now() + 500;
-      const next = calendarStepMonth(month, x < 0 ? 1 : -1), epoch = cacheEpoch;
-      // Finish the native touch sequence before replacing its target elements.
-      cancelAnimationFrame(swipeFrame);
-      swipeFrame = requestAnimationFrame(() => { swipeFrame = 0; if (!disposed && sharedLayout() && epoch === cacheEpoch) changeMonth(next); });
-    }, { passive: true });
-    grid.addEventListener('click', event => {
-      if (event.detail && performance.now() < suppressClickUntil) { event.preventDefault(); event.stopImmediatePropagation(); }
-    }, true);
-    grid.addEventListener('wheel', event => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.4) return;
-      if (event.cancelable) event.preventDefault();
-      const now = performance.now();
-      if (now - wheel.last > 200) { wheel.distance = 0; wheel.moved = false; }
-      wheel.last = now; wheel.distance += event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? grid.clientWidth : 1);
-      if (!wheel.moved && Math.abs(wheel.distance) >= 70) { wheel.moved = true; changeMonth(calendarStepMonth(month, wheel.distance > 0 ? 1 : -1)); }
-    }, { passive: false });
-  }
-  function refreshCalendar(event) {
-    if (!announcements.canLeave()) return false;
-    try {
-      const calendarRefresh = { month, selected, role: previewRole, preview: previewing(), tab: messagesOnly ? 'messages' : 'calendar', focus: !!event?.currentTarget && document.activeElement === event.currentTarget };
-      history.replaceState({ ...history.state, calendarRefresh }, '');
-    } catch { /* The page can still reload if the browser cannot save the view. */ }
-    const button = (updatesShell || container).querySelector('[data-cal-refresh]');
-    if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
-    announcements.dispose();
-    location.reload();
-    return true;
-  }
-  async function loadEvents() {
-    const number = ++requestNumber;
-    if (!endpoint) { redraw(); return; }
-    if (document.prerendering) document.addEventListener('prerenderingchange', announceCalendarOpen, { once: true });
-    else announceCalendarOpen();
-    if (messagesOnly && !updates) announcements.stop();
-    if (!focused || messagesOnly) announcements.start(user, { previewRole: previewing() ? previewRole : '', readOnly: congregation || standalone && management !== 'messages' });
-    if (messagesOnly) { draw(); return; }
-    if (!tables) {
-      ensureUpdatesShell();
-      container.innerHTML = '<p class="hint" role="status">Opening calendar…</p>';
-      try { await calendarTables(); }
-      catch {
-        if (!disposed && number === requestNumber) {
-          container.innerHTML = '<p class="cal-error" role="status">The calendar could not be loaded.</p><button type="button" data-cal-reload>Try again</button>';
-          container.querySelector('[data-cal-reload]').addEventListener('click', loadEvents);
-        }
-        return;
-      }
-      if (disposed || number !== requestNumber) return;
-    }
-    const isReader = reader(), saved = isReader ? readerCache.get(month) : null;
-    busy = !saved; loadError = ''; events = saved ? saved.events : []; redraw();
-    try {
-      const values = await (isReader ? readerMonth(month) : monthEvents(month));
-      if (disposed || number !== requestNumber) return;
-      events = values;
-      messageEvents=[];simchaReview=[];
-      if (automaticCalendar) await loadMessageEvents(number);
-      if (isReader) prefetchMonths();
-    } catch (error) {
-      if (disposed || number !== requestNumber) return;
-      if (error.status === 401) { calendarSession(null); user = null; busy = false; signIn(error.message); return; }
-      note = error.message; if (!saved) loadError = error.message;
-    }
-    if (!disposed && number === requestNumber) { busy = false; redraw(); }
-  }
-  async function saveEvent(item, remove = false) {
-    if (congregation) throw new Error('This calendar is for viewing.');
-    if (previewing()) throw new Error('Choose Main admin to change events.');
-    clearReaderCache();
-    if (endpoint) {
-      const result = await calendarRequest('/api/events/' + encodeURIComponent(item.id), { method: remove ? 'DELETE' : 'PUT', body: item });
-      events = events.filter(event => event.id !== item.id);
-      if (!remove) events.push(result.event);
-    } else {
-      if (storageError) throw new Error(storageError);
-      const latest = calendarReadPreview(), old = latest.find(event => event.id === item.id);
-      if ((old?.revision || 0) !== item.revision || remove && !old) throw new Error('This event changed in another tab. Reload before saving.');
-      const next = latest.filter(event => event.id !== item.id);
-      const now = new Date().toISOString();
-      if (!remove) next.push({ ...calendarEvent({ ...item, reminder: item.reminder ?? old?.reminder }, old), id: item.id, revision: item.revision + 1, createdBy: 'device', createdAt: old?.createdAt || now, updatedAt: now });
-      calendarWritePreview(next); events = next;
-    }
-  }
-  function editEvent(item, date = selected) {
-    const original = item || { id: crypto.randomUUID(), title: '', type: 'kiddush', date, endDate: date, allDay: true, time: '', endTime: '', location: '', description: '', revision: 0 };
-    const splitDetails = !endpoint || eventAudienceDetails;
-    let saving = false, initial = '';
-    const view = dialog(`<form class="cal-form">
-      ${splitDetails ? `<label>Admin information<textarea name="adminDetails" dir="auto" maxlength="${CALENDAR_EVENT_DETAILS_MAX}" rows="3"></textarea></label>` : ''}
-      <label>${splitDetails ? 'Congregation information' : 'Details'}<textarea name="details" dir="auto" ${splitDetails ? '' : 'required'} maxlength="${CALENDAR_EVENT_DETAILS_MAX}" rows="3"></textarea></label>
-      <div class="cal-form-row"><label>Category<select name="type">${[...CALENDAR_TYPES, ...CALENDAR_LEGACY_TYPES.filter(type => type.id === original.type)].map(type => `<option value="${type.id}" ${type.id === original.type ? 'selected' : ''}>${calEscape(type.label)}</option>`).join('')}</select></label><label>Date<input name="date" type="date" required min="1900-01-01" max="2299-12-31" value="${original.date}"></label></div>
-      <label data-cal-custom-category ${original.type === 'custom' ? '' : 'hidden'}>Category name<input name="customCategory" maxlength="60" value="${escAttr(original.customCategory || '')}" placeholder="Enter any category name" ${original.type === 'custom' ? 'required' : 'disabled'}></label>
-      <p class="cal-form-hebrew" lang="he" dir="rtl"></p>
-      <div class="cal-form-row" data-cal-times><label>Starts (optional)<input name="time" type="time" value="${escAttr(original.time)}"></label><label>Ends (optional)<input name="endTime" type="time" value="${escAttr(original.endTime)}"></label></div>
-      ${reminderSchedules && !previewing() ? '<p class="cal-form-note" data-cal-reminder-note hidden></p>' : ''}
-      <details class="cal-extra"><summary>More options</summary><label>Last date (for a multi-day event)<input name="endDate" type="date" min="${original.date}" max="2299-12-31" value="${original.endDate !== original.date ? original.endDate : ''}"></label></details>
-      <p class="cal-form-note">Times use ${calEscape(settings.timezone.id.replaceAll('_', ' '))}. Calendar entries do not change the minyan schedule.</p>
-      ${previewing() ? '<p class="cal-form-note">Preview only. Choose Main admin to save changes.</p>' : ''}<p role="status" class="cal-error" aria-live="polite"></p><div class="cal-form-actions"><button type="submit" class="cal-primary" ${previewing() ? 'disabled' : ''}>${item ? 'Save changes' : 'Save event'}</button><button type="button" data-cal-cancel>Cancel</button>${item ? `<button type="button" data-cal-remove-event ${previewing() ? 'disabled' : ''}>Delete event</button>` : ''}</div></form>`,
-      { onClose: () => !saving && (new URLSearchParams(new FormData(view.el.querySelector('form'))).toString() === initial || confirm('Discard your unsaved event changes?')) });
-    view.title(item ? 'Edit event' : 'Add an event');
-    const form = view.el.querySelector('form');
-    const { details, adminDetails } = form.elements;
-    details.value = splitDetails ? calendarCongregationDetails(original) : calendarEventDetails(original);
-    if (adminDetails) adminDetails.value = calendarAdminDetails(original);
-    const reminderNote = form.querySelector('[data-cal-reminder-note]');
-    form.elements.type.addEventListener('change', () => {
-      const custom = form.elements.type.value === 'custom';
-      form.querySelector('[data-cal-custom-category]').hidden = !custom;
-      form.elements.customCategory.disabled = !custom; form.elements.customCategory.required = custom;
-      updateDate();
-    });
-    const updateDate = () => {
-      const value = form.elements.date.value;
-      view.el.querySelector('.cal-form-hebrew').textContent = Number.isFinite(calendarSerial(value)) ? hebrewLabel(value) : '';
-      form.elements.endDate.min = value;
-      if (reminderNote) {
-        const visibility = splitDetails ? details.value.trim() ? 'everyone' : 'admins' : original.visibility;
-        const reminder = calendarReminderSlot({ date: value, type: form.elements.type.value, visibility, reminder: 'schedule' });
-        reminderNote.hidden = !reminder;
-        reminderNote.textContent = reminder ? `Uses each phone’s reminder settings. Default reminder is ${calFullDate(reminder.date)} at 9:00 a.m. New York time.` : '';
-      }
-    };
-    updateDate(); form.elements.date.addEventListener('change', updateDate);
-    if (splitDetails && reminderNote) details.addEventListener('input', updateDate);
-    initial = new URLSearchParams(new FormData(form)).toString();
-    view.el.querySelector('[data-cal-cancel]').addEventListener('click', view.close);
-    view.el.querySelector('[data-cal-remove-event]')?.addEventListener('click', async () => {
-      if (saving || previewing() || !confirm('Delete this event from the calendar?')) return;
-      const status = view.el.querySelector('[role=status]');
-      saving = true; form.querySelectorAll('button').forEach(button => { button.disabled = true; }); status.textContent = 'Deleting…';
-      try {
-        await saveEvent(original, true); saving = false; initial = new URLSearchParams(new FormData(form)).toString(); view.close();
-        note = 'Event deleted.'; redraw();
-      } catch (error) {
-        saving = false; form.querySelectorAll('button').forEach(button => { button.disabled = false; }); status.textContent = error.message;
-      }
-    });
-    form.addEventListener('submit', async event => {
-      event.preventDefault(); if (saving || previewing()) return;
-      const status = view.el.querySelector('[role=status]');
-      try {
-        const { details: _details, adminDetails: _adminDetails, ...fields } = Object.fromEntries(new FormData(form));
-        const audience = splitDetails ? { congregationDetails: details.value, adminDetails: adminDetails.value }
-          : { ...calendarDetailsFields(details.value, original), visibility: original.visibility };
-        const draft = { ...fields, ...audience, id: original.id, allDay: false, revision: original.revision };
-        const next = calendarEvent(draft, original);
-        if (next.visibility === 'admins') draft.reminder = '';
-        else if (reminderSchedules) {
-          if (calendarSupportsReminderSchedule(next.type)) draft.reminder = 'schedule';
-          else if (next.type !== original.type) draft.reminder = '';
-        }
-        saving = true; form.querySelector('[type=submit]').disabled = true; status.textContent = 'Saving…';
-        await saveEvent(draft); saving = false; initial = new URLSearchParams(new FormData(form)).toString(); view.close();
-        selected = next.date; preferredDay = Number(selected.slice(8)); note = 'Event saved.';
-        if (month !== next.date.slice(0, 7)) { month = next.date.slice(0, 7); await loadEvents(); } else redraw();
-      } catch (error) { saving = false; form.querySelector('[type=submit]').disabled = false; status.textContent = error.message; }
-    });
-  }
-  async function access() {
-    if (!endpoint) {
-      const view = dialog(`<p>You have full control of this test calendar through the main admin.</p><p>Separate calendar accounts are not active yet. Once connected, you can invite an editor who chooses their own password. You will be able to manage every event and remove editor access.</p><div class="cal-backup-actions"><button type="button" data-cal-backup>Download event backup</button><label class="cal-file-label">Restore event backup<input type="file" accept="application/json,.json" data-cal-restore></label></div><p class="cal-form-note">Backups contain your test events. Restoring replaces the test events on this device.</p><p class="cal-error" role="status"></p>`);
-      view.title('Calendar access & backup');
-      view.el.querySelector('[data-cal-backup]').addEventListener('click', () => {
-        try {
-          const stored = localStorage.getItem(CALENDAR_STORAGE_KEY);
-          const blob = new Blob([stored || JSON.stringify({ version: 1, events }, null, 2)], { type: 'application/json' });
-          const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'lakewood-commons-calendar-backup.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch { view.el.querySelector('[role=status]').textContent = 'The stored calendar could not be read for backup.'; }
-      });
-      view.el.querySelector('[data-cal-restore]').addEventListener('change', async event => {
-        try {
-          const file = event.target.files[0]; if (!file) return;
-          if (file.size > 2 * 1024 * 1024) throw new Error('Choose a calendar backup smaller than 2 MB.');
-          const text = await file.text(), next = calendarReadPreview({ getItem: () => text });
-          if (!confirm('Replace this device’s test events with the selected backup?')) return;
-          calendarWritePreview(next); events = next; storageError = ''; note = 'Calendar backup restored.'; view.close(); redraw();
-        } catch (error) { view.el.querySelector('[role=status]').textContent = error.message; }
-      });
-      return;
-    }
-    if (user.role !== 'owner') {
-      const view = dialog('<p>Your account can read messages and view the calendar. The shul administrator chooses your other tools.</p>'); view.title('Your access'); return;
-    }
-    const permissionSwitches = (permissions, id = '') => `<fieldset class="cal-access-switches"><legend>Tools</legend>${ACCOUNT_PERMISSIONS.map(item => `<label><span><strong>${calEscape(item.label)}</strong><small>${calEscape(item.description)}</small></span><input type="checkbox" role="switch" name="permission-${item.key}" data-account-permission="${item.key}"${id ? ` data-account="${escAttr(id)}"` : ''} ${permissions[item.key] ? 'checked' : ''}></label>`).join('')}</fieldset>`;
-    const view = dialog('<p role="status" class="cal-error" data-cal-access-status></p><section data-cal-access-list><div class="cal-people-toolbar"><input type="search" data-cal-people-search aria-label="Search people" placeholder="Search people…" autocomplete="off"><button type="button" data-cal-show-invite>+ Invite a person</button></div><div data-cal-users>Loading accounts…</div><details class="cal-access-more"><summary>' + (management === 'access' ? 'History' : 'History &amp; connections') + '</summary><div class="cal-person-actions" data-cal-access-more></div></details>' + previewBackupMarkup() + '</section><section data-cal-person-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><div data-cal-person-detail></div></section><section data-cal-invite-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form></section><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>');
-    bindPreviewBackup(view.el);
-    view.title('People & access');
-    view.el.classList.add('cal-access-dialog');
-    const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'Sign-in history';
-    view.el.querySelector('[data-cal-access-more]').append(historyButton);
-    historyButton.addEventListener('click', () => { view.close(); openCalendarActivity({ dialog, timeZone: settings.timezone.id }); });
-    if (!standalone && !previewing()) wireMessageConnections(view.el.querySelector('[data-cal-access-more]'), view.close);
-    const status = view.el.querySelector('[data-cal-access-status]');
-    const accounts = new Map();
-    let selectedAccount = '', listScroll = 0, returnPerson = '';
-    const panels = { list:view.el.querySelector('[data-cal-access-list]'), person:view.el.querySelector('[data-cal-person-panel]'), invite:view.el.querySelector('[data-cal-invite-panel]') };
-    function pane(name) {
-      for (const [key, element] of Object.entries(panels)) element.hidden = key !== name;
-      status.textContent = ''; view.el.querySelector('[data-cal-invitation]').hidden = true;
-    }
-    function showPeople() {
-      selectedAccount = ''; pane('list'); view.el.scrollTop = listScroll;
-      const row = [...view.el.querySelectorAll('[data-cal-person-open]')].find(button => button.dataset.calPersonOpen === returnPerson);
-      (row || view.el.querySelector('[data-cal-people-search]')).focus({preventScroll:true});
-    }
-    function drawPeople() {
-      const query = view.el.querySelector('[data-cal-people-search]').value.trim().toLocaleLowerCase();
-      const matches = [...accounts.values()].filter(account => (account.name + ' ' + account.email).toLocaleLowerCase().includes(query));
-      matches.sort((a,b) => a.name.localeCompare(b.name,undefined,{sensitivity:'base'}) || a.email.localeCompare(b.email));
-      view.el.querySelector('[data-cal-users]').innerHTML = matches.map(account => `<button type="button" class="cal-person-row" data-cal-person-open="${escAttr(account.id)}"><span><strong dir="auto">${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span>${account.pending ? '<small>Invitation pending</small>' : account.role === 'owner' ? '<small>Main admin</small>' : ''}</span><span class="cal-person-arrow" aria-hidden="true">›</span></button>`).join('') || '<p>No people found.</p>';
-      view.el.querySelectorAll('[data-cal-person-open]').forEach(button => button.addEventListener('click', () => {
-        listScroll = view.el.scrollTop; returnPerson = button.dataset.calPersonOpen; pane('person'); drawPerson(returnPerson); view.el.scrollTop = 0;
-        view.el.querySelector('[data-cal-person-panel] [data-cal-people-back]').focus({preventScroll:true});
-      }));
-    }
-    function drawPerson(id) {
-      const account = accounts.get(id); if (!account) { showPeople(); return; }
-      selectedAccount = id;
-      view.el.querySelector('[data-cal-person-detail]').innerHTML = `<article class="cal-account cal-person"><div><h3 dir="auto">${calEscape(account.name)}</h3><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin: full access' : account.pending ? 'Invitation pending' : 'Reading access included'}</small></div>${account.role !== 'owner' ? `${permissionSwitches(accountPermissions(account), account.id)}<p role="status" data-account-status></p><div class="cal-person-actions"><button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</article>`;
-      bindPerson();
-    }
-    view.el.querySelector('[data-cal-people-search]').addEventListener('input',drawPeople);
-    view.el.querySelectorAll('[data-cal-people-back]').forEach(button => button.addEventListener('click',showPeople));
-    view.el.querySelector('[data-cal-show-invite]').addEventListener('click', () => {
-      listScroll = view.el.scrollTop; returnPerson = ''; selectedAccount = ''; pane('invite'); view.el.scrollTop = 0;
-      view.el.querySelector('.cal-invite-form [name=name]').focus({preventScroll:true});
-    });
-    const invitation = result => {
-      const area = view.el.querySelector('[data-cal-invitation]'); area.hidden = false;
-      area.querySelector('input').value = location.origin + '/messages/#invite=' + result.token;
-      status.textContent = 'Invitation ready.';
-    };
-    const list = async () => {
-      const result = await calendarRequest('/api/access'); if (!view.el.isConnected) return;
-      accounts.clear(); for (const account of result.users) accounts.set(account.id, account);
-      keepPosition(view.el, () => {
-        drawPeople(); if (selectedAccount) drawPerson(selectedAccount);
-      });
-    };
-    function bindPerson() {
-      view.el.querySelectorAll('[data-account-permission][data-account]').forEach(control => control.addEventListener('change', async () => {
-        const account = accounts.get(control.dataset.account), permissions = accountPermissions(account), key = control.dataset.accountPermission;
-        const fieldset = control.closest('fieldset'), localStatus = control.closest('.cal-person').querySelector('[data-account-status]'); fieldset.disabled = true; localStatus.textContent = 'Saving access…';
-        try {
-          const result = await calendarRequest('/api/access/' + account.id + '/permissions', { method: 'POST', body: { permissions: updatedAccountPermissions(account, key, control.checked), revision: account.accessRevision || 0 } });
-          Object.assign(account, result.user); localStatus.textContent = 'Access updated.';
-          fieldset.querySelectorAll('[data-account-permission]').forEach(input => { input.checked = account.permissions[input.dataset.accountPermission]; });
-        } catch (error) {
-          control.checked = permissions[key]; localStatus.textContent = error.message;
-          if (error.status === 409) await list();
-        } finally { fieldset.disabled = false; view.el.querySelector(`[data-account="${account.id}"][data-account-permission="${key}"]`)?.focus({preventScroll:true}); }
-      }));
-      view.el.querySelectorAll('[data-cal-revoke],[data-cal-reinvite]').forEach(button => button.addEventListener('click', async () => {
-        const removing = !!button.dataset.calRevoke, id = button.dataset.calRevoke || button.dataset.calReinvite;
-        if (!confirm(removing ? 'Remove this person’s account access?' : 'End this person’s sessions and create a new password invitation?')) return;
-        button.disabled = true;
-        try { const result = await calendarRequest('/api/access/' + id, { method: removing ? 'DELETE' : 'POST' }); await list(); if (!removing) { invitation(result); view.el.querySelector(`[data-cal-reinvite="${id}"]`)?.focus({preventScroll:true}); } else { showPeople(); status.textContent = 'Account access removed.'; } }
-        catch (error) { status.textContent = error.message; button.disabled = false; }
-      }));
-    }
-    view.el.querySelector('form').addEventListener('submit', async event => {
-      event.preventDefault(); const button = event.submitter; button.disabled = true;
-      try {
-        const form = event.currentTarget, fields = Object.fromEntries(new FormData(form));
-        const permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(({ key }) => [key, form.elements['permission-' + key].checked]));
-        invitation(await calendarRequest('/api/access', { method: 'POST', body: { name: fields.name, email: fields.email, permissions } })); await list();
-      }
-      catch (error) { status.textContent = error.message; } finally { button.disabled = false; }
-    });
-    view.el.querySelector('.cal-invite-form').addEventListener('change', event => {
-      const key = event.target.dataset.accountPermission;
-      if (!['tv','tvView'].includes(key)) return;
-      const form = event.currentTarget, permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(item => [item.key,form.elements['permission-' + item.key].checked]));
-      const next = updatedAccountPermissions({permissions}, key, event.target.checked);
-      for (const item of ACCOUNT_PERMISSIONS) form.elements['permission-' + item.key].checked = next[item.key];
-    });
-    view.el.querySelector('[data-cal-copy-invite]').addEventListener('click', async () => {
-      const input = view.el.querySelector('[data-cal-invitation] input');
-      try { await navigator.clipboard.writeText(input.value); status.textContent = 'Invitation copied.'; }
-      catch { input.focus(); input.select(); status.textContent = 'Select and copy the invitation link.'; }
-    });
-    try { await list(); } catch (error) { status.textContent = error.message; }
-  }
-  function signIn(error = '') {
-    onPageTitle?.('Shul Updates');
-    stopUpdatesPull?.(); stopUpdatesPull = null;
-    eventMessages.clear();
-    if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
-    sessionToken = '';
-    requestNumber++; clearReaderCache(); busy = false;
-    container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
-    container.style.removeProperty('--cal-reader-height');
-    if (disposed) return;
-    announcements.stop();
-    dialogs.forEach(el => el.calDispose());
-    document.body.classList.remove('cal-messages-body'); container.classList.remove('is-messages-host');
-    const creating = setupToken || inviteToken || registering;
-    container.innerHTML = `<section class="cal-login"><h2>${setupToken ? 'Set up message access' : inviteToken ? 'Choose your password' : registering ? 'Create a ' + areaName + ' account' : areaName + ' sign in'}</h2><p>${setupToken ? 'Create your main admin account to manage messages and account access.' : inviteToken ? 'Choose a password for your Shul Messages account.' : registering ? 'Enter your name and email, then choose a password. You can read messages and view the calendar as soon as you register.' : updates ? 'Sign in once for messages and the community calendar.' : 'Sign in to read messages from the shul.'}</p><form class="cal-form">
-      ${setupToken || registering ? '<label>Your name<input name="name" maxlength="60" required autocomplete="name"></label>' : ''}${!inviteToken ? '<label>Email<input name="email" type="email" required autocomplete="username"></label>' : ''}
-      <label>Password<input name="password" type="password" minlength="12" maxlength="200" required autocomplete="${creating ? 'new-password' : 'current-password'}"></label>
-      ${creating ? '<label>Confirm password<input name="confirmation" type="password" minlength="12" maxlength="200" required autocomplete="new-password"></label><p class="cal-form-note">Use at least 12 characters. Save your password for future sign-ins.</p>' : ''}
-      <p class="cal-error" role="status">${calEscape(error)}</p><button class="cal-primary" type="submit">${creating ? 'Create account' : 'Sign in'}</button></form>${!setupToken && !inviteToken ? `<button type="button" class="cal-switch-login" data-cal-switch-login>${registering ? 'Already registered? Sign in' : 'New here? Create a viewing account'}</button>` : ''}${previewBackupMarkup()}</section>`;
-    bindPreviewBackup(container);
-    container.querySelector('[data-cal-switch-login]')?.addEventListener('click', () => { registering = !registering; signIn(); });
-    container.querySelector('form').addEventListener('submit', async event => {
-      event.preventDefault(); const button = event.submitter, fields = Object.fromEntries(new FormData(event.currentTarget));
-      const status = container.querySelector('[role=status]'); button.disabled = true;
-      try {
-        if (creating && fields.password !== fields.confirmation) throw new Error('The passwords do not match.');
-        delete fields.confirmation;
-        const session = await calendarRequest(setupToken ? '/api/setup' : inviteToken ? '/api/invitations/claim' : registering ? '/api/register' : '/api/session', { method: 'POST', body: { ...fields, ...(setupToken ? { setupToken } : {}), ...(inviteToken ? { token: inviteToken } : {}) } });
-        calendarSession(session); setupToken = inviteToken = ''; registering = false; await openCalendarSession(session);
-      } catch (issue) { status.textContent = issue.message; button.disabled = false; }
-    });
-  }
-  const storageListener = event => {
-    if (disposed) return;
-    if (endpoint) {
-      if (calendarSessionWasCleared(event)) { calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(); }
-      return;
-    }
-    if (event.key !== 'lakewood-commons-calendar-preview-v1') return;
-    try { events = calendarReadPreview(); storageError = ''; note = 'Calendar updated from another tab.'; } catch (error) { storageError = error.message; }
-    redraw();
-  };
-  window.addEventListener('storage', storageListener);
-  const updateToday = () => {
-    const now = calendarISO(shulNow(new Date(), settings).serial);
-    if (now !== today && container.querySelector('.shul-calendar')) {
-      today = now;
-      if (!monthAllowed(month)) { month = today.slice(0, 7); selected = today; preferredDay = Number(today.slice(8)); loadEvents(); }
-      else if (reader()) loadEvents();
-      else redraw();
-    }
-  };
-  const dayTimer = setInterval(updateToday, 60000);
-  function announceCalendarOpen() {
-    if (disposed || calendarAnalyticsOpened || !user || !calendarSession() || !toolPageIsActive()) return;
-    calendarAnalyticsOpened = true;
-    window.dispatchEvent(new Event('zmanim-calendar-open'));
-  }
-  const activateCalendar = () => {
-    if (disposed) return;
-    if (endpoint && !setupToken && !inviteToken && !registering) {
-      const remembered = rememberedCalendarSession();
-      if (user && preparedRememberedToken === sessionToken && !remembered) {
-        calendarSession(null);
-        user = null; events = []; messageEvents = []; simchaReview = []; signIn();
-        return;
-      }
-      // Chrome can replace prerender storage with the homepage's tab storage on
-      // activation. Restore the remembered login before prepared readers activate.
-      const session = restoreCalendarSession();
-      if (session && session.token !== sessionToken) {
-        announcements.stop();
-        user = null; events = []; messageEvents = []; simchaReview = [];
-        startCalendar();
-        return;
-      }
-      if (user && !session) {
-        user = null; events = []; messageEvents = []; simchaReview = []; signIn();
-        return;
-      }
-    }
-    updateToday(); fitReader();
-  };
-  document.addEventListener('prerenderingchange', activateCalendar, { once: true });
-  const activateTool = () => { if (toolPageIsActive()) { activateCalendar(); announceCalendarOpen(); announcements.resume(); } };
-  window.addEventListener('home-tool-activate',activateTool);
-  document.addEventListener('visibilitychange', updateToday);
-  window.addEventListener('resize', fitReader);
-  window.visualViewport?.addEventListener('resize', fitReader);
-  const readerResize = standalone ? new ResizeObserver(() => { if (sharedLayout()) fitReader(); }) : null;
-  readerResize?.observe(container);
-  const retryConnection = () => {
-    if (container.querySelector('[data-cal-connection-retry]')) startCalendar();
-  };
-  async function startCalendar() {
-    stopUpdatesPull?.(); stopUpdatesPull = null;
-    if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
-    const opening = ++requestNumber;
-    const current = () => !disposed && opening === requestNumber;
-    container.innerHTML = `<p class="hint" role="status">Opening ${areaName}…</p>`;
-    try {
-      endpoint = await calendarConfig(); if (!current()) return;
-      if (endpoint) {
-        const session = setupToken || inviteToken ? null : restoreCalendarSession();
-        if (!session) { signIn(); return; }
-        sessionToken = session.token;
-        const checkSession = () => calendarRequest('/api/session', { signal: AbortSignal.timeout(8000) });
-        let result;
-        try {
-          result = await checkSession();
-        } catch (error) {
-          if (!current() || error.status && error.status < 500 && error.status !== 408) throw error;
-          await new Promise(resolve => setTimeout(resolve, 400));
-          if (!current()) return;
-          if (!calendarSession()) { signIn(); return; }
-          result = await checkSession();
-        }
-        if (!current()) return;
-        const active = calendarSession();
-        if (!active) { signIn(); return; }
-        if (active.token !== session.token) { startCalendar(); return; }
-        await openCalendarSession(result);
-      } else if (messagesOnly) {
-        container.innerHTML = '<section class="cal-login"><h2>Shul Messages</h2><p>Message access is temporarily unavailable. Please try again later.</p></section>';
-      } else if (standalone) {
-        container.innerHTML = '<section class="cal-login"><h2>Shul Messages access</h2><p>Separate calendar accounts are not active yet. The main admin can test the calendar under Admin → Calendar.</p><a href="/admin/#calendar">Open main admin</a></section>';
-      } else {
-        try { events = calendarReadPreview(); } catch (error) { storageError = error.message; }
-        draw();
-      }
-    } catch (error) {
-      if (!current()) return;
-      if (error.status === 401) { signIn(error.message); return; }
-      const message = endpoint ? 'Couldn’t check your saved sign-in. Try again in a moment.' : error.message;
-      container.innerHTML = `<section class="cal-login"><h2>${areaName} connection</h2><p class="cal-error" role="alert">${calEscape(message)}</p><button type="button" data-cal-connection-retry>Try again</button></section>`;
-      container.querySelector('[data-cal-connection-retry]').addEventListener('click', retryConnection);
-    }
-  }
-  window.addEventListener('online', retryConnection);
-  startCalendar();
-  return () => {
-    stopUpdatesPull?.();
-    readerResize?.disconnect();
-    disposed = true; requestNumber++; clearReaderCache(); announcements.dispose(); clearInterval(dayTimer);
-    document.removeEventListener('prerenderingchange', announceCalendarOpen);
-    document.removeEventListener('prerenderingchange', activateCalendar);
-    window.removeEventListener('home-tool-activate',activateTool);
-    document.removeEventListener('visibilitychange', updateToday); window.removeEventListener('storage', storageListener);
-    window.removeEventListener('online', retryConnection);
-    window.removeEventListener('resize', fitReader); window.visualViewport?.removeEventListener('resize', fitReader);
-    container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
-    container.classList.remove('is-messages-host');
-    container.style.removeProperty('--cal-reader-height'); host.classList.remove('cal-updates'); dialogs.forEach(el => el.calDispose());
-  };
-}
-
 // ==== ui/switch.js ====
 // A setting with two answers, as a switch.
 //
@@ -15347,7 +12245,7 @@ function chartPaperFitter(pagesEl, { height = 8.5, combined = false } = {}) {
   };
 }
 
-function renderSheet(container, state, sheet, onChange) {
+function renderSheet(container, state, sheet, onChange, { partIndex = null, hideBack = false, printName = null, readOnly = false } = {}) {
   if (!sheet.style) sheet.style = { ...state.settings.sheetStyle };
   if (!sheet.style.accentColor) sheet.style.accentColor = state.settings.sheetStyle.accentColor || DEFAULT_ACCENT_COLOR; // sheets saved before this control existed
   if (!sheet.columnWidths) sheet.columnWidths = {};
@@ -15390,17 +12288,17 @@ function renderSheet(container, state, sheet, onChange) {
   const primarySheet = shabbosFirst ? companion : sheet;
   const weekdaySheet = shabbosFirst ? sheet : companion;
   const buildPagesFor = sh => buildSheetPages(sh, state, {
-    showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint, compactFullSeason: !fourSections,
+    readOnly, showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint, compactFullSeason: !fourSections,
   });
   const primaryPages = buildPagesFor(primarySheet), companionPages = buildPagesFor(weekdaySheet);
   const fourSectionCount = primaryPages.filter((page,index) => canUseFourSections(page,companionPages[index])).length;
 
   // A board is 11in across. See setPrintPage for why the document's one page size is set
   // from the view rather than from a named page in the stylesheet.
-  setPrintPage(printSize.css, () => printDocumentName(sheet.name || sheetLabel(sheet), sheet.hebrewYear));
+  setPrintPage(printSize.css, printName || (() => printDocumentName(sheet.name || sheetLabel(sheet), sheet.hebrewYear)));
   container.innerHTML = `
     <div class="sheet-toolbar no-print">
-      <button id="back-btn">&larr; Back</button>
+      ${hideBack ? '' : '<button id="back-btn">&larr; Back</button>'}
       <button id="print-btn" class="btn-primary" title="Opens the print dialog, where the destination can be a printer or Save as PDF">Print / Save as PDF</button>
     </div>
     <div id="chart-layout-panel" class="panel no-print">
@@ -15433,7 +12331,7 @@ function renderSheet(container, state, sheet, onChange) {
             <summary>Explain settings</summary>
             ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. One per sheet puts a single header at the top and footer at the bottom, keeping both charts\' room explanations and saved notes. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
-            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Side padding starts at 0.25in for printer clearance. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
+            <p class="hint">Padding applies to ${companion ? 'both charts in this ' + (hideBack ? 'season' : 'saved copy') : 'this chart'}. Side padding starts at 0.25in for printer clearance. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
             <p id="page-fit-notice" class="hint" hidden></p>
           </details>
@@ -15447,7 +12345,7 @@ function renderSheet(container, state, sheet, onChange) {
     </div>
   `;
   useStraightHebrewQuotes(container);
-  container.querySelector('#back-btn').addEventListener('click', () => onChange({ back: true }));
+  container.querySelector('#back-btn')?.addEventListener('click', () => onChange({ back: true }));
   wirePrintButton(container);
   wireSwitch(container, 'chart-print-layout', value => {
     for (const target of paddingSheets) {
@@ -15532,9 +12430,21 @@ function renderSheet(container, state, sheet, onChange) {
   const chartHeight = stackedPrint ? 5.5 : printSize.height;
   const FIT_TOLERANCE = chartHeight * 96;
   const fitPages = chartPaperFitter(pagesEl, { height: chartHeight, combined: combinedPrint });
+  const physicalPages = [...pagesEl.children];
+  const filterPart = () => {
+    if (partIndex === null) return;
+    for (const page of physicalPages) {
+      const hidden = Number(page.dataset.pageIndex) !== partIndex;
+      page.classList.toggle('is-hidden-chart-part',hidden);
+      page.inert = hidden;
+      if (hidden) page.setAttribute('aria-hidden','true'); else page.removeAttribute('aria-hidden');
+    }
+  };
   const fitPaper = () => {
     if (!document.body.contains(pagesEl)) return;
-    atPaperSize(pagesEl, () => {
+    // Measure the complete season, then expose only the part being browsed.
+    physicalPages.forEach(page => page.classList.remove('is-hidden-chart-part'));
+    try { atPaperSize(pagesEl, () => {
       const result = fitPages();
       let fitScale = result.scale;
       const overflowPages = result.overflowPages;
@@ -15560,7 +12470,7 @@ function renderSheet(container, state, sheet, onChange) {
         fitNoticeEl.textContent = '';
         fitNoticeEl.hidden = true;
       }
-    });
+    }); } finally { filterPart(); }
   };
   fitPaper();
   document.fonts?.ready?.then(() => {
@@ -16926,6 +13836,3153 @@ function chartEsc(str) {
   return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// ==== ui/admin-chart-browser.js ====
+const PRINT_STYLE_KEYS = ['chartPrintLayout','stackedLetterhead','paddingX','paddingY',
+  'stackedPaddingX','stackedPaddingY','fourSectionPaddingX','fourSectionPaddingY','splitSpringDst'];
+const printStyle = style => Object.fromEntries(PRINT_STYLE_KEYS.filter(key => style?.[key] !== undefined).map(key => [key, style[key]]));
+
+/** Browse automatic parts with the same print controls and whole-season fitting as Saved copies. */
+function renderAdminChartBrowser(container, source, tables, onSave) {
+  const state = buildAutomaticCharts(source, tables);
+  const preferences = source.settings.adminChartPrintStyles || {};
+  for (const sheet of state.sheets) sheet.style = { ...sheet.style, ...printStyle(preferences[sheet.id]) };
+  const spreads = chartSpreads(state), settings = resolveSettings(state.settings);
+  const today = () => spreadIndexForNow(spreads, state, settings);
+  let at = today();
+  const save = spread => {
+    source.settings.adminChartPrintStyles = { ...source.settings.adminChartPrintStyles,
+      ...Object.fromEntries([spread.sheet,spread.weekday].filter(Boolean).map(sheet => [sheet.id,printStyle(sheet.style)])) };
+    for (const key of ['chartInk','showMolad','moladFormat']) source.settings[key] = state.settings[key];
+    onSave();
+  };
+  const draw = () => keepPosition(container, () => {
+    container.querySelector('#sheet-stack')?._weekSwipeOff?.();
+    const spread = spreads[at];
+    if (!spread) { container.innerHTML = '<p class="hint">No charts available.</p>'; return; }
+    const label = spreadLabel(spread);
+    container.innerHTML = `<div class="week-nav no-print">
+      <div class="week-nav-when">${escText(label.english)}<bdi class="week-nav-hebrew" lang="he">${escText(label.hebrew)}</bdi></div>
+      <div class="week-nav-row">
+        <button type="button" class="chart-prev" ${at <= 0 ? 'disabled' : ''}>← Previous</button>
+        <button type="button" class="chart-today">Today</button>
+        <button type="button" class="chart-next" ${at >= spreads.length - 1 ? 'disabled' : ''}>Next →</button>
+      </div>
+    </div><div data-admin-chart-print></div>`;
+    const go = index => { if (index >= 0 && index < spreads.length) { at = index; draw(); } };
+    renderSheet(container.querySelector('[data-admin-chart-print]'),state,spread.sheet,event => {
+      if (event.save) { save(spread); draw(); }
+    }, { partIndex:spread.index, hideBack:true, readOnly:true,
+      printName:() => printDocumentName('Zmanim ' + label.english.replace(/,/g,''),spread.sheet.hebrewYear) });
+    container.querySelector('.chart-prev').addEventListener('click',() => go(at - 1));
+    container.querySelector('.chart-today').addEventListener('click',() => go(today()));
+    container.querySelector('.chart-next').addEventListener('click',() => go(at + 1));
+    wireSwipe(container.querySelector('#sheet-stack'),() => go(at - 1),() => go(at + 1));
+  });
+  draw();
+}
+
+// ==== ui/admin-home.js ====
+/** Shared task names keep the home page and navigation consistent. */
+const ADMIN_TAB_LABELS = {
+  home: 'Admin home', week: 'Weekly schedules', charts: 'Seasonal charts',
+  generate: 'Print layouts', saved: 'Saved copies', posters: 'Special schedules',
+  status: 'Website schedule status', traffic: 'Site statistics',
+  preview: 'Website preview', calendar: 'Shul Updates',
+  donations: 'Donation checkout preview',
+  settings: 'Schedule settings',
+  guide: 'Help & instructions', program: 'Offline program',
+};
+
+const ADMIN_NAV_SECTIONS = [
+  { title: 'Schedules', description: 'View times and prepare charts for printing.', items: [
+    { tab: 'week', icon: 'week', description: 'Browse the weekday and Shabbos schedules, one week at a time.' },
+    { tab: 'charts', icon: 'generate', description: 'View seasonal charts, adjust print layouts, and reopen saved copies.' },
+    { tab: 'posters', icon: 'posters', description: 'View and print Yom Tov, fast day, and other special schedules.' },
+  ] },
+  { title: 'Website & screen', description: 'Manage what people see and read.', items: [
+    { tab: 'calendar', icon: 'calendar', description: 'Read and manage private messages from the shul.' },
+    { tab: 'preview', icon: 'site', description: 'Choose a date and time to see how the congregation website will look.' },
+    { tab: 'donations', icon: 'donations', description: 'Try the proposed card and ACH donation form. Preview only, no payments.' },
+    { href: '/admin/display/', label: 'Shul Screen View controls', icon: 'screen', description: 'Edit announcements, Parnes Hayom, screen settings, and date previews.' },
+    { href: '/texts/', label: 'Schedule messages', icon: 'texts', description: 'Prepare and copy schedule messages to share.' },
+    { href: '/seats/', label: 'Seats', icon: 'generate', description: 'Arrange tables, assign names, and print the shul seating plan.' },
+    { href: '/yahrzeits/', label: 'Yahrzeit Calendar', icon: 'calendar', description: 'Track members’ yahrzeits using their Hebrew dates.' },
+    { tab: 'status', icon: 'status', description: 'Check which schedules are showing on the website and when they change.' },
+    { tab: 'traffic', icon: 'traffic', description: 'Review website views, visits, traffic sources, and admin activity for the same date range.' },
+  ] },
+  { title: 'Settings & help', description: 'Adjust schedules and find instructions.', items: [
+    { tab: 'settings', icon: 'settings', description: 'Change local schedule rules and print preferences, or save a backup.' },
+    { tab: 'guide', icon: 'guide', description: 'Find printing instructions, saved-copy help, and the offline program.' },
+  ] },
+];
+
+/** No live status is inferred here. Each task opens its own source of information. */
+function renderAdminHome(container, onOpenTab) {
+  const admHomeLink = (item) => `<a class="admin-home-task" href="${item.tab ? `#${item.tab}` : item.href}"${item.tab ? ` data-admin-tab="${item.tab}"` : ''}>
+    <span class="admin-home-task-title">${item.tab ? ADMIN_TAB_LABELS[item.tab] : item.label}<span aria-hidden="true">&rarr;</span></span>
+    <span class="admin-home-task-description">${item.description}</span>
+  </a>`;
+  container.innerHTML = `<div class="admin-home">
+    <header class="admin-home-heading">
+      <p class="admin-home-eyebrow">Bais Medrash of Lakewood Commons</p>
+      <h2>Admin home</h2>
+      <p>Schedules, announcements, and the tools that keep the shul informed.</p>
+      <div class="admin-home-quick-links">
+        <a class="admin-home-primary" href="/admin/display/">Shul Screen View controls <span aria-hidden="true">&rarr;</span></a>
+        <a href="/tv/">Shul Screen View</a>
+        <a href="/">Open website</a>
+      </div>
+    </header>
+    <div class="admin-home-grid">${ADMIN_NAV_SECTIONS.map((section) => `<section class="admin-home-section">
+      <header><h3>${section.title}</h3><p>${section.description}</p></header>
+      ${section.items.map(admHomeLink).join('')}
+      ${section.title === 'Schedules' ? '<div class="admin-home-secondary"><a href="#generate" data-admin-tab="generate">Print layouts</a><a href="#saved" data-admin-tab="saved">Saved copies</a></div>' : ''}
+    </section>`).join('')}</div>
+    <p class="admin-home-note">Saved copies and schedule settings are kept in this browser. Use Schedule settings to export a backup. Screen announcements are managed separately in Shul Screen View controls.</p>
+  </div>`;
+  container.querySelectorAll('[data-admin-tab]').forEach((link) => link.addEventListener('click', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onOpenTab(link.dataset.adminTab);
+  }));
+}
+
+// ==== calendar/message-wording.js ====
+const messageClockSource = String.raw`(\d{1,2})(?::([0-5]\d))?(?:\s*([ap])\.?m\.?)?`;
+const messageMilestoneNames = String.raw`chup(?:p)?a[h]?|s\.?c\.?v\.?k\.?|simchas\s+chosson\s+(?:v[’']?kallah|vekallah|and\s+kallah)`;
+const wordingPad = value => String(value).padStart(2, '0');
+
+/** Only explicit AM/PM or an unambiguous evening context supplies a period. */
+function messageClockValue(hour, minute = '00', period = '', evening = false) {
+  if (+hour < 1 || +hour > 12) return null;
+  const suffix = period ? period.toUpperCase() + 'M' : evening && +hour !== 12 ? 'PM' : '';
+  return { text: `${+hour}:${minute || '00'}${suffix ? ' ' + suffix : ''}`,
+    time: suffix ? wordingPad((+hour % 12) + (suffix === 'PM' ? 12 : 0)) + ':' + (minute || '00') : '' };
+}
+
+/** Keep named wedding milestones separate. Simchas chosson v'kallah is not an end time. */
+function simchaWeddingMilestones(value) {
+  const text = String(value || ''), evening = /\b(?:tonight|evening|night|motzai)\b/iu.test(text);
+  const pattern = new RegExp(`\\b(${messageMilestoneNames})\\s*:?\\s*${messageClockSource}(?=\\s|[.,;!?]|$)`, 'giu');
+  return [...text.matchAll(pattern)].map(match => {
+    const clock = messageClockValue(match[2], match[3], match[4], evening);
+    return { kind: /^chup/iu.test(match[1]) ? 'chuppah' : 'simchas', label: /^chup/iu.test(match[1]) ? 'Chuppah' : 'Simchas Chosson V’Kallah',
+      text: clock?.text || match[0], time: clock?.time || '', valid: !!clock, start: match.index, end: match.index + match[0].length };
+  });
+}
+
+/** An unambiguous labelled chuppah is the wedding start, never the later dancing time. */
+function simchaWeddingTime(value) {
+  const text = String(value || ''), milestones = simchaWeddingMilestones(text);
+  const chuppah = milestones.filter(item => item.kind === 'chuppah');
+  const clocks = [...text.matchAll(/\b\d{1,2}(?::[0-5]\d)?\s*[ap]\.?m\.?\b/giu), ...text.matchAll(/\b\d{1,2}:[0-5]\d\b/gu)];
+  if (chuppah.length !== 1 || milestones.filter(item => item.kind === 'simchas').length > 1
+    || milestones.some(item => !item.valid || !item.time)
+    || clocks.some(clock => !milestones.some(item => clock.index >= item.start && clock.index < item.end))) return '';
+  return chuppah[0].time;
+}
+
+/** Canonical source wording is also used for duplicate matching. */
+function simchaSourceWording(value) {
+  return String(value || '')
+    .replace(/\br\s*&\s*m\b\.?/giu, 'Rabbi & Mrs')
+    .replace(/\brabbi\s*(?:&|and)\s*mrs\.?\s+/giu, 'Rabbi & Mrs ')
+    .replace(/\bmr\.?\s*(?:&|and)\s*mrs\.?\s+/giu, 'Mr & Mrs ')
+    .replace(/(?:\bA\s+)?May\s+the\s+Zivug\s+Oleh\s+Yaf[ae]h?\b[.!]?/giu, '')
+    .replace(/\bMTZOY\b[.!]?/giu, '')
+    .replace(/May\s+they\s+be\s+Zoche\s+Legadlo\s+Ltorah\s+Lchupa\s+Ulmassim\s+Tovim[.!]?/giu, '')
+    .replace(/שיזכו\s+לבנות\s+בית\s+נאמן\s+בישראל[.!]?/gu, '')
+    .replace(/^\s*(?:maz[ae]l\s*tov|m["'״’]?t)[!.:,]?\s*(?:to\s+)?/iu, '')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+function messagePeopleWording(value) {
+  return value.replace(/\bRabbi & Mrs\b/gu, 'Rabbi and Mrs.')
+    .replace(/\bMr & Mrs\b/gu, 'Mr. and Mrs.')
+    .replace(/\b(their|our|his|her)\s+(son|daughter)\b/giu, (_, pronoun, child) => pronoun.toLowerCase() + ' ' + child.toLowerCase())
+    .replace(/\bon (their|our) (son|daughter)['’]s ([^.!?\n]+?) (bar|bas)\s*mitzva[h]?\b/giu, (_, whose, child, name, kind) => 'on the ' + kind.toLowerCase() + ' mitzvah of ' + whose.toLowerCase() + ' ' + child.toLowerCase() + ' ' + name)
+    .replace(/\bbar\s*mitzva[h]?\b/giu, 'bar mitzvah')
+    .replace(/\bbas\s*mitzva[h]?\b/giu, 'bas mitzvah');
+}
+
+/** Short calendar headings name the occasion and known family, never the entire SMS. */
+function calendarEventHeading(value, category) {
+  const source = simchaSourceWording(value);
+  const family = /^((?:Rabbi & Mrs|Mr & Mrs)\s+.+?)(?=\s+(?:on|upon|are|would|will|invite|invites)\b|[!\n]|$)/iu.exec(source)?.[1]?.trim().replace(/[.!]+$/u, '');
+  if (family && family.length <= 100 && !/\b(?:chasuna|wedding|bris|vort|kiddush|shacharis|tonight|tomorrow)\b/iu.test(family))
+    return `${category}: ${messagePeopleWording(family)}`.slice(0, 160);
+  const forWhom = /^(?:shalom\s+zachor|kiddush|vort|aufruf|bris|chasuna|wedding|bar\s+mitzva[h]?(?:\s+(?:dessert|shabbos))?)\s+for\s+(.+?)(?=\s+(?:on|at|tonight|today|tomorrow|this|next)\b|[\n!]|$)/iu.exec(source)?.[1]?.trim().replace(/[.!]+$/u, '');
+  return (forWhom && forWhom.length <= 100 ? `${category}: ${messagePeopleWording(forWhom)}` : category).slice(0, 160);
+}
+
+function messageDatedOccasion(value) {
+  const pattern = new RegExp(String.raw`^((?:shalom zachor|kiddush|vort|chas[su]?na[h]?|wedding|bris|aufruf|bar mitzva[h]?|shiur|hespedim|tehillim)\b.+?)\s+on\s+(\d{4}-\d{2}-\d{2})(?:\s+at\s+` + messageClockSource + String.raw`)?[.!]?$`, 'iu');
+  const match = pattern.exec(value);
+  if (!match) return value;
+  const date = new Date(match[2] + 'T12:00:00Z');
+  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== match[2]) return value;
+  const clock = match[3] ? messageClockValue(match[3], match[4], match[5]) : null;
+  const label = new Intl.DateTimeFormat('en-US', { timeZone:'UTC', weekday:'long', year:'numeric', month:'long', day:'numeric' }).format(date);
+  return match[1] + '\n\nDate: ' + label + (clock ? '\nTime: ' + clock.text : '');
+}
+
+function messageOccasionLine(value) {
+  const match = /^(?:the\s+)?(chas[su]?na[h]?|wedding|vort|bris|kiddush|shalom\s+zachor|shiur|hespedim|tehillim|asifa)\s+(.+)$/iu.exec(value.replace(/[.!]+$/u, '').trim());
+  if (!match) return value;
+  const name = /^(?:chas[su]?na[h]?|wedding)$/iu.test(match[1]) ? 'chasuna' : match[1].toLowerCase();
+  let rest = match[2].trim();
+  const when = /^(tonight|tomorrow(?:\s+night)?|today|now|(?:this\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|shabbos)(?:\s+night)?)\b/iu.exec(rest);
+  if (!when) return value;
+  let timing = when[1].toLowerCase().replace(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|shabbos)\b/gu, word => word[0].toUpperCase() + word.slice(1));
+  if (/^(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Shabbos)\b/u.test(timing)) timing = 'on ' + timing;
+  rest = rest.slice(when[0].length).trim();
+  if (/^(?:for|in honou?r of|celebrating|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|January|February|March|April|May|June|July|August|September|October|November|December)\b/iu.test(rest)) return value;
+  let clock = '';
+  const leadingClock = new RegExp(`^(?:at\\s+)?${messageClockSource}(?=\\s|$)`, 'iu').exec(rest);
+  if (leadingClock) {
+    const parsed = messageClockValue(leadingClock[1], leadingClock[2], leadingClock[3], /night|evening/iu.test(timing));
+    if (!parsed) return value;
+    clock = parsed.text; rest = rest.slice(leadingClock[0].length).trim();
+  }
+  // A venue with its own sentence, address or instructions is kept verbatim.
+  const sentence = /[.!](?:\s|$)|\n/u.exec(rest);
+  const venue = (sentence ? rest.slice(0, sentence.index) : rest).replace(/^(?:at|in)\s+/iu, '').replace(/[,.]$/u, '').trim();
+  const tail = sentence ? rest.slice(sentence.index + 1).trim() : '';
+  if (venue && !/^(?:at|in)\s+/iu.test(rest) && !/\b(?:hall|ballroom|shul|home|house|hotel|restaurant|room|street|st|avenue|ave|road|rd|way|lane|ln)\b/iu.test(venue)) return value;
+  const main = `The ${name} ${timing === 'now' ? 'is taking place' : 'will take place'} ${timing}${venue ? ' at ' + venue : ''}.`;
+  return main + (clock ? '\nTime: ' + clock : '') + (tail ? '\n' + tail : '');
+}
+
+/** Polish only recognizable announcement language. Preserve names, addresses and unknown instructions. */
+function calendarMessageWording(value) {
+  const hadGreeting = /^\s*(?:maz[ae]l\s*tov|m["'״’]?t)\b/iu.test(String(value || ''));
+  let text = simchaSourceWording(value);
+  if (!text) return hadGreeting ? 'Mazel tov!' : String(value || '').trim();
+  if (/\b(?:cancelled|canceled|postponed|rescheduled|correction|not|no|maybe|possibly|tentative)\b|נדחה|בוטל/iu.test(text)) return String(value || '').trim();
+  // Reformatting a generated entry must not duplicate its greeting or time labels.
+  text = text.replace(/^((?:Rabbi & Mrs|Mr & Mrs)\s+.+?)\s+are making a\s+(bar\s*mitzva[h]?|bas\s*mitzva[h]?|chas[su]?na[h]?)\s+for their\s+(son|daughter)\s+([\p{L}\p{M}'’ -]{1,100})([.!])(?=\s|$)/iu, (_, family, occasion, child, name, stop) => family + ' on the ' + occasion.toLowerCase() + ' of their ' + child.toLowerCase() + ' ' + name + stop);
+  const boundary = String.raw`(?=!(?:\s|$)|\.(?:\s+(?:chas[su]?na[h]?|wedding|vort|shacharis|mincha|maariv|mariv|dessert|kiddush|shalom|bris|the|please|at|location|reception|time|entrance)\b|$)|\n|$)`;
+  const familyOpening = new RegExp(String.raw`^((?:Rabbi & Mrs|Mr & Mrs)\s+.+?\s+(?:on|upon)\s+.+?)` + boundary, 'iu');
+  const greetingOpening = new RegExp(String.raw`^(.+?\s+(?:on|upon)\s+.+?)` + boundary, 'iu');
+  const opening = (hadGreeting ? greetingOpening : familyOpening).exec(text);
+  let greeting = '';
+  if (opening) {
+    greeting = 'Mazel tov to ' + messagePeopleWording(opening[1]).replace(/[.!]+$/u, '') + '!';
+    text = text.slice(opening[0].length).replace(/^[.!\s]+/u, '');
+  }
+  if (!opening && hadGreeting) text = 'Mazel tov to ' + text;
+  text = messagePeopleWording(text).replace(/\bfor (MEN|WOMEN)\b/gu, (_, audience) => 'for ' + audience.toLowerCase());
+  const milestones = simchaWeddingMilestones(text);
+  for (const item of [...milestones].reverse()) text = text.slice(0, item.start).trimEnd().replace(/\s+(?:and|&)$/iu, '') + '\n' + item.label + ': ' + item.text + text.slice(item.end);
+  text = text.replace(/\b(TONIGHT|TODAY|TOMORROW|NOW)\b/gu, word => word.toLowerCase());
+  // Put prayer times on their own labelled line without supplying a missing period.
+  text = text.replace(new RegExp(`\\b(Shacharis|Mincha|Maariv|Mariv)\\s*:?\\s*${messageClockSource}(?=\\s|[.,;!?]|$)`, 'giu'), (all, label, hour, minute, period) => {
+    const clock = messageClockValue(hour, minute, period || (/^shacharis$/iu.test(label) && +hour < 12 ? 'a' : ''), false);
+    return clock ? '\n' + (/mariv|maariv/iu.test(label) ? 'Maariv' : label[0].toUpperCase() + label.slice(1).toLowerCase()) + ': ' + clock.text : all;
+  });
+  let lines = text.trim().split('\n').map(line => line.trim());
+  if (lines.length) lines[0] = messageOccasionLine(messageDatedOccasion(lines[0]));
+  lines = lines.join('\n').split('\n');
+  const timingLine = lines.findIndex(line => /^(?:Date|Chuppah|Simchas Chosson V’Kallah|Shacharis|Mincha|Maariv|Time): /u.test(line));
+  text = lines.map((line, index) => (index === timingLine && index > 0 && lines[index - 1] ? '\n' : '') + line).join('\n');
+  return [greeting, text].filter(Boolean).join('\n\n').replace(/\n{3,}/gu, '\n\n');
+}
+
+// ==== rain-prayer.js ====
+// The first daytime date, whose preceding evening begins recitation.
+function rainPrayerFirstDay(year, settings = {}) {
+  if (settings.inIsrael) return dateFromHebrew(7, 8, year);
+  const civilYear = dateFromSerial(dateFromHebrew(1, 7, year)).getUTCFullYear();
+  const drift = Math.floor(civilYear / 100) - Math.floor(civilYear / 400) - 15;
+  const decemberDay = 5 + drift + ((civilYear + 1) % 4 === 0 ? 1 : 0);
+  const first = excelSerial(new Date(Date.UTC(civilYear, 11, decemberDay)));
+  return excelWeekday(first) === 7 ? first + 1 : first;
+}
+
+// ==== calendar/model.js ====
+const CALENDAR_TYPES = [
+  { id: 'shalom-zachor', label: 'Shalom Zachor', compact: 'Shalom Z.', colour: '#356a9a' },
+  { id: 'kiddush', label: 'Kiddush', compact: 'Kiddush', colour: '#24736c' },
+  { id: 'vort', label: 'Vort', compact: 'Vort', colour: '#705494' },
+  { id: 'aufruf', label: 'Aufruf', compact: 'Aufruf', colour: '#8c651e' },
+  { id: 'wedding', label: 'Chasuna', compact: 'Chasuna', colour: '#a4476e' },
+  { id: 'bar-mitzva-shabbos', label: 'Bar mitzva shabbos', compact: 'B.M. Shabbos', colour: '#356a9a' },
+  { id: 'bar-mitzva-dessert', label: 'Bar mitzva dessert', compact: 'B.M. dessert', colour: '#456b3b' },
+  { id: 'custom', label: 'Custom', compact: 'Custom', colour: '#596573' },
+];
+
+const CALENDAR_LEGACY_TYPES = [
+  { id: 'bar-mitzvah', label: 'Bar mitzvah', compact: 'Bar M.', colour: '#356a9a' },
+  { id: 'simcha', label: 'Simcha', compact: 'Simcha', colour: '#8c651e' },
+  { id: 'schedule', label: 'Schedule', compact: 'Times', colour: '#456b3b' },
+  { id: 'announcement', label: 'Announcement', compact: 'Notice', colour: '#705494' },
+  { id: 'other', label: 'Other', compact: 'Event', colour: '#596573' },
+];
+
+const CALENDAR_TYPE_ORDER = new Map([...CALENDAR_TYPES, ...CALENDAR_LEGACY_TYPES].map((type, index) => [type.id, index]));
+const CALENDAR_EVENT_DETAILS_MAX = 4364;
+
+function calendarEventCategory(event) {
+  const type = [...CALENDAR_TYPES, ...CALENDAR_LEGACY_TYPES].find(item => item.id === event.type) || CALENDAR_LEGACY_TYPES.at(-1);
+  return event.type === 'custom' ? { ...type, label: event.customCategory || 'Custom', compact: event.customCategory || 'Custom' } : type;
+}
+
+function calendarISO(serial) { return dateFromSerial(serial).toISOString().slice(0, 10); }
+
+function calendarSerial(value) {
+  if (typeof value !== 'string' || !/^(19|20|21|22)\d{2}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const date = new Date(value + 'T12:00:00Z');
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return NaN;
+  return Math.floor(excelSerial(date));
+}
+
+function calendarEvent(value, original) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Choose a valid calendar event.');
+  const adminDetails = calendarAudienceText(value.adminDetails, 'admin');
+  if (Object.hasOwn(value, 'congregationDetails')) {
+    const congregationDetails = calendarAudienceText(value.congregationDetails, 'congregation');
+    if (!congregationDetails && !adminDetails) throw new Error('Enter admin information or congregation information.');
+    const visibility = congregationDetails ? 'everyone' : 'admins';
+    const sameAudience = visibility === (original?.visibility ?? 'everyone');
+    value = { ...value, ...calendarDetailsFields(congregationDetails || adminDetails, sameAudience ? original : undefined), visibility };
+  }
+  const text = (key, limit, required = false) => {
+    if (typeof (value[key] ?? '') !== 'string') throw new Error('Enter valid event information.');
+    const out = (value[key] || '').trim();
+    if (out.length > limit) throw new Error(`${key === 'description' ? 'Description' : key === 'customCategory' ? 'Category name' : key[0].toUpperCase() + key.slice(1)} is too long.`);
+    if (required && !out) throw new Error('Enter an event title.');
+    return out;
+  };
+  const date = text('date', 10), endDate = text('endDate', 10) || date;
+  const start = calendarSerial(date), end = calendarSerial(endDate);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error('Choose a valid date between 1900 and 2299.');
+  if (end < start || end - start > 366) throw new Error('The end date must be on or after the start, within one year.');
+  const type = text('type', 30);
+  if (![...CALENDAR_TYPES, ...CALENDAR_LEGACY_TYPES].some(item => item.id === type)) throw new Error('Choose an event category.');
+  const customCategory = type === 'custom' ? text('customCategory', 60) : '';
+  if (type === 'custom' && !customCategory) throw new Error('Enter a category name.');
+  if (value.allDay != null && typeof value.allDay !== 'boolean') throw new Error('Choose valid event times.');
+  const time = value.allDay === true ? '' : text('time', 5), endTime = value.allDay === true ? '' : text('endTime', 5);
+  const allDay = !time && !endTime;
+  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('Choose a valid start time.');
+  if (endTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) throw new Error('Choose a valid end time.');
+  if (endDate === date && time && endTime && endTime <= time) throw new Error('The end time must follow the start time.');
+  const revision = value.revision ?? 0;
+  if (!Number.isInteger(revision) || revision < 0) throw new Error('This event needs to be reloaded.');
+  const visibility = value.visibility ?? 'everyone';
+  if (!['everyone', 'admins'].includes(visibility)) throw new Error('Choose who can see this event.');
+  const details = value.details;
+  if (details !== undefined && (typeof details !== 'string' || !details.trim() || details.length > CALENDAR_EVENT_DETAILS_MAX)) throw new Error('Enter up to 4,364 characters of event details.');
+  const reminder = text('reminder', 10);
+  if (reminder && !['day-of', 'day-before', 'schedule'].includes(reminder)) throw new Error('Choose a valid phone reminder.');
+  return { title: text('title', 160, true), type, customCategory, date, endDate, allDay, time, endTime,
+    location: text('location', 200), description: text('description', 4000), ...(details === undefined ? {} : { details }),
+    visibility, ...(adminDetails && visibility === 'everyone' ? { adminDetails } : {}), ...(reminder && visibility === 'everyone' ? { reminder } : {}), revision };
+}
+
+function calendarAudienceText(value = '', audience) {
+  if (typeof value !== 'string' || value.length > CALENDAR_EVENT_DETAILS_MAX) throw new Error(`Enter up to 4,364 characters of ${audience} information.`);
+  return value.trim() ? value : '';
+}
+
+function calendarEventDetails(event) {
+  return event.details ?? [event.title, event.location, event.description].filter(Boolean).join('\n');
+}
+
+const calendarCongregationDetails = event => event.visibility === 'admins' ? '' : calendarEventDetails(event);
+const calendarAdminDetails = event => event.visibility === 'admins' ? calendarEventDetails(event) : event.adminDetails || '';
+
+function calendarDetailsFields(details, original = {}) {
+  const text = details.trim(), firstLine = text.split('\n', 1)[0];
+  if (!text) throw new Error('Enter the event details.');
+  // Keep legacy fields intact when only a category, date or time is changed.
+  if (details === calendarEventDetails(original)) return { title: original.title || '', location: original.location || '', description: original.description || '', details: original.details };
+  // Keep the legacy summary fields bounded while storing the full, unchanged text.
+  const title = firstLine.slice(0, 160), description = text.slice(title.length).trim().slice(0, 4000);
+  return { title, location: '', description, details };
+}
+
+const calendarIsLechaim = event => event.type === 'lechaim' || event.type === 'custom' && /^(?:le?chaim|l[’']chaim)$/iu.test((event.customCategory || '').trim());
+
+function calendarDateInMonth(date, month, preferredDay = Number(date.slice(8))) {
+  if (!Number.isFinite(calendarSerial(date)) || !Number.isFinite(calendarSerial(month+'-01')) || !Number.isInteger(preferredDay) || preferredDay < 1 || preferredDay > 31) throw new Error('Choose a valid calendar date.');
+  const [year,number]=month.split('-').map(Number);
+  const last=new Date(Date.UTC(year,number,0)).getUTCDate();
+  return month+'-'+String(Math.min(preferredDay,last)).padStart(2,'0');
+}
+
+function calendarEventsOn(events, date) {
+  return events.filter(item => !calendarIsLechaim(item) && item.date <= date && item.endDate >= date)
+    .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')
+      || (CALENDAR_TYPE_ORDER.get(a.type) ?? 99) - (CALENDAR_TYPE_ORDER.get(b.type) ?? 99)
+      || (a.type === 'custom' && b.type === 'custom' ? (a.customCategory || '').localeCompare(b.customCategory || '') : 0)
+      || a.title.localeCompare(b.title));
+}
+
+// Calendar wording follows the supplied monthly-calendar examples. These labels
+// do not replace the workbook's holiday names or change any minyan calculations.
+function calendarHoliday(serial, hebrew, settings, table) {
+  const source = hasYomTov(serial, settings, table);
+  const { month, dayOfMonth: day } = hebrew;
+  if (month === 1) {
+    if (day === 14) return 'ערב פסח';
+    if (day === 20) return 'ערב ז׳ פסח';
+    if (source.includes('חול המועד')) return 'חול המועד';
+    if (source === 'פסח') return ({ 15: 'א׳ פסח', 16: 'ב׳ פסח', 21: 'ז׳ פסח', 22: 'ח׳ פסח' })[day] || source;
+  }
+  if (month === 9 && day === 24) return 'ערב חנוכה';
+  if (source.includes('חול המועד')) return 'חול המועד';
+  return source;
+}
+
+function calendarRainPrayer(serial, hebrew, settings) {
+  return serial === rainPrayerFirstDay(hebrew.year, settings);
+}
+
+function calendarMonth(month, settings, tables) {
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Choose a valid month.');
+  const first = calendarSerial(month + '-01');
+  if (!Number.isFinite(first)) throw new Error('Choose a month between 1900 and 2299.');
+  const date = dateFromSerial(first), year = date.getUTCFullYear(), index = date.getUTCMonth();
+  const last = first + new Date(Date.UTC(year, index + 1, 0)).getUTCDate() - 1;
+  const start = first - date.getUTCDay(), count = Math.ceil((last - start + 1) / 7) * 7;
+  const hebrewSettings = { ...settings, english: false };
+  const days = Array.from({ length: count }, (_, offset) => {
+    const serial = start + offset, iso = calendarISO(serial), hebrew = hebrewDateExtended(serial, settings.useGregorianBefore1582);
+    const label = jewishDateString(serial, false, settings.useGregorianBefore1582);
+    const holiday = calendarHoliday(serial, hebrew, hebrewSettings, tables.specialDays);
+    const roshChodesh = hasRoshChodesh(serial, hebrewSettings).replace(/^ראש חדש /, 'ר״ח ');
+    const fast = hasTaanis(serial, hebrewSettings);
+    const special = hasSpecialParsha(serial, hebrewSettings);
+    const specialLabel = special ? (['שובה', 'שירה', 'הגדול', 'חזון', 'נחמו'].includes(special) ? 'שבת ' + special : special) : '';
+    const parsha = hasParsha(serial, hebrewSettings, tables);
+    const mevarchim = isShabbosMevarchim(serial, hebrewSettings);
+    const bechoros = dateFromHebrew(14, 1, hebrew.year);
+    const bechorosDate = dateFromSerial(bechoros).getUTCDay() === 6 ? bechoros - 2 : bechoros;
+    const yizkor = hebrew.month === 7 && [10, 22].includes(hebrew.dayOfMonth)
+      || hebrew.month === 1 && hebrew.dayOfMonth === (settings.inIsrael ? 21 : 22)
+      || hebrew.month === 3 && hebrew.dayOfMonth === (settings.inIsrael ? 6 : 7);
+    const facts = [...new Set([holiday, roshChodesh, fast, serial === bechorosDate ? 'ת׳ בכורים' : '',
+      hasBehab(serial, hebrewSettings), calendarRainPrayer(serial, hebrew, settings) ? 'טל ומטר' : '', yizkor ? 'יזכור' : ''].filter(Boolean))];
+    return { serial, iso, inMonth: serial >= first && serial <= last, day: dateFromSerial(serial).getUTCDate(),
+      hebrew, hebrewLabel: label, hebrewDay: label.split(' ')[0].replace(/[׳״]/g, ''), parsha, special, specialLabel, mevarchim, facts,
+      shabbos: dateFromSerial(serial).getUTCDay() === 6 };
+  });
+  const a = hebrewDateExtended(first, settings.useGregorianBefore1582), b = hebrewDateExtended(last, settings.useGregorianBefore1582);
+  const hebrewRange = a.month === b.month ? `${JEWISH_MONTHS_HE[a.month - 1]} ${hebrewYear(a.year)}`
+    : `${JEWISH_MONTHS_HE[a.month - 1]}${a.year === b.year ? '' : ' ' + hebrewYear(a.year)} - ${JEWISH_MONTHS_HE[b.month - 1]} ${hebrewYear(b.year)}`;
+  return { month, first: calendarISO(first), last: calendarISO(last), days, hebrewRange,
+    title: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date) };
+}
+
+function calendarStepMonth(month, amount) {
+  const date = new Date(month + '-01T12:00:00Z'); date.setUTCMonth(date.getUTCMonth() + amount);
+  return date.toISOString().slice(0, 7);
+}
+
+function calendarReaderMonths(today) {
+  if (!Number.isFinite(calendarSerial(today))) throw new Error('Choose a valid calendar date.');
+  const current = today.slice(0, 7);
+  return {
+    first: current === '1900-01' ? current : calendarStepMonth(current, -1),
+    current,
+    last: current === '2299-12' ? current : calendarStepMonth(current, 1),
+  };
+}
+
+function calendarClock(time) {
+  if (!time) return '';
+  const [hour, minute] = time.split(':').map(Number);
+  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`;
+}
+
+function calendarEventTime(event) {
+  if (event.time && event.endTime) return `${calendarClock(event.time)} - ${calendarClock(event.endTime)}`;
+  if (event.endTime) return `Until ${calendarClock(event.endTime)}`;
+  return calendarClock(event.time);
+}
+
+// ==== calendar/reminder-date.js ====
+const CALENDAR_REMINDER_TYPES = CALENDAR_TYPES.filter(type => type.id !== 'custom');
+const calendarSupportsReminderSchedule = type => CALENDAR_REMINDER_TYPES.some(category => category.id === type);
+const DEFAULT_CALENDAR_REMINDER_RULE = { day: 'day-of', time: '09:00', fridayTime: '' };
+const DEFAULT_CALENDAR_REMINDER_SCHEDULE = { revision: 0, standard: null, categories: {} };
+
+function calendarReminderSchedule(value) {
+  const validTime = time => typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+  const timing = rule => {
+    const { day, time, fridayTime = '' } = rule || {};
+    if (!['day-of', 'day-before'].includes(day)) throw new Error('Choose the day of the simcha or the day before.');
+    if (!validTime(time) || fridayTime !== '' && !validTime(fridayTime)) throw new Error('Choose valid reminder times.');
+    return { day, time, fridayTime };
+  };
+  const { revision, standard, categories, sameTime } = value || {};
+  if (!Number.isSafeInteger(revision) || revision < 0 || !categories || typeof categories !== 'object' || Array.isArray(categories)) throw new Error('Reload the reminder schedule before saving.');
+  if (sameTime !== undefined && typeof sameTime !== 'boolean') throw new Error('Choose how to set the reminder times.');
+  const overrides = Object.entries(categories).map(([id, rule]) => {
+    if (!calendarSupportsReminderSchedule(id)) throw new Error('Choose a simcha category.');
+    return [id, timing(rule)];
+  });
+  return { revision, standard: standard == null ? null : timing(standard), categories: Object.fromEntries(overrides), ...(sameTime === undefined ? {} : { sameTime }) };
+}
+
+const calendarReminderShabbos = date => new Date(date + 'T12:00:00Z').getUTCDay() === 6;
+
+function calendarReminderDate(date, mode) {
+  const day = calendarSerial(date);
+  if (!Number.isFinite(day) || !['day-of', 'day-before'].includes(mode)) return '';
+  return calendarISO(day - (calendarReminderShabbos(date) || mode === 'day-before' ? 1 : 0));
+}
+
+function calendarReminderSlot(event, schedule = DEFAULT_CALENDAR_REMINDER_SCHEDULE) {
+  if (!event.reminder || event.visibility === 'admins') return null;
+  const supported = calendarSupportsReminderSchedule(event.type);
+  if (!supported && event.reminder === 'schedule') return null;
+  const override = schedule.sameTime === true ? null : schedule.categories[event.type];
+  const personal = supported && (override || schedule.standard);
+  const rule = personal || (event.reminder === 'schedule' ? DEFAULT_CALENDAR_REMINDER_RULE : { ...DEFAULT_CALENDAR_REMINDER_RULE, day: event.reminder });
+  const date = calendarReminderDate(event.date, rule.day);
+  const time = calendarReminderShabbos(event.date) && rule.fridayTime || rule.time;
+  return date ? { date, time } : null;
+}
+
+// ==== calendar/announcement-model.js ====
+const CALENDAR_ANNOUNCEMENT_LENGTH = 4000;
+const CALENDAR_ANNOUNCEMENT_HISTORY_DAYS = 10;
+
+const calendarAnnouncementDate = message => message.addedAt || message.createdAt;
+const calendarAnnouncementOrder = (a, b) => calendarAnnouncementDate(b).localeCompare(calendarAnnouncementDate(a)) || b.sequence - a.sequence;
+
+function calendarAnnouncementAddedAt(value, now = Date.now()) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value || Date.parse(value) < 0 || Date.parse(value) > now + 300000) throw new Error('Choose a valid added date and time that is not in the future.');
+  return value;
+}
+
+function calendarAnnouncementLocalTime(value, timeZone) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+function calendarAnnouncementInstant(value, timeZone, original = '') {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('Choose an added date and time.');
+  if (original && calendarAnnouncementLocalTime(original, timeZone) === value) return original;
+  const wall = Date.parse(value + ':00.000Z');
+  if (!Number.isFinite(wall) || new Date(wall).toISOString().slice(0, 16) !== value) throw new Error('Choose a valid added date and time.');
+  const matches = new Set();
+  for (const hours of [-36, -12, 0, 12, 36]) {
+    const probe = wall + hours * 3600000;
+    const offset = Date.parse(calendarAnnouncementLocalTime(probe, timeZone) + ':00.000Z') - probe;
+    const candidate = new Date(wall - offset).toISOString();
+    if (calendarAnnouncementLocalTime(candidate, timeZone) === value) matches.add(candidate);
+  }
+  if (matches.size !== 1) throw new Error(matches.size ? 'This time occurs twice when the clocks change. Choose a time outside that repeated hour.' : 'This time does not exist when the clocks change. Choose another time.');
+  return calendarAnnouncementAddedAt([...matches][0]);
+}
+
+function calendarAnnouncementView(message) {
+  const { lastEditId, ...record } = message;
+  return { ...record, authorName: 'Shul', revision: message.revision || 1 };
+}
+
+function calendarAnnouncementText(value, maximum = CALENDAR_ANNOUNCEMENT_LENGTH) {
+  if (typeof value !== 'string' || !value.trim()) throw new Error('Enter an announcement.');
+  if (value.length > maximum) throw new Error('Use up to ' + maximum.toLocaleString('en-US') + ' characters for an announcement.');
+  return value.replace(/\r\n?/g, '\n').trim();
+}
+
+// ==== calendar/simcha-message.js ====
+function simchaEventWording(value) { return calendarMessageWording(value); }
+
+const types = [
+  ['shalom-zachor', /\bsh[ao]l[oa]m\s+z[ao]ch[oa]r\b|שלום\s+זכ[ו]?ר/iu],
+  ['kiddush', /\bkidd?ush\b|קידוש/iu],
+  ['vort', /\bvort\b|ווארט|אירוסין/iu],
+  ['aufruf', /\b[ao]ufruf\b|אויפרוף|עליה\s+לתורה/iu],
+  ['wedding', /\b(?:wedding|chas[su]?na[h]?|ch[au]s[su]?neh)\b|חתונה/iu],
+  ['bar-mitzva-dessert', /\bbar\s*mitzva[h]?\s+dessert\b/iu],
+  ['bar-mitzva-shabbos', /\bbar\s*mitzva[h]?\s+shabb[oa][st]\b/iu],
+  ['bar-mitzvah', /\bbar\s*mitzva[h]?\b|בר\s+מצוה|בר\s+מצווה/iu],
+  ['custom', /\bbris\b|ברית|\bpidyon\s+haben\b|פדיון\s+הבן|\bbas\s*mitzva[h]?\b|בת\s+מצוה|בת\s+מצווה|\bsheva\s+brach[oa][st]\b|שבע\s+ברכות/iu],
+];
+const days = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const dateISO = value => new Date(value).toISOString().slice(0, 10);
+const shifted = (date, days) => dateISO(Date.parse(date + 'T12:00:00Z') + days * 86400000);
+const pad = n => String(n).padStart(2, '0');
+const simchaTextKey = text => text.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, ' ').trim();
+
+/** Conservative, local extraction. No message is sent to an external AI service.
+ * Dates are civil New York dates, anchored to the original message timestamp. */
+function simchaFromMessage(message) {
+  const text = String(message.text || '').trim();
+  if (/kidd?ush\s+lev[ao]n[ao]h?|קידוש\s+לבנה/iu.test(text)) return null;
+  const matches = types.filter(([, pattern]) => pattern.test(text));
+  if (!matches.length) return null;
+  let type = matches.some(([id]) => id.startsWith('bar-mitzva-'))
+    ? matches.find(([id]) => id.startsWith('bar-mitzva-'))[0] : matches[0][0];
+  const bar = matches.some(([id]) => id.startsWith('bar-mitzva'));
+  if (bar && /dessert|reception/iu.test(text)) type = 'bar-mitzva-dessert';
+  else if (bar && /kidd?ush|shabb[oa][st]/iu.test(text)) type = 'bar-mitzva-shabbos';
+  const distinct = matches.filter(([id]) => !(bar && (id.startsWith('bar-mitzva') || id === 'kiddush')));
+  if (bar) distinct.push([type]);
+  const result = { text, type, reason: '', event: null };
+  if (distinct.length > 1) return { ...result, reason: 'This message mentions multiple simchos. Review each event separately.' };
+  if (/\b(?:cancelled|canceled|postponed|correction|rescheduled|not|no|maybe|possibly|tentative)\b|נדחה|בוטל/iu.test(text))
+    return { ...result, reason: 'Cancellation or correction. Check the existing calendar event before changing it.' };
+  if (/details to follow|date to follow|time to follow/iu.test(text)) return {...result, reason:'Details are still to follow. Confirm the event before adding it.'};
+  if (text.includes('?')) return {...result,reason:'This message asks a question. Confirm that the simcha is scheduled.'};
+  if (text.length > 4364) return { ...result, reason: 'The message is too long for one calendar event. Review the complete original text.' };
+  const received = calendarAnnouncementDate(message);
+  if (!Number.isFinite(Date.parse(received))) return { ...result, reason: 'The original message date is unavailable.' };
+  const base = new Intl.DateTimeFormat('en-CA', { timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit' }).format(new Date(received));
+  const day = new Date(base + 'T12:00:00Z').getUTCDay();
+  const dates = new Set();
+  if (/\b(?:every|weekly|monthly)\b|כל\s+(?:שבוע|שבת)/iu.test(text)) return {...result,reason:'Recurring simcha. Confirm its individual dates.'};
+  if (/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d/iu.test(text)) return {...result,reason:'Confirm the written month and day before adding this simcha.'};
+  for (const match of text.matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)) {
+    if (!Number.isFinite(calendarSerial(match[1]))) return { ...result, reason: 'Invalid calendar date.' };
+    dates.add(match[1]);
+  }
+  for (const match of text.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(20\d{2}))?\b/g)) {
+    if (!match[3]) return { ...result, reason: 'Confirm the year for the numeric date.' };
+    const date = `${match[3]}-${pad(match[1])}-${pad(match[2])}`;
+    if (!Number.isFinite(calendarSerial(date))) return { ...result, reason: 'Invalid calendar date.' };
+    dates.add(date);
+  }
+  // An explicit numeric date takes precedence over supporting weekday wording.
+  if (!dates.size) {
+    if (/\btoday\b|\btonight\b|היום|הערב/iu.test(text)) dates.add(base);
+    if (/\btomorrow\b|מחר/iu.test(text)) dates.add(shifted(base, 1));
+    const normalized = text.toLowerCase().replace(/motz[aei' ]*\s*shabb[oa][st]/g,'saturday night').replace(/shabb[oa][st]/g,'saturday');
+    for (const [index, name] of days.entries()) {
+      if (!new RegExp('\\b'+name+'\\b','i').test(normalized)) continue;
+      let offset = (index-day+7)%7;
+      if (new RegExp('\\bnext\\s+'+name+'\\b','i').test(normalized) && offset === 0) offset=7;
+      dates.add(shifted(base, offset));
+    }
+  }
+  if (!dates.size) {
+    const target = ['kiddush','aufruf','bar-mitzva-shabbos'].includes(type) ? 6 : type === 'shalom-zachor' ? 5 : day;
+    dates.add(shifted(base, (target-day+7)%7));
+  }
+  if (dates.size !== 1) return { ...result, reason: dates.size ? 'Multiple possible event dates. Confirm the date.' : 'No clear event date. Choose the date before adding this simcha.' };
+  const date = [...dates][0];
+  // Do not invent a clock time from an ambiguous bare 8:30 or a relative prayer time.
+  let time = '', endTime = '';
+  const clocks = [...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m\.?\b/gi)];
+  if (/\d\s*[-–]\s*\d/.test(text.replace(/20\d{2}-\d{2}-\d{2}/g,''))) return { ...result, reason: 'Confirm the time range before adding this simcha.' };
+  const milestones = type === 'wedding' ? simchaWeddingMilestones(text) : [];
+  const chuppah = milestones.filter(item => item.kind === 'chuppah');
+  if (type === 'wedding' && /\bchup(?:p)?a[h]?\b/iu.test(text) && !chuppah.length) return { ...result, reason: 'Confirm the chuppah time before adding this simcha.' };
+  if (chuppah.length) {
+    time = simchaWeddingTime(text);
+    if (!time) return { ...result, reason: 'Confirm the separately labelled wedding times before adding this simcha.' };
+  } else if (clocks.length > 1) return { ...result, reason: 'Confirm the time range before adding this simcha.' };
+  else if (clocks.length) {
+    const [, hour, minute = '00', period] = clocks[0];
+    if (+hour < 1 || +hour > 12) return { ...result, reason:'Invalid event time.' };
+    time = pad((+hour%12)+(period.toLowerCase()==='p'?12:0))+':'+minute;
+  } else if (/\b\d{1,2}:[0-5]\d\b/u.test(text)) {
+    const bare = [...text.matchAll(/\b(\d{1,2}):([0-5]\d)\b/gu)];
+    if (bare.length !== 1 || +bare[0][1] < 1 || +bare[0][1] > 12) return {...result,reason:'Confirm the event time.'};
+    const morning = /shacharis|שחרית/iu.test(text) && !/tonight|evening/iu.test(text);
+    const evening = /tonight|evening|night|dessert|chupah/iu.test(text) || type === 'bar-mitzva-dessert';
+    if (+bare[0][1] === 12) return { ...result, reason: 'Confirm AM or PM and the calendar date for this time.' };
+    if (!morning && !evening) return {...result,reason:'The clock time is unclear. Confirm it before adding this simcha.'};
+    time = pad((+bare[0][1]%12)+(evening?12:0))+':'+bare[0][2];
+  } else if (/(?:\bat\s+|@)\d|\b\d{1,2}:[0-5]\d\b|\b(?:after|before)\b.*(?:maariv|shacharis|mincha|davening)|אחרי|לאחר/iu.test(text))
+    return { ...result, reason: 'The clock time is unclear. Confirm it before adding this simcha.' };
+  if(time && +time.slice(0,2)<6 && /\b(?:tonight|night|motzai)\b/iu.test(text)) return {...result,reason:'After midnight wording. Confirm the civil calendar date.'};
+  const customCategory = type === 'custom' ? (/\bbris\b|ברית/iu.test(text)?'Bris':/pidyon|פדיון/iu.test(text)?'Pidyon Haben':/sheva|שבע/iu.test(text)?'Sheva Brachos':'Bas Mitzvah') : '';
+  const wording=simchaEventWording(text);
+  if (wording.length > CALENDAR_EVENT_DETAILS_MAX) return { ...result, reason: 'Review this message before adding its complete calendar wording.' };
+  const fields = {title:wording.split('\n').find(line=>line.trim()).slice(0,160),type,customCategory,date,endDate:date,time,endTime,allDay:!time,visibility:'everyone',details:wording,description:'',location:/\bshacharis\s+NS\b/iu.test(text)?'NS':/\bSimcha Hall\b/iu.test(text)?'Simcha Hall':/\bTiferes Hall\b/iu.test(text)?'Tiferes Hall':''};
+  fields.title = calendarEventHeading(wording, calendarEventCategory(fields).label);
+  return { ...result, event: calendarEvent(fields) };
+}
+
+/** Presentation only: never replace an editor's wording or write back from the browser. */
+function simchaEventPresentation(event) {
+  if (!event.simchaPreview && event.updatedBy !== 'simcha-message-import') return event;
+  const source = calendarEventDetails(event), wording = simchaEventWording(source);
+  if (!wording || wording.length > CALENDAR_EVENT_DETAILS_MAX) return event;
+  const time = event.type === 'wedding' ? simchaWeddingTime(source) || event.time : event.time;
+  return { ...event, details: wording, title: calendarEventHeading(wording, calendarEventCategory(event).label), time, allDay: !time && !event.endTime };
+}
+
+// Compare people rather than treating every simcha of one type as a duplicate.
+function simchaRelation(a, b) {
+  const kind = e => ['bar-mitzvah','bar-mitzva-shabbos'].includes(e.type) ? 'bar-mitzvah' : e.type;
+  if (a.date !== b.date || kind(a) !== kind(b) || (a.customCategory||'') !== (b.customCategory||'')) return 'different';
+  const text = e => e.details || e.title || '';
+  if (simchaTextKey(simchaSourceWording(text(a))) === simchaTextKey(simchaSourceWording(text(b)))) return 'same';
+  const identity = e => {
+    const t = simchaSourceWording(text(e));
+    const parent = t.match(/(?:r\s*&\s*m|rabbi\s*&\s*mrs|mr\s*&\s*mrs)\.?\s+(.+?)(?=\s+(?:on|are|upon|would)\b|[.!,\n]|$)/iu)?.[1] || '';
+    const child = t.match(/\b(?:son|daughter)['’]?s?\s+(.+?)(?=\s+(?:bar|bas|to|dessert|vort|chasuna)\b|[.!,\n]|$)/iu)?.[1] || '';
+    return {p:simchaTextKey(parent).split(' ').filter(Boolean),c:simchaTextKey(child)};
+  };
+  const x=identity(a),y=identity(b);
+  if (x.p.length && y.p.length) {
+    if (x.p[0]!==y.p[0]) return 'different';
+    if (x.p.length>1 && y.p.length>1 && x.p.at(-1)!==y.p.at(-1)) return 'different';
+    if (x.p[0]===y.p[0] && (x.p.join(' ')===y.p.join(' ') || x.c && x.c===y.c)) return 'same';
+  }
+  return 'unclear';
+}
+function mergeSimchaFollowup(old, incoming) {
+  // A NOW reminder preserves the original scheduled time and complete invitation.
+  if (/\bnow\b/iu.test(incoming.details || '') && old.time) return {...old};
+  return {...incoming,time:incoming.time||old.time,endTime:incoming.endTime||old.endTime,
+    allDay:!(incoming.time||old.time),location:incoming.location||old.location};
+}
+
+/** Device preview built only from messages this account may already read. */
+function simchaMessagePreview(messages, existing = []) {
+  const events = [], review = [];
+  for (const message of [...messages].sort((a,b)=>calendarAnnouncementDate(a).localeCompare(calendarAnnouncementDate(b)) || a.id.localeCompare(b.id))) {
+    const parsed = simchaFromMessage(message);
+    if (!parsed) continue;
+    if (!parsed.event) { review.push({id:message.id,text:message.text,reason:parsed.reason}); continue; }
+    const all=[...existing,...events], same=all.find(event=>simchaRelation(event,parsed.event)==='same');
+    if (same) {
+      const index=events.indexOf(same);
+      if(index>=0) events[index]={...mergeSimchaFollowup(same,parsed.event),id:same.id,simchaPreview:true,revision:0};
+      continue;
+    }
+    if (all.some(event=>simchaRelation(event,parsed.event)==='unclear')) { review.push({id:message.id,text:message.text,reason:'Possible duplicate. Check the existing event.'}); continue; }
+    events.push({...parsed.event,id:'message-preview-'+message.id,simchaPreview:true,revision:0});
+  }
+  return {events,review};
+}
+
+// ==== calendar/storage.js ====
+const CALENDAR_STORAGE_KEY = 'lakewood-commons-calendar-preview-v1';
+
+function calendarReadPreview(storage) {
+  let saved;
+  try { saved = (storage || localStorage).getItem(CALENDAR_STORAGE_KEY); }
+  catch { throw new Error('This browser cannot read calendar storage. Allow site storage to save test events.'); }
+  if (!saved) return [];
+  try {
+    const value = JSON.parse(saved);
+    if (value.version !== 1 || !Array.isArray(value.events) || value.events.length > 2000) throw new Error();
+    const ids = new Set();
+    return value.events.map(item => {
+      if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(item.id) || ids.has(item.id)) throw new Error();
+      ids.add(item.id);
+      return { ...calendarEvent(item), id: item.id, createdAt: String(item.createdAt || ''), updatedAt: String(item.updatedAt || ''), createdBy: 'device' };
+    });
+  } catch { throw new Error('The saved test calendar could not be read. Its data has been kept. Restore a calendar backup to continue.'); }
+}
+
+function calendarWritePreview(events, storage) {
+  if (events.length > 2000) throw new Error('This calendar has reached its limit of 2,000 events.');
+  try { (storage || localStorage).setItem(CALENDAR_STORAGE_KEY, JSON.stringify({ version: 1, events })); }
+  catch { throw new Error('The calendar could not be saved. Allow site storage or download a backup before continuing.'); }
+}
+
+// ==== tool-activity.js ====
+/** Prepared tools may fetch their contents, but become viewed only when revealed. */
+function toolPageIsActive() {
+  if (typeof window === 'undefined') return true;
+  const frame = window.frameElement;
+  return !frame?.classList.contains('luach-tool-frame') || frame.dataset.toolActive !== 'false';
+}
+
+// ==== ui/calendar-activity.js ====
+async function openCalendarActivity({ dialog, timeZone }) {
+  const view = dialog('<p>Successful sign-ins recorded since tracking was enabled. Earlier sign-ins were not recorded.</p><p>Last active shows recorded visits while signed in. Earlier visits were not recorded.</p><div data-cal-activity-accounts>Loading sign-in history…</div><p class="cal-error" role="status"></p><button type="button" data-cal-activity-retry hidden>Try again</button>');
+  view.title('Sign-in history');
+  const content = view.el.querySelector('[data-cal-activity-accounts]'), status = view.el.querySelector('[role=status]');
+  const retry = view.el.querySelector('[data-cal-activity-retry]');
+  const when = value => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
+  const lastActive = account => account.lastActiveAt ? `<time data-cal-last-active datetime="${escAttr(account.lastActiveAt)}">${escText(when(account.lastActiveAt))}</time>` : '<span data-cal-last-active>Not recorded yet</span>';
+  async function load() {
+    retry.disabled = true;
+    try {
+      const value = await calendarRequest('/api/access/activity'); if (!view.el.isConnected) return;
+      content.innerHTML = value.users.map(account => `<article class="cal-activity-account"><header><strong dir="auto">${escText(account.name)}</strong><span>${account.active ? account.pending ? 'Invitation pending' : account.role === 'owner' ? 'Owner' : account.role === 'editor' ? 'Calendar editor' : 'Viewer' : 'Access removed'}</span></header><p>${escText(account.email)}</p><p><strong>Last active:</strong> ${lastActive(account)}</p><p><strong>${account.signInCount}</strong> recorded sign-ins${account.lastSignInAt ? ` · Last sign-in: ${escText(when(account.lastSignInAt))}` : ''}</p>${account.signInCount ? `<button type="button" data-cal-account-history="${escAttr(account.id)}">View sign-ins for ${escText(account.name)}</button><div data-cal-account-signins hidden><ol></ol><button type="button" data-cal-signins-more hidden>Load older sign-ins</button><p class="cal-error" role="status"></p></div>` : ''}</article>`).join('');
+      status.textContent = ''; retry.hidden = true;
+      content.querySelectorAll('[data-cal-account-history]').forEach(button => {
+        const details = button.nextElementSibling, list = details.querySelector('ol'), more = details.querySelector('button'), error = details.querySelector('[role=status]');
+        let loaded = false, before = null, busy = false;
+        async function entries() {
+          if (busy) return; busy = true; button.disabled = more.disabled = true;
+          try {
+            const result = await calendarRequest('/api/access/activity/' + encodeURIComponent(button.dataset.calAccountHistory) + (before ? '?before=' + before : ''));
+            if (!details.isConnected) return;
+            list.insertAdjacentHTML('beforeend', result.entries.map(entry => `<li><time datetime="${escAttr(entry.at)}">${escText(when(entry.at))}</time> · ${entry.type === 'account-created' ? 'Account created' : entry.type === 'invitation-claimed' ? 'Invitation accepted' : 'Signed in'}</li>`).join(''));
+            before = result.nextBefore; more.hidden = !before; loaded = true; error.textContent = '';
+          } catch (issue) { if (details.isConnected) error.textContent = issue.message; }
+          finally { busy = false; if (details.isConnected) button.disabled = more.disabled = false; }
+        }
+        button.addEventListener('click', () => { details.hidden = loaded && !details.hidden; if (!loaded) entries(); });
+        more.addEventListener('click', entries);
+      });
+    } catch (error) { if (view.el.isConnected) { status.textContent = error.message; retry.hidden = false; } }
+    finally { if (view.el.isConnected) retry.disabled = false; }
+  }
+  retry.addEventListener('click', load); await load();
+}
+
+// ==== ui/calendar-message-wording.js ====
+/** Messages retain the original wording, punctuation, case and paragraph breaks. */
+function calendarMessageHtml(value) {
+  return escText(String(value ?? ''));
+}
+
+/** Calendar descriptions use known emphasis; source markup is still plain text. */
+function calendarEventHtml(value) {
+  return calendarMessageWording(value).split('\n').map(line => {
+    const opening = /^(Mazel tov to )(.+?)( on .+)$/u.exec(line);
+    if (opening) return escText(opening[1]) + '<strong>' + escText(opening[2]) + '</strong>' + escText(opening[3]);
+    const label = /^(Date|Chuppah|Simchas Chosson V’Kallah|Shacharis|Mincha|Maariv|Time):(?= )/u.exec(line);
+    return label ? '<strong>' + escText(label[0]) + '</strong>' + escText(line.slice(label[0].length)) : escText(line);
+  }).join('\n');
+}
+
+// ==== ui/calendar-announcements.js ====
+function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messageAlertsAvailable, openMessageAlerts, isActive = () => true, onUnreadChange, eventLink, openEvent }) {
+  let actor = null, timer = null, button = null, active = null;
+  let firstPage = null, firstPageRequest = null;
+  let total = 0, readCount = 0, deletedCount = 0, editCount = 0, canPost = false, canDelete = false, canEdit = false, unavailable = false;
+  let dateEditing = false, historySince = null, snapshotAt = '';
+  const dayFormat = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone });
+  const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone });
+  const timeFormat = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone });
+  const fullFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone });
+  const unread = () => Math.max(0, total - readCount);
+  const matches = value => actor === value;
+  const previewing = () => actor?.preview === true;
+  const request = (path, options) => calendarRequest(path + (actor?.role === 'viewer' ? (path.includes('?') ? '&' : '?') + 'view=congregation' : ''), options);
+  function localDay(date) {
+    const parts = Object.fromEntries(dayFormat.formatToParts(date).map(({ type, value }) => [type, value]));
+    return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) / 86400000;
+  }
+  function whenDate(value) {
+    const date = new Date(value);
+    if (actor?.role !== 'viewer') return fullFormat.format(date);
+    const age = localDay(new Date()) - localDay(date);
+    return age === 0 ? timeFormat.format(date) : age === 1 ? 'Yesterday' : dateFormat.format(date);
+  }
+  function paint() {
+    onUnreadChange?.({ unread: unread(), unavailable });
+    if (button?.isConnected) {
+      const count = unread(), badge = button.querySelector('[data-cal-announcement-count]');
+      badge.textContent = unavailable ? '!' : count;
+      badge.hidden = !unavailable && !count;
+      const label = button.dataset.calAnnouncementLabel || 'Announcements';
+      button.setAttribute('aria-label', unavailable ? `${label}, unread count unavailable` : count ? `${label}, ${count} unread` : label);
+    }
+    if (active) {
+      active.newButton.hidden = total <= active.latest || active.following;
+      active.form.hidden = !canPost;
+      active.form.querySelectorAll('input,textarea,button').forEach(control => { if (previewing()) control.disabled = true; });
+      active.form.querySelector('[data-cal-added-date]').hidden = !dateEditing;
+      active.form.elements.addedAt.disabled = !dateEditing || previewing();
+      active.expire();
+      active.feed.querySelectorAll('[data-cal-delete-announcement]').forEach(control => { control.hidden = !canDelete; if (previewing()) control.disabled = true; });
+      active.feed.querySelectorAll('[data-cal-edit-announcement]').forEach(control => { control.hidden = !canEdit; if (previewing()) control.disabled = true; });
+      active.feed.querySelectorAll('.cal-announcement-message > header > time').forEach(time => { time.textContent = whenDate(time.dateTime); });
+    }
+  }
+  function status(value) {
+    if (value.snapshotAt && value.snapshotAt < snapshotAt) return;
+    if (value.snapshotAt) {
+      snapshotAt = value.snapshotAt; total = value.total; readCount = value.total - value.unread;
+      dateEditing = value.dateEditing === true; historySince = value.historySince || null;
+    } else {
+      total = Math.max(total, value.total); readCount = Math.max(readCount, value.total - value.unread);
+    }
+    deletedCount = Math.max(deletedCount, value.deletedCount || 0);
+    editCount = Math.max(editCount, value.editCount || 0);
+    const editor = hasAccountPermission(actor, 'messages');
+    canPost = editor && value.canPost === true; canDelete = editor && value.canDelete === true; canEdit = editor && value.canEdit === true; unavailable = false; paint();
+  }
+  function failed(error, id) {
+    if (matches(id) && error.status === 401) { onSessionExpired(error.message); return true; }
+    return false;
+  }
+  function currentFirstPage() {
+    if (!firstPage || (firstPage.deletedCount || 0) < deletedCount || (firstPage.editCount || 0) < editCount || (firstPage.historySince || null) !== historySince) return null;
+    if (firstPage.historySince && firstPage.snapshotAt && localDay(new Date(firstPage.snapshotAt)) !== localDay(new Date())) return null;
+    return firstPage;
+  }
+  function fetchFirstPage() {
+    if (firstPageRequest) return firstPageRequest;
+    const id = actor;
+    firstPageRequest = request('/api/announcements').then(value => {
+      if (matches(id)) firstPage = value;
+      return value;
+    }).finally(() => { if (matches(id)) firstPageRequest = null; });
+    return firstPageRequest;
+  }
+  async function preload() {
+    const id = actor;
+    try {
+      const value = await fetchFirstPage();
+      if (matches(id)) status(value);
+    } catch (error) {
+      if (matches(id) && !failed(error, id) && !firstPage && !snapshotAt) { unavailable = true; paint(); }
+    }
+  }
+  function keepFirstPageReady() {
+    const cached = currentFirstPage();
+    if (!cached || cached.total !== total || cached.unread !== unread()) preload();
+  }
+  async function applyStatus(value) {
+    if (value.snapshotAt && value.snapshotAt < snapshotAt) return;
+    // Check the scroll position before the new-message button changes the feed height.
+    if (active && value.total > active.latest) active.followNew();
+    status(value);
+    if (!active) { keepFirstPageReady(); return; }
+    await active?.syncDeleted(); await active?.syncEdits();
+  }
+  async function refresh() {
+    if (!actor || document.prerendering || document.visibilityState !== 'visible') return;
+    if (calendarSession()?.token !== actor.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
+    const id = actor;
+    try {
+      const value = await request('/api/announcements/status');
+      if (!matches(id)) return;
+      await applyStatus(value);
+    }
+    catch (error) { if (matches(id) && !failed(error, id)) { unavailable = true; paint(); } }
+  }
+  function visible() { refresh(); active?.recordOpen(); active?.observe(); }
+  function stop() {
+    actor = null; clearInterval(timer); timer = null;
+    document.removeEventListener('visibilitychange', visible); window.removeEventListener('focus', visible);
+    active?.cleanup(); active?.view.el.calDispose(); active = null;
+    firstPage = firstPageRequest = null;
+    total = readCount = deletedCount = editCount = 0; canPost = canDelete = canEdit = unavailable = false;
+    dateEditing = false; historySince = null; snapshotAt = '';
+  }
+  function start(user, { previewRole = '', readOnly = false } = {}) {
+    const role = readOnly ? 'viewer' : previewRole || user.role, preview = !!previewRole;
+    const token = calendarSession()?.token;
+    if (actor?.id === user.id && actor.role === role && actor.preview === preview && actor.token === token) return;
+    stop(); actor = { ...user, ...(readOnly || previewRole ? { permissions: undefined } : {}), role, preview, token };
+    document.addEventListener('visibilitychange', visible); window.addEventListener('focus', visible);
+    timer = setInterval(refresh, 30000); preload();
+  }
+  function bind(container) {
+    button = container.querySelector('[data-cal-announcements]');
+    button?.addEventListener('click', open); paint();
+  }
+  function markup({ label = 'Announcements', icon = false } = {}) {
+    return `<button type="button" data-cal-announcements data-cal-announcement-label="${escAttr(label)}">${icon ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>' : ''}<span>${escText(label)}</span><span class="cal-unread-count" data-cal-announcement-count hidden aria-hidden="true"></span></button>`;
+  }
+  async function open({ host = null, onOptions = null, showOptions = true } = {}) {
+    if (!actor || active) return;
+    const id = actor, reader = id.role === 'viewer';
+    if (!id.token || calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
+    const cached = currentFirstPage();
+    let posting = false, deleting = false, reading = false, pendingTimer = null, operation = null, nextBefore = null, nextCursor = null, loading = false, syncing = null, knownDeletedCount = 0;
+    const pending = new Set(), messages = new Map(), deletedIds = new Set(), visitUnread = new Set();
+    let pageLoaded = false, initialPositioned = false;
+    let editing = null, syncingEdits = null, knownEditCount = 0;
+    let observer;
+    const intro = previewing() ? '<p class="cal-announcement-intro">Preview only. Posts and read status stay unchanged. Choose Main admin to make changes.</p>' : '';
+    const olderControl = `<button type="button" data-cal-older-announcements hidden>Load older ${reader ? 'messages' : 'announcements'}</button>`;
+    const newControl = `<button type="button" data-cal-new-announcements hidden>Show new ${reader ? 'messages' : 'announcements'}</button>`;
+    const composer = `<form class="cal-form cal-announcement-compose" hidden>
+      <details class="cal-extra" data-cal-added-date hidden><summary>Set date and time</summary><label>Added date and time (optional)<input type="datetime-local" name="addedAt" step="60" disabled></label><p class="cal-form-note">${escText(timeZone.replaceAll('_', ' '))} time. Leave blank to use now.</p></details>
+      <div class="cal-announcement-compose-row"><textarea name="message" aria-label="New announcement" dir="auto" maxlength="4000" rows="2" required placeholder="Write a message…"></textarea><button class="cal-primary" type="submit" aria-label="Send announcement">Send</button></div>
+    </form>`;
+    const content = intro + `<div class="cal-announcement-feed" tabindex="0" aria-label="Shul messages">${olderControl}<div data-cal-message-list><p>Loading messages…</p></div>${host ? '<p class="cal-latest-marker">Latest messages <span aria-hidden="true">↓</span></p>' : ''}</div>${newControl}<p class="cal-announcement-status" role="status" aria-live="polite"></p><button type="button" data-cal-announcement-retry hidden>Try again</button>${composer}`;
+    const canLeave = () => !(posting || deleting || editing?.saving || (textarea.value.trim() || form.elements.addedAt.value || editDirty()) && !confirm('Discard your unsaved announcement changes?'));
+    const canClose = () => {
+        if (!canLeave()) return false;
+        cleanup(); active = null; keepFirstPageReady(); return true;
+    };
+    let view;
+    if (host) {
+      const el = document.createElement('section');
+      el.className = 'cal-messages-page';
+      el.innerHTML = content + '<footer class="cal-dialog-header cal-messages-toolbar"><button type="button" data-cal-latest>Latest <span aria-hidden="true">↓</span></button>' + (showOptions ? '<button type="button" data-cal-message-options aria-label="Message options" title="Message options">⋯</button>' : '') + '</footer>';
+      host.replaceChildren(el);
+      el.calDispose = () => { cleanup(); el.remove(); };
+      view = { el, title() {}, close() { if (canClose()) el.calDispose(); } };
+      el.querySelector('[data-cal-message-options]')?.addEventListener('click', () => onOptions?.());
+    } else view = dialog(content, { onClose: canClose });
+    view.title(button?.dataset.calAnnouncementLabel || 'Announcements'); view.el.classList.add('cal-announcements-dialog');
+    const controls = view.el.querySelector('.cal-dialog-header');
+    if (messageAlertsAvailable()) {
+      const close = controls.querySelector('[data-cal-close],[data-cal-message-options]');
+      const alertButton = '<button type="button" data-cal-message-alerts>Phone alerts</button>';
+      if (close) close.insertAdjacentHTML('beforebegin', alertButton);
+      else controls.insertAdjacentHTML('beforeend', alertButton);
+      controls.querySelector('[data-cal-message-alerts]').addEventListener('click', openMessageAlerts);
+    }
+    if (reader && !host) {
+      view.el.classList.add('cal-announcement-reader');
+      view.el.append(controls);
+      controls.querySelector('[data-cal-close]').focus({ preventScroll: true });
+    }
+    const feed = view.el.querySelector('.cal-announcement-feed'), form = view.el.querySelector('form');
+    const list = feed.querySelector('[data-cal-message-list]');
+    const unreadDivider = document.createElement('div');
+    unreadDivider.className = 'cal-unread-divider';
+    unreadDivider.setAttribute('role', 'separator'); unreadDivider.setAttribute('aria-label', 'Unread messages');
+    unreadDivider.innerHTML = '<span>Unread</span>';
+    const textarea = form.elements.message, dateOptions = form.querySelector('[data-cal-added-date]');
+    const send = form.querySelector('button[type=submit]'), messageStatus = view.el.querySelector('[role=status]');
+    const older = view.el.querySelector('[data-cal-older-announcements]'), retry = view.el.querySelector('[data-cal-announcement-retry]');
+    const newButton = view.el.querySelector('[data-cal-new-announcements]');
+    const current = () => matches(id) && active?.view === view && view.el.isConnected;
+    const atLatest = () => feed.scrollHeight - feed.clientHeight - feed.scrollTop <= 16;
+    const scrollToLatest = (smooth = false) => {
+      feed.scrollTo({ top: feed.scrollHeight, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+    };
+    const scrollToUnread = () => {
+      const first = [...list.querySelectorAll('[data-announcement-id]')].find(node => !messages.get(node.dataset.announcementId)?.read);
+      if (!first) { scrollToLatest(); return; }
+      const target = first.previousElementSibling === unreadDivider ? unreadDivider : first;
+      feed.scrollTop += target.getBoundingClientRect().top - feed.getBoundingClientRect().top - 12;
+    };
+    function placeUnreadDivider() {
+      const first = [...list.querySelectorAll('[data-announcement-id]')].find(node => visitUnread.has(node.dataset.announcementId));
+      if (!first) unreadDivider.remove();
+      else if (first.previousElementSibling !== unreadDivider) list.insertBefore(unreadDivider, first);
+    }
+    const updateSend = () => { send.disabled = previewing() || posting || deleting || loading; };
+    function rememberFeedPosition(follow = atLatest()) {
+      if (follow) return scrollToLatest;
+      const top = feed.scrollTop;
+      const box = feed.getBoundingClientRect(), visible = [];
+      for (const node of list.children) {
+        const rect = node.getBoundingClientRect();
+        if (rect.top >= box.bottom) break;
+        if (rect.bottom > box.top) visible.push({ node, offset: rect.top - box.top });
+      }
+      return () => {
+        const anchor = visible.find(({ node }) => node.isConnected);
+        if (!anchor) { feed.scrollTop = top; return; }
+        feed.scrollTop += anchor.node.getBoundingClientRect().top - feed.getBoundingClientRect().top - anchor.offset;
+      };
+    }
+    const editDirty = () => editing && (editing.field.value !== editing.original || editing.dateField && editing.dateField.value !== editing.originalDate);
+    function unsaved(event) {
+      if (textarea.value.trim() || form.elements.addedAt.value || editDirty()) { event.preventDefault(); event.returnValue = ''; }
+    }
+    if (host) window.addEventListener('beforeunload', unsaved);
+    function cleanup() { observer?.disconnect(); clearTimeout(pendingTimer); window.removeEventListener('beforeunload', unsaved); document.removeEventListener('prerenderingchange', activate); }
+    function notice(text, error = false, source = '') {
+      messageStatus.textContent = text; messageStatus.classList.toggle('cal-error', error); messageStatus.dataset.source = source;
+    }
+    function card(message) {
+      const at = calendarAnnouncementDate(message);
+      // A saved receipt changes the account's count, while this visit keeps its landmark.
+      if (!message.read) visitUnread.add(message.id);
+      const marked = visitUnread.has(message.id);
+      return `<article class="cal-announcement-message${marked ? ' is-unread' : ''}" data-announcement-id="${escAttr(message.id)}"><header><strong>Shul</strong><time datetime="${escAttr(at)}">${escText(whenDate(at))}</time><span class="cal-announcement-new" ${marked ? '' : 'hidden'}>Unread</span></header><p dir="auto">${calendarMessageHtml(message.text)}</p>${eventLink?.(message) || ''}<div class="cal-announcement-actions"><button type="button" data-cal-edit-announcement="${escAttr(message.id)}" aria-label="${escAttr('Edit announcement from ' + whenDate(at))}" ${canEdit ? '' : 'hidden'}>Edit</button><button type="button" class="cal-announcement-delete" data-cal-delete-announcement="${escAttr(message.id)}" aria-label="${escAttr('Delete announcement from ' + whenDate(at))}" ${canDelete ? '' : 'hidden'}>Delete</button></div><span class="cal-announcement-end" data-cal-announcement-end="${escAttr(message.id)}" aria-hidden="true"></span></article>`;
+    }
+    const messageNode = key => [...feed.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
+    function paintMessage(message) {
+      const node = messageNode(message.id); if (!node) return;
+      node.querySelector(':scope > p').innerHTML = calendarMessageHtml(message.text);
+      const at = calendarAnnouncementDate(message), time = node.querySelector('header time'); time.dateTime = at; time.textContent = whenDate(at);
+      node.querySelector('[data-cal-edit-announcement]').setAttribute('aria-label', 'Edit announcement from ' + whenDate(at));
+      node.querySelector('[data-cal-delete-announcement]').setAttribute('aria-label', 'Delete announcement from ' + whenDate(at));
+    }
+    function sortMessages() {
+      if (editing) return;
+      const focused = document.activeElement; let previous = null;
+      for (const message of [...messages.values()].sort((a, b) => calendarAnnouncementOrder(b, a))) {
+        const node = messageNode(message.id), before = previous ? previous.nextElementSibling : list.firstElementChild;
+        if (node && node !== before) list.insertBefore(node, before);
+        previous = node;
+      }
+      placeUnreadDivider();
+      if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
+    }
+    function expire() {
+      if (!historySince) return;
+      const ids = [...messages.values()].filter(message => calendarAnnouncementDate(message) < historySince).map(message => message.id);
+      if (ids.length) removeDeleted(ids, false);
+      if (nextCursor && nextCursor < historySince) { nextCursor = nextBefore = null; older.hidden = true; }
+    }
+    function applyEdits(values) {
+      const restorePosition = rememberFeedPosition();
+      for (const value of values) {
+        const old = messages.get(value.id);
+        if (deletedIds.has(value.id) || old && (value.revision || 1) <= (old.revision || 1)) continue;
+        if (historySince && calendarAnnouncementDate(value) < historySince) { removeDeleted([value.id], false); continue; }
+        const next = { ...old, ...value, read: old?.read ?? value.read ?? false }; messages.set(value.id, next);
+        if (!old) { list.querySelector('.cal-empty')?.remove(); list.insertAdjacentHTML('beforeend', card(next)); }
+        else if (editing?.id !== value.id) paintMessage(next);
+      }
+      sortMessages(); restorePosition(); observe();
+    }
+    async function syncEdits() {
+      if (!current() || knownEditCount >= editCount) return;
+      if (syncingEdits) return syncingEdits;
+      syncingEdits = (async () => {
+        try {
+          do {
+            const value = await request('/api/announcements/updates?after=' + knownEditCount); if (!current()) return;
+            removeDeleted(value.hiddenIds || [], false); applyEdits(value.messages); editCount = Math.max(editCount, value.editCount);
+            knownEditCount = value.nextAfter ?? value.editCount;
+            if (value.nextAfter === null) break;
+          } while (current() && knownEditCount < editCount);
+          if (messageStatus.dataset.source === 'edits') { notice(''); retry.hidden = true; }
+        } catch (error) { if (current() && !failed(error, id)) { notice('Edited announcements could not be loaded. Use Try again to retry.', true, 'edits'); retry.hidden = false; } }
+      })();
+      try { await syncingEdits; } finally { syncingEdits = null; }
+    }
+    function closeEditor() {
+      if (!editing) return;
+      const key = editing.id; messageNode(key)?.querySelector('.cal-announcement-edit-form')?.remove(); editing = null;
+      if (messages.has(key)) paintMessage(messages.get(key));
+      sortMessages();
+      messageNode(key)?.querySelector('[data-cal-edit-announcement]')?.focus({ preventScroll: true });
+    }
+    function editMessage(key) {
+      if (previewing() || !canEdit || posting || deleting || editing?.saving) return;
+      if (editing?.id === key) { editing.field.focus(); return; }
+      if (editDirty() && !confirm('Discard your unsaved announcement changes?')) return;
+      closeEditor(); const message = messages.get(key), node = messageNode(key); if (!message || !node) return;
+      const originalAt = calendarAnnouncementDate(message), originalDate = calendarAnnouncementLocalTime(originalAt, timeZone);
+      node.insertAdjacentHTML('beforeend', `<form class="cal-form cal-announcement-edit-form"><label>Edit announcement<textarea name="text" rows="4" maxlength="${message.authorId === 'shul-sms-import' ? 16000 : 4000}" required>${escText(message.text)}</textarea></label>${dateEditing ? `<label>Added date and time<input type="datetime-local" name="addedAt" step="60" value="${escAttr(originalDate)}" required></label><p class="cal-form-note">${escText(timeZone.replaceAll('_', ' '))} time. Changing this moves the message in the list.</p>` : ''}<p class="cal-error" role="status"></p><div class="cal-form-actions"><button class="cal-primary" type="submit">Save changes</button><button type="button" data-cal-cancel-edit>Cancel</button></div></form>`);
+      const editor = node.querySelector('.cal-announcement-edit-form'), field = editor.elements.text, error = editor.querySelector('[role=status]');
+      const dateField = editor.elements.addedAt;
+      const state = editing = { id: key, original: message.text, originalDate, dateField, revision: message.revision || 1, field, saving: false, operation: null };
+      editor.querySelector('[data-cal-cancel-edit]').addEventListener('click', () => { if (!state.saving) closeEditor(); });
+      editor.addEventListener('submit', async event => {
+        event.preventDefault(); if (state.saving || !current()) return;
+        try {
+          const text = calendarAnnouncementText(field.value, message.authorId === 'shul-sms-import' ? 16000 : 4000);
+          const addedAt = dateField ? calendarAnnouncementInstant(dateField.value, timeZone, originalAt) : undefined;
+          if (!state.operation || state.operation.text !== text || state.operation.addedAt !== addedAt) state.operation = { operationId: crypto.randomUUID(), text, revision: state.revision, ...(addedAt ? { addedAt } : {}) };
+          state.saving = true; field.disabled = true; editor.querySelectorAll('input,button').forEach(button => { button.disabled = true; }); error.textContent = 'Saving…';
+          const value = await request('/api/announcements/' + encodeURIComponent(key), { method: 'PUT', body: state.operation });
+          if (!current()) return;
+          state.saving = false; closeEditor(); applyEdits([value.message]); status(value); notice('Announcement updated.'); await syncEdits();
+        } catch (issue) { if (current() && !failed(issue, id)) { error.textContent = issue.message + ' Your changes are kept.'; if (issue.status === 409) await refresh(); else await syncEdits(); } }
+        finally { state.saving = false; if (editor.isConnected) { field.disabled = false; editor.querySelectorAll('input,button').forEach(button => { button.disabled = false; }); } }
+      });
+      field.focus(); field.scrollIntoView({ block: 'nearest' });
+    }
+    function removeDeleted(ids, permanent = true) {
+      const restorePosition = rememberFeedPosition();
+      for (const key of ids) {
+        if (editing?.id === key) closeEditor();
+        if (permanent) deletedIds.add(key); pending.delete(key); messages.delete(key); visitUnread.delete(key);
+        const node = [...feed.querySelectorAll('[data-announcement-id]')].find(item => item.dataset.announcementId === key);
+        if (!node) continue;
+        const focused = node.contains(document.activeElement), neighbor = node.nextElementSibling || node.previousElementSibling;
+        observer?.unobserve(node.querySelector('[data-cal-announcement-end]')); node.remove();
+        if (focused) (neighbor?.querySelector('[data-cal-delete-announcement]') || feed).focus({ preventScroll: true });
+      }
+      if (!messages.size) list.innerHTML = '<p class="cal-empty">No announcements yet.</p>';
+      placeUnreadDivider();
+      restorePosition();
+    }
+    async function syncDeleted() {
+      if (!current() || knownDeletedCount >= deletedCount) return;
+      if (syncing) return syncing;
+      syncing = (async () => {
+        try {
+          const value = await request('/api/announcements/deleted'); if (!current()) return;
+          removeDeleted(value.ids); knownDeletedCount = Math.max(knownDeletedCount, value.deletedCount);
+          deletedCount = Math.max(deletedCount, value.deletedCount);
+          if (messageStatus.dataset.source === 'deletions') { notice(''); retry.hidden = true; }
+        } catch (error) { if (current() && !failed(error, id)) { notice('Announcement updates could not be loaded. Use Try again to retry.', true, 'deletions'); retry.hidden = false; } }
+      })();
+      try { await syncing; } finally { syncing = null; }
+    }
+    async function markRead() {
+      if (!isActive() || previewing() || !current() || document.prerendering || reading || !pending.size || document.visibilityState !== 'visible') return;
+      if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
+      reading = true; let saved = false;
+      const ids = [...pending].slice(0, 100); ids.forEach(value => pending.delete(value));
+      try {
+        const value = await request('/api/announcements/read', { method: 'POST', body: { ids } });
+        if (!matches(id)) return;
+        status(value); saved = true;
+        const cached = currentFirstPage();
+        if (cached) {
+          for (const message of cached.messages) if (ids.includes(message.id)) message.read = true;
+          if (cached.total === total && value.snapshotAt === snapshotAt) cached.unread = value.unread;
+        }
+        if (current() && messageStatus.dataset.source === 'read') { notice(''); retry.hidden = true; }
+        if (current()) for (const key of ids) {
+          if (messages.has(key)) messages.get(key).read = true;
+        }
+      } catch (error) {
+        if (current() && !failed(error, id)) { ids.forEach(value => pending.add(value)); notice('Read status could not be saved. Use Try again to retry.', true, 'read'); retry.hidden = false; }
+      } finally { reading = false; if (saved && pending.size && current()) pendingTimer = setTimeout(markRead, 250); }
+    }
+    function observe() {
+      observer?.disconnect();
+      if (!isActive() || previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
+      for (const node of feed.querySelectorAll('[data-cal-announcement-end]')) {
+        if (!messages.get(node.dataset.calAnnouncementEnd)?.read) observer.observe(node);
+      }
+    }
+    observer = new IntersectionObserver(entries => {
+      if (!isActive() || previewing() || !current() || !initialPositioned || document.prerendering || document.visibilityState !== 'visible') return;
+      for (const entry of entries) if (entry.isIntersecting) {
+        pending.add(entry.target.dataset.calAnnouncementEnd); observer.unobserve(entry.target);
+      }
+      clearTimeout(pendingTimer); pendingTimer = setTimeout(markRead, 250);
+    }, { threshold: 1 });
+    function followNew() {
+      if (pageLoaded && !editing && !deleting && atLatest()) load(false, true);
+    }
+    active = { view, latest: 0, following: false, form, feed, newButton, expire, observe, cleanup, canLeave, syncDeleted, syncEdits, followNew, recordOpen }; paint();
+    async function load(append = false, follow = false, cachedPage = null, { latest = false } = {}) {
+      if (!current() || loading || posting) return;
+      if (!append && editing) {
+        if (editing.saving || editDirty() && !confirm('Discard your unsaved announcement changes?')) return;
+        closeEditor();
+      }
+      let loaded = false;
+      loading = true; active.following = follow; older.disabled = retry.disabled = newButton.disabled = true; updateSend();
+      try {
+        const value = cachedPage || (append
+          ? await request('/api/announcements' + (nextCursor ? '?cursor=' + encodeURIComponent(nextCursor) : '?before=' + nextBefore))
+          : await fetchFirstPage());
+        if (!current() || !append && editing || follow && !atLatest()) return;
+        const seekUnread = !initialPositioned && !document.prerendering && !append;
+        const pages = [value], found = new Map(value.messages.map(message => [message.id, message]));
+        let oldest = value;
+        const cursors = new Set();
+        // The first unread can be older than the newest 30 messages. Fetch only
+        // the pages needed to include it, and never do this during prerendering.
+        while (seekUnread && [...found.values()].filter(message => !message.read).length < oldest.unread) {
+          const cursor = oldest.nextCursor ? '?cursor=' + encodeURIComponent(oldest.nextCursor) : oldest.nextBefore ? '?before=' + oldest.nextBefore : '';
+          if (!cursor || cursors.has(cursor)) break;
+          cursors.add(cursor);
+          oldest = await request('/api/announcements' + cursor);
+          if (!current()) return;
+          pages.push(oldest);
+          for (const message of oldest.messages) if (!found.has(message.id)) found.set(message.id, message);
+        }
+        const firstLoad = !pageLoaded;
+        pageLoaded = true;
+        if (messageStatus.dataset.source === 'load') notice('');
+        const previousTop = feed.scrollTop;
+        const restorePosition = append ? rememberFeedPosition(false) : latest ? () => { feed.scrollTop = previousTop; scrollToLatest(true); } : follow ? scrollToLatest : scrollToUnread;
+        const previous = new Map(messages);
+        const oldFirst = [...previous.values()].sort(calendarAnnouncementOrder).at(-1);
+        const fetchedFirst = [...found.values()].sort(calendarAnnouncementOrder).at(-1);
+        const keepOlderCursor = !append && oldFirst && fetchedFirst && calendarAnnouncementOrder(oldFirst, fetchedFirst) >= 0;
+        if (!append) list.innerHTML = '';
+        else if (!messages.size) list.innerHTML = '';
+        for (const item of pages.flatMap(page => page.messages)) if ((!append || !messages.has(item.id)) && !deletedIds.has(item.id)) {
+          const old = previous.get(item.id), chosen = old && (old.revision || 1) > (item.revision || 1) ? old : item;
+          const next = { ...chosen, read: !!(old?.read || item.read) };
+          messages.set(item.id, next);
+          if (append) list.insertAdjacentHTML('beforeend', card(next));
+        }
+        if (!append) for (const message of messages.values()) list.insertAdjacentHTML('beforeend', card(message));
+        if (!messages.size) list.innerHTML = '<p class="cal-empty">No announcements yet.</p>';
+        if (!append) {
+          active.latest = Math.max(active.latest, value.total);
+          knownEditCount = firstLoad ? value.editCount || 0 : Math.min(knownEditCount, value.editCount || 0);
+          if (firstLoad) knownDeletedCount = value.deletedCount || 0;
+        }
+        else knownEditCount = Math.min(knownEditCount, value.editCount || 0);
+        if (!keepOlderCursor) { nextBefore = oldest.nextBefore; nextCursor = oldest.nextCursor || null; }
+        older.hidden = !nextCursor && !nextBefore; retry.hidden = true; status(oldest); sortMessages();
+        if (seekUnread) initialPositioned = true;
+        restorePosition();
+        await syncDeleted(); await syncEdits(); observe();
+        loaded = true;
+      } catch (error) {
+        if (current() && !failed(error, id)) {
+          notice(error.message, true, 'load'); retry.hidden = false;
+          if (!messages.size) list.innerHTML = '<p class="cal-empty">Announcements could not be loaded.</p>';
+        }
+      } finally {
+        loading = false;
+        if (current()) {
+          active.following = false; older.disabled = retry.disabled = newButton.disabled = false; updateSend();
+          paint();
+          if (loaded && !initialPositioned && !document.prerendering) load(false, false, currentFirstPage());
+        }
+      }
+    }
+    form.addEventListener('submit', async event => {
+      event.preventDefault(); if (!current() || !canPost || send.disabled || editing?.saving) return;
+      let text, addedAt; try { text = calendarAnnouncementText(textarea.value); if (dateEditing && form.elements.addedAt.value) addedAt = calendarAnnouncementInstant(form.elements.addedAt.value, timeZone); } catch (error) { notice(error.message, true, 'post'); return; }
+      if (!operation || operation.text !== text || operation.addedAt !== addedAt) operation = { id: crypto.randomUUID(), text, ...(addedAt ? { addedAt } : {}) };
+      posting = true; textarea.disabled = true; form.elements.addedAt.disabled = true; updateSend(); notice('Sending…');
+      try {
+        const value = await request('/api/announcements', { method: 'POST', body: operation });
+        if (!current()) return;
+        const message = value.message;
+        if (message.sequence === active.latest + 1) active.latest = message.sequence;
+        textarea.value = ''; form.elements.addedAt.value = ''; dateOptions.open = false; operation = null;
+        status(value); notice('Announcement posted.');
+        applyEdits([{ ...message, read: true }]);
+        if (!addedAt) scrollToLatest();
+        await syncDeleted(); await syncEdits();
+      } catch (error) { if (current() && !failed(error, id)) notice(error.message + ' Your text is kept; try posting again.', true, 'post'); }
+      finally { posting = false; if (current()) { textarea.disabled = false; form.elements.addedAt.disabled = !dateEditing; updateSend(); } }
+    });
+    feed.addEventListener('click', async event => {
+      const calendar = event.target.closest('[data-cal-message-event]');
+      if (calendar) { const message = messages.get(calendar.dataset.calMessageEvent); if (message) openEvent?.(message); return; }
+      const edit = event.target.closest('[data-cal-edit-announcement]'); if (edit) { editMessage(edit.dataset.calEditAnnouncement); return; }
+      const control = event.target.closest('[data-cal-delete-announcement]');
+      if (previewing() || !control || !canDelete || posting || deleting || editing?.saving || !current() || !confirm('Delete this announcement for everyone?')) return;
+      const messageId = control.dataset.calDeleteAnnouncement;
+      deleting = true; control.disabled = true; updateSend(); notice('Deleting…');
+      try {
+        const value = await request('/api/announcements/' + encodeURIComponent(messageId), { method: 'DELETE' });
+        if (!current()) return;
+        status(value); removeDeleted([messageId]); notice('Announcement deleted.'); await syncDeleted();
+      } catch (error) { if (current() && !failed(error, id)) notice(error.message + ' Try Delete again to retry.', true, 'delete'); }
+      finally { deleting = false; if (current()) { control.disabled = false; updateSend(); } }
+    });
+    older.addEventListener('click', () => load(true));
+    newButton.addEventListener('click', () => load());
+    view.el.querySelector('[data-cal-latest]')?.addEventListener('click', () => {
+      if (total > active.latest) load(false, false, null, { latest: true }); else { scrollToLatest(true); observe(); }
+    });
+    retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
+    let openRecorded = false;
+    async function recordOpen() {
+      if (!isActive() || openRecorded || !current() || previewing() || document.prerendering || document.visibilityState !== 'visible') return;
+      if (calendarSession()?.token !== id.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
+      openRecorded = true;
+      try {
+        const value = await request('/api/announcements/open', { method: 'POST', body: { id: crypto.randomUUID(), recordOnly: true } });
+        if (matches(id)) await applyStatus(value);
+      } catch (error) { failed(error, id); }
+    }
+    async function activate() {
+      if (!current()) return;
+      await load(false, false, currentFirstPage());
+      await recordOpen();
+    }
+    if (document.prerendering) document.addEventListener('prerenderingchange', activate, { once: true });
+    active.ready = load(false, false, cached);
+    active.reveal = async key => {
+      await active?.ready;
+      for (let page = 0; current() && !messages.has(key) && (nextCursor || nextBefore) && page < 50; page++) await load(true);
+      if (!current()) return;
+      const node = [...list.querySelectorAll('[data-announcement-id]')].find(node => node.dataset.announcementId === key);
+      if (node) { feed.scrollTop += node.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8; observe(); }
+      else notice('The original message is no longer in the available message history.');
+    };
+    await active.ready;
+    await recordOpen();
+  }
+  return { start, stop, bind, markup, open, reveal: key => active?.reveal?.(key), resume: () => { active?.observe(); active?.recordOpen(); }, canLeave: () => active?.canLeave() ?? true, dispose: stop };
+}
+
+// ==== ui/calendar-day-facts.js ====
+function calendarCompactDayFacts(day) {
+  const observances = day.facts.map(fact => `<span class="cal-observance">${escText(fact)}</span>`);
+  if (day.parsha) return observances.join('') + `<span class="cal-parsha">${escText(day.parsha)}</span>`;
+  if (observances.length) return observances.join('');
+  const fallback = day.specialLabel || (day.mevarchim ? 'מברכים' : '');
+  return fallback ? `<span class="cal-observance">${escText(fallback)}</span>` : '';
+}
+
+function fitCalendarDayFacts(container, compact) {
+  const context = document.createElement('canvas').getContext('2d');
+  for (const facts of container.querySelectorAll('.cal-facts')) {
+    const labels = [...facts.children];
+    if (compact && getComputedStyle(facts).visibility === 'hidden') continue;
+
+    // Keep a complete Hebrew word on one line, even in a narrow Shabbos column.
+    const initialSizes = new Map();
+    for (const label of labels) {
+      if (!compact && !label.classList.contains('cal-parsha')) continue;
+      label.hidden = false;
+      label.style.fontSize = '';
+      const style = getComputedStyle(label);
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const widest = Math.max(...label.textContent.split(/\s+/).map(word => context.measureText(word).width));
+      if (widest > facts.clientWidth && facts.clientWidth > 1) {
+        label.style.fontSize = `${parseFloat(style.fontSize) * (facts.clientWidth - 1) / widest}px`;
+      }
+      initialSizes.set(label, label.style.fontSize);
+    }
+
+    if (!compact) continue;
+    const fits = () => {
+      const space = facts.getBoundingClientRect();
+      return labels.every(label => {
+        const box = label.getBoundingClientRect();
+        return box.top >= space.top + .5 && box.bottom <= space.bottom - .5;
+      });
+    };
+    while (!fits()) {
+      let shrank = false;
+      const initialSizes = new Map();
+    for (const label of labels) {
+        const size = parseFloat(getComputedStyle(label).fontSize);
+        if (size > 7) {
+          label.style.fontSize = `${Math.max(7, size - .25)}px`;
+          shrank = true;
+        }
+      }
+      // Observances come first. Drop the lowest-priority label if shrinking is insufficient.
+      if (!shrank) {
+        labels.pop().hidden = true;
+        for (const label of labels) label.style.fontSize = initialSizes.get(label);
+      }
+    }
+  }
+}
+
+// ==== ui/calendar-email-import.js ====
+async function openCalendarEmailImport({ dialog, timeZone }) {
+  let script = '', connection = null, saving = false, includeExisting = true;
+  const drafts = new Map();
+  const view = dialog('<p>Import LC Text messages into Shul Messages.</p><p role="status" aria-live="polite">Checking connection…</p><div data-cal-inbox-content></div>', {
+    onClose: () => { if (saving || [...drafts.values()].some(text => text.trim()) && !confirm('Discard your unsaved notification wording?')) return false; script = ''; drafts.clear(); return true; },
+  });
+  view.title('LC Text connection'); view.el.classList.add('cal-inbox-dialog');
+  const status = view.el.querySelector('[role=status]'), content = view.el.querySelector('[data-cal-inbox-content]');
+  const current = () => view.el.isConnected;
+  const date = value => value ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)) : 'Not yet';
+  const connectionLabel = () => !connection.enabled ? 'Not connected' : !connection.lastCheckedAt ? 'Waiting for Google setup' : Date.now() - Date.parse(connection.lastCheckedAt) >= 20 * 60000 ? 'No recent check' : connection.catchingUp ? 'Importing earlier messages' : 'Connected';
+  const paint = () => keepPosition(view.el, draw);
+  function draw() {
+    content.innerHTML = `<div class="cal-inbox-summary"><strong>${connectionLabel()}</strong><span>ads@neileich.org</span><span>Lc Text (848) 356-4187</span><dl><div><dt>Last checked</dt><dd data-cal-inbox-checked>${escText(date(connection.lastCheckedAt))}</dd></div><div><dt>Notifications imported</dt><dd data-cal-inbox-imported>${connection.importedCount || 0}</dd></div></dl><button type="button" data-cal-inbox-refresh>Refresh connection</button></div>
+      <details class="cal-extra"><summary>How this connection works</summary><p>Google checks this mailbox every five minutes for the exact LC Text sender and subject. Only the message wording is posted, with its original date. Your other emails and the Comments newsletter connection stay unchanged. Messages that cannot be extracted safely wait here for your review.</p><p>Earlier messages become unread messages. Deleted or edited notifications are never replaced by an import retry.</p></details>
+      <form class="cal-form cal-inbox-setup"><label class="cal-checkbox"><input type="checkbox" name="includeExisting" ${includeExisting ? 'checked' : ''}>Include existing LC Text messages</label><button class="cal-primary" type="submit">${connection.enabled ? 'Create replacement script' : 'Create connection script'}</button></form>
+      <div data-cal-inbox-script ${script ? '' : 'hidden'}><h3>Finish in Google</h3><ol><li>Open a <a href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer">new Google Apps Script project</a> as ads@neileich.org.</li><li>Copy this script into the new project’s Code.gs file and save it.</li><li>Run <strong>setupLcTextCalendar</strong> and approve Google access.</li></ol><div class="cal-form-actions"><button type="button" data-cal-inbox-copy>Copy script</button><button type="button" data-cal-inbox-download>Download script</button></div><details class="cal-extra"><summary>Show private script</summary><textarea readonly rows="8" aria-label="Private Google connection script"></textarea></details><p class="cal-form-note">Keep the script private. Creating another script replaces this connection key. Use a separate project from Commons Comments.</p></div>
+      <details class="cal-extra" data-cal-inbox-review><summary>Messages needing review (${connection.reviewCount || 0})</summary><div data-cal-inbox-review-list></div></details>
+      ${connection.enabled ? '<button type="button" data-cal-inbox-disable>Disconnect LC Text</button>' : ''}`;
+    if (script) content.querySelector('[aria-label="Private Google connection script"]').value = script;
+    content.querySelector('[name=includeExisting]').addEventListener('change', event => { includeExisting = event.target.checked; });
+    content.querySelector('[data-cal-inbox-refresh]').addEventListener('click', () => refresh().catch(error => { if (current()) status.textContent = error.message; }));
+    content.querySelector('form').addEventListener('submit', async event => {
+      event.preventDefault(); if (saving) return;
+      if (connection.enabled && !confirm('Replace this connection script? The previous script will stop working.')) return;
+      includeExisting = event.currentTarget.elements.includeExisting.checked;
+      await change(async () => {
+        const result = await calendarRequest('/api/email-import', { method: 'POST', body: { revision: connection.revision, includeExisting } });
+        connection = result.connection; script = result.script; paint(); status.textContent = 'Script ready. Finish the three Google steps below, then refresh the connection.';
+      });
+    });
+    content.querySelector('[data-cal-inbox-disable]')?.addEventListener('click', async () => {
+      if (!confirm('Stop importing LC Text messages? Existing notifications will stay.')) return;
+      await change(async () => {
+        const result = await calendarRequest('/api/email-import', { method: 'DELETE', body: { revision: connection.revision } });
+        connection = result.connection; script = ''; paint(); status.textContent = 'LC Text disconnected.';
+      });
+    });
+    content.querySelector('[data-cal-inbox-copy]')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(script); status.textContent = 'Script copied.'; }
+      catch { const details = content.querySelector('[aria-label="Private Google connection script"]').closest('details'); details.open = true; const field = details.querySelector('textarea'); field.focus(); field.select(); status.textContent = 'Select and copy the private script, or use Download script.'; }
+    });
+    content.querySelector('[data-cal-inbox-download]')?.addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([script], { type: 'text/plain' })), link = document.createElement('a');
+      link.href = url; link.download = 'Lakewood-Commons-LC-Text-Code.gs'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = 'Private script downloaded. Finish setup in the new Google project.';
+    });
+    const review = content.querySelector('[data-cal-inbox-review]');
+    review.addEventListener('toggle', () => { if (review.open && !review.dataset.loaded) { review.dataset.loaded = '1'; loadReview(); } });
+  }
+  async function change(action) {
+    if (saving) return;
+    saving = true; content.querySelectorAll('button').forEach(button => { button.disabled = true; }); status.textContent = 'Saving…';
+    try { await action(); }
+    catch (error) { if (current()) status.textContent = error.message; }
+    finally { saving = false; if (current()) content.querySelectorAll('button').forEach(button => { button.disabled = false; }); }
+  }
+  async function refresh() {
+    if (saving) return;
+    const result = await calendarRequest('/api/email-import'); if (!current()) return;
+    const previous = connection; connection = result.connection;
+    if (previous && previous.enabled === connection.enabled && previous.revision === connection.revision) {
+      content.querySelector('.cal-inbox-summary > strong').textContent = connectionLabel();
+      content.querySelector('[data-cal-inbox-checked]').textContent = date(connection.lastCheckedAt);
+      content.querySelector('[data-cal-inbox-imported]').textContent = connection.importedCount || 0;
+      content.querySelector('[data-cal-inbox-review] > summary').textContent = 'Messages needing review (' + (connection.reviewCount || 0) + ')';
+      if (previous.reviewCount !== connection.reviewCount && content.querySelector('[data-cal-inbox-review]').open) await loadReview();
+    } else { if (previous) script = ''; paint(); }
+    status.textContent = connection.lastCheckedAt ? 'Connection status refreshed.' : 'Finish Google setup to start importing.';
+  }
+  async function loadReview(after = '', append = false) {
+    const list = content.querySelector('[data-cal-inbox-review-list]'); if (!list) return;
+    try {
+      const result = await calendarRequest('/api/email-import/review' + (after ? '?after=' + after : '')); if (!current() || !list.isConnected) return;
+      keepPosition(view.el, () => {
+      if (!append) list.innerHTML = '';
+      for (const message of result.messages) {
+        const card = document.createElement('section'); card.className = 'cal-inbox-review-card'; card.dataset.calInboxReviewId = card.dataset.id = message.digest;
+        card.innerHTML = `<strong>${escText(date(message.receivedAt))}</strong><p>${escText(message.reason)}</p><details class="cal-extra"><summary>Original email</summary><pre dir="auto">${escText(message.text)}</pre><a href="https://mail.google.com/mail/u/${encodeURIComponent('ads@neileich.org')}/#all/${escAttr(message.sourceId)}" target="_blank" rel="noopener noreferrer">Open in Gmail</a></details><form class="cal-form"><label>Notification wording<textarea name="text" rows="4" maxlength="4000" required></textarea></label><div class="cal-form-actions"><button type="submit" class="cal-primary">Post notification</button><button type="button" data-cal-inbox-skip>Skip email</button></div></form>`;
+        async function resolve(action, text) {
+          await change(async () => {
+            const result = await calendarRequest('/api/email-import/review/' + message.digest, { method: 'POST', body: { action, ...(text ? { text } : {}) } });
+            if (!current()) return;
+            keepPosition(view.el, () => {
+              card.remove(); drafts.delete(message.digest); connection.reviewCount = Math.max(0, connection.reviewCount - 1);
+              content.querySelector('[data-cal-inbox-review] > summary').textContent = 'Messages needing review (' + connection.reviewCount + ')';
+              if (result.posted) { connection.importedCount = (connection.importedCount || 0) + 1; content.querySelector('[data-cal-inbox-imported]').textContent = connection.importedCount; }
+            });
+            status.textContent = result.resolved ? 'This email was already handled in another session.' : action === 'post' ? 'Notification posted.' : 'Email skipped.';
+          });
+        }
+        card.querySelector('form').addEventListener('submit', event => { event.preventDefault(); resolve('post', event.currentTarget.elements.text.value); });
+        const field = card.querySelector('textarea'); field.value = drafts.get(message.digest) || '';
+        field.addEventListener('input', () => drafts.set(message.digest, field.value));
+        card.querySelector('[data-cal-inbox-skip]').addEventListener('click', () => { if (confirm('Skip this email without adding a notification?')) resolve('skip'); });
+        list.append(card);
+      }
+      list.querySelector('[data-cal-inbox-more]')?.remove();
+      if (result.nextAfter) {
+        const more = document.createElement('button'); more.type = 'button'; more.dataset.calInboxMore = ''; more.textContent = 'Load more'; more.addEventListener('click', () => loadReview(result.nextAfter, true)); list.append(more);
+      } else if (!list.children.length) list.textContent = 'No messages waiting for review.';
+      });
+    } catch (error) { if (current()) { status.textContent = error.message; content.querySelector('[data-cal-inbox-review]').dataset.loaded = ''; } }
+  }
+  try {
+    const info = await calendarRequest('/api/info'); if (!current()) return;
+    if (!info.emailImport) { status.textContent = 'The email connection is awaiting activation. Shul Messages is ready to use.'; return; }
+    await refresh();
+  } catch (error) { if (current()) status.textContent = error.message; }
+}
+
+// ==== ui/calendar-google.js ====
+async function openCalendarGoogle(dialog, returnedState='') {
+  const view=dialog('<div data-google-content><p role="status">Checking Google Calendar…</p></div>');
+  view.title('Google Calendar');
+  const content=view.el.querySelector('[data-google-content]');
+  const escape=value=>escText(String(value||''));
+  let closed=false;
+  view.el.addEventListener('close',()=>{closed=true;},{once:true});
+  try {
+    const info=await calendarRequest('/api/info');
+    if(!info.googleCalendar) {content.innerHTML='<p>Google Calendar will be available after the shul admin updates the calendar service.</p>';return;}
+    let state;
+    if(returnedState && returnedState!=='cancelled') state=await calendarRequest('/api/google-calendar/complete',{method:'POST',body:{state:returnedState}});
+    else state=await calendarRequest('/api/google-calendar');
+    if(closed)return;
+    function paint(message='') {
+      content.innerHTML=`<p>Keep shul events in a separate <strong>Lakewood Commons</strong> calendar in your Google account. Event titles start with LC ·. You can choose the calendar's color in Google.</p>
+        <p>New events, changes and deletions sync automatically, usually within a few minutes. Your personal appointments stay untouched. Changes made in Google do not update this website.</p>
+        <p>Only saved congregation events sync. Message previews and private admin notes are excluded.</p>
+        <p><a href="/privacy/google-calendar/" target="_blank" rel="noopener">Google Calendar privacy</a></p>
+        ${!state.available?'<p>The shul admin still needs to finish Google setup.</p>':state.connected?`<p><strong>${state.disconnecting?'Turning off sync and removing the shul calendar…':'Google Calendar sync is on'}</strong></p>
+        ${state.lastSyncedAt?`<p>Last synced: ${escape(new Date(state.lastSyncedAt).toLocaleString())}</p>`:''}
+        ${state.disconnecting?'':`<label>Event reminders<select data-google-reminders><option value="0">No reminders</option><option value="10">10 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option><option value="1440">1 day before</option></select></label><p>Google delivers reminders according to your phone and Google settings.</p><button type="button" data-google-save>Save reminders</button><button type="button" data-google-off>Turn off and remove shul calendar</button>`}`:'<p>Google Calendar sync is off.</p><button type="button" class="cal-primary" data-google-connect>Connect Google Calendar</button>'}
+        ${state.disconnecting && state.error.includes('Reconnect')?'<p>Google permission has expired. Remove the Lakewood Commons calendar in Google to stop its existing reminders, then forget this connection here.</p><button type="button" data-google-forget>I removed it in Google. Forget connection.</button>':''}
+        ${state.connected?'<button type="button" data-google-refresh>Refresh connection status</button>':''}
+        <p role="status" aria-live="polite">${escape(message||state.error||(returnedState==='cancelled'?'Google connection cancelled.':''))}</p>`;
+      const select=content.querySelector('[data-google-reminders]');if(select)select.value=String(state.reminders);
+      const action=(selector,work)=>content.querySelector(selector)?.addEventListener('click',async()=>{
+        const buttons=content.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
+        try {await work();}catch(e){if(!closed)paint(e.message);}
+        finally{buttons.forEach(b=>b.disabled=false);}
+      });
+      action('[data-google-connect]',async()=>{
+        const result=await calendarRequest('/api/google-calendar/connect',{method:'POST',body:{}});
+        const target=new URL(result.url);
+        if(target.origin!=='https://accounts.google.com'||target.pathname!=='/o/oauth2/v2/auth')throw Error('Google returned an invalid connection link.');
+        location.assign(target.href);
+      });
+      action('[data-google-save]',async()=>{state=await calendarRequest('/api/google-calendar',{method:'PUT',body:{reminders:Number(select.value)}});if(!closed)paint('Reminder preference saved.');});
+      action('[data-google-off]',async()=>{
+        if(!confirm('Turn off sync and remove the Lakewood Commons calendar and its reminders from Google? Your personal appointments stay untouched.'))return;
+        state=await calendarRequest('/api/google-calendar',{method:'DELETE',body:{}});if(!closed)paint();
+      });
+      action('[data-google-forget]',async()=>{state=await calendarRequest('/api/google-calendar/forget',{method:'POST',body:{}});if(!closed)paint('Connection forgotten.');});
+      action('[data-google-refresh]',async()=>{state=await calendarRequest('/api/google-calendar');if(!closed)paint();});
+    }
+    paint();
+  } catch(e) {if(!closed)content.innerHTML=`<p role="status">${escape(e.message)}</p><p>If Google authorization has been revoked, remove the Lakewood Commons calendar in Google to stop its existing reminders.</p>`;}
+}
+
+// ==== ui/calendar-message-feeds.js ====
+function calendarMessageFeedInstructions(endpoint, key) {
+  return `Lakewood Commons posted messages API\n\nPrivate text link:\n${endpoint}/api/v1/messages.txt?key=${key}\n\nJSON API:\nGET ${endpoint}/api/v1/messages\nAuthorization: Bearer ${key}\n\nOnly posted messages are included, never calendar events or account details.\nThe current week runs Sunday through Shabbos in America/New_York.\nMessages are selected by their Added date, oldest first.\nThe same link automatically moves to the new week on Sunday.\n\nText returns UTF-8 wording with line breaks, separated by a blank line.\nAn empty week returns an empty text response or an empty JSON messages array.\nJSON includes schemaVersion, timezone, week.start, week.end, generatedAt and messages.\nEach message has id, text, postedAt, updatedAt and revision. Text contains no HTML.\nRender with textContent or escaped text. Do not interpret messages as HTML.\n\nPoll about once per minute. After a successful response, replace your saved weekly\nlist so edits, deletions and the new week are reflected. Keep your existing list\non a network error. Treat 401 as a missing, invalid or revoked key, 405 as a wrong\nHTTP method, and 5xx as temporary failure. Retry temporary failures with backoff.\n\nA website backend can keep the key in a server secret and send the Authorization\nheader. Browser requests are supported with CORS. Anyone who has the private\nlink or a browser-visible key can read this week's posted messages.\nIt never grants editing, calendar events, accounts or older weeks.\nKeep the link out of public source and analytics. There is no fixed expiry.\nThe shul administrator can revoke it at Message access > Share messages.\n\nReading this API does not mark messages read or count as a calendar visit.\n`;
+}
+
+async function openCalendarMessageFeeds({ dialog, timeZone }) {
+  let busy = false, issued = null, endpoint = '', links = [];
+  const view = dialog('<p>Share this week’s posted messages with another website. Links are read-only and include no calendar events.</p><p>Weeks run Sunday through Shabbos in New York time. Each link updates automatically and stays active until you revoke it.</p><p role="status" aria-live="polite">Checking availability…</p><div data-cal-feed-content hidden><form class="cal-form"><label>Website name<input name="name" required maxlength="60" autocomplete="off" placeholder="For example, community website"></label><button class="cal-primary" type="submit">Create private link</button></form><div data-cal-feed-issued hidden></div><h3>Shared links</h3><div data-cal-feed-list></div><button type="button" data-cal-feed-refresh>Refresh links</button></div>', {
+    onClose: () => { if (busy) return false; issued = null; return true; },
+  });
+  view.title('Share messages'); view.el.classList.add('cal-inbox-dialog');
+  const status = view.el.querySelector('[role=status]'), content = view.el.querySelector('[data-cal-feed-content]');
+  const form = content.querySelector('form'), list = content.querySelector('[data-cal-feed-list]'), result = content.querySelector('[data-cal-feed-issued]');
+  const current = () => view.el.isConnected;
+  const controls = () => content.querySelectorAll('button,input').forEach(control => { control.disabled = busy; });
+  const date = value => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone }).format(new Date(value));
+  async function copy(value, button, field) {
+    try { await navigator.clipboard.writeText(value); if (current()) button.textContent = 'Copied'; }
+    catch { if (field) { field.focus({ preventScroll: true }); field.select(); } status.textContent = 'Select and copy the text.'; }
+  }
+  function paint() {
+    const keyOpen = result.querySelector('details')?.open || false;
+    keepPosition(view.el, () => {
+      list.innerHTML = links.length ? links.map(link => `<div class="cal-account"><div><strong>${escText(link.name)}</strong><small>Created ${escText(date(link.createdAt))}</small></div><button type="button" data-cal-feed-revoke="${escAttr(link.id)}" aria-label="Revoke link for ${escAttr(link.name)}">Revoke</button></div>`).join('') : '<p>No shared links yet.</p>';
+      list.querySelectorAll('[data-cal-feed-revoke]').forEach(button => button.addEventListener('click', () => {
+        const link = links.find(link => link.id === button.dataset.calFeedRevoke);
+        if (!link || !confirm(`Revoke the link for ${link.name}? That website will stop receiving messages.`)) return;
+        change('DELETE', link.id);
+      }));
+      result.hidden = !issued;
+      result.replaceChildren();
+      if (issued) {
+        result.innerHTML = '<h3>Your private link is ready</h3><p>Copy it now. The key is shown only here until you close this window. Anyone with the link can read this week’s posted messages.</p><label class="cal-form">Text-only link<textarea rows="4" readonly aria-label="Private text-only message link" spellcheck="false"></textarea></label><div class="cal-form-actions"><button type="button" data-cal-feed-copy>Copy link</button><button type="button" data-cal-feed-download>Download API instructions</button></div><details><summary>API key</summary><label class="cal-form">Private API key<textarea rows="3" readonly aria-label="Private messages API key" spellcheck="false"></textarea></label><button type="button" data-cal-feed-key-copy>Copy API key</button></details>';
+        result.querySelector('details').open = keyOpen;
+        const url = endpoint + '/api/v1/messages.txt?key=' + issued.key;
+        const field = result.querySelector('[aria-label="Private text-only message link"]'); field.value = url;
+        const keyField = result.querySelector('[aria-label="Private messages API key"]'); keyField.value = issued.key;
+        result.querySelector('[data-cal-feed-copy]').addEventListener('click', event => copy(url, event.currentTarget, field));
+        result.querySelector('[data-cal-feed-key-copy]').addEventListener('click', event => copy(issued.key, event.currentTarget, keyField));
+        result.querySelector('[data-cal-feed-download]').addEventListener('click', () => {
+          const blob = new Blob([calendarMessageFeedInstructions(endpoint, issued.key)], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'lakewood-commons-messages-api.txt'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+      }
+    });
+    controls();
+  }
+  async function refresh() {
+    if (busy) return; busy = true; controls();
+    try {
+      const response = await calendarRequest('/api/message-feeds'); if (!current()) return;
+      links = response.links; endpoint = response.endpoint;
+      if (issued && !links.some(link => link.id === issued.link.id)) issued = null;
+      paint(); status.textContent = 'Links are up to date.';
+    } catch (error) { if (current()) status.textContent = error.message; }
+    finally { busy = false; if (current()) controls(); }
+  }
+  async function change(method, id) {
+    if (busy) return; busy = true; controls();
+    try {
+      const response = await calendarRequest('/api/message-feeds' + (id ? '/' + id : ''), { method, ...(method === 'POST' ? { body: { name: form.elements.name.value } } : {}) });
+      if (!current()) return;
+      if (method === 'POST') { issued = response; endpoint = response.endpoint; links.push(response.link); form.reset(); }
+      else { links = links.filter(link => link.id !== id); if (issued?.link.id === id) issued = null; }
+      paint(); status.textContent = method === 'POST' ? 'Private link created. Copy it or download the instructions.' : 'Link revoked. Existing messages are unchanged.';
+    } catch (error) { if (current()) status.textContent = error.message; }
+    finally { busy = false; if (current()) controls(); }
+  }
+  form.addEventListener('submit', event => { event.preventDefault(); change('POST'); });
+  content.querySelector('[data-cal-feed-refresh]').addEventListener('click', refresh);
+  try {
+    const info = await calendarRequest('/api/info'); if (!current()) return;
+    if (!info.messageFeeds) { status.textContent = 'Message sharing is awaiting calendar service activation.'; return; }
+    content.hidden = false; await refresh();
+  } catch (error) { if (current()) status.textContent = error.message; }
+}
+
+// ==== ui/calendar-phone-reminders.js ====
+// Retain the existing worker scope so saved phone subscriptions survive the page move.
+const calendarPath = '/admin/calendar/';
+const workerPath = calendarPath + 'phone-reminders.js?v=6';
+const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const browserKey = key => Uint8Array.from(atob(key.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
+const reminderClock = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
+const reminderDateTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' });
+
+async function removePhoneReminder(subscription, mode) {
+  return calendarRequest('/api/phone-reminders', { method: 'DELETE', body: { endpoint: subscription.endpoint, mode }, signal: AbortSignal.timeout(4000) });
+}
+
+async function refreshCalendarPhoneReminderWorker() {
+  if (!supported()) return;
+  const registration = await navigator.serviceWorker.getRegistration(calendarPath);
+  if (registration?.scope === new URL(calendarPath, location.origin).href) await navigator.serviceWorker.register(workerPath);
+}
+
+async function turnOffCalendarPhoneReminders() {
+  if (!supported()) return;
+  const registration = await navigator.serviceWorker.getRegistration(calendarPath);
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) return;
+  try { await removePhoneReminder(subscription, 'all'); }
+  finally { await subscription.unsubscribe(); }
+}
+
+function reminderRow(id, label) {
+  return `<div class="cal-reminder-row" data-reminder-rule="${id}">
+    <div class="cal-reminder-time"><label for="cal-reminder-${id}">${label}</label><input id="cal-reminder-${id}" name="time" type="time" required></div>
+    <details class="cal-extra cal-reminder-details"><summary></summary><div class="cal-form-row">
+      <label>Weekday reminder<select name="day"><option value="day-of">Day of the simcha</option><option value="day-before">Day before the simcha</option></select></label>
+      <label>Friday time (optional)<input name="fridayTime" type="time"></label>
+    </div></details>
+  </div>`;
+}
+
+function showReminderSchedule(container, endpoint, initial, onSaved) {
+  container.innerHTML = `<form class="cal-form cal-reminder-schedule" aria-label="Reminder times">
+    <label class="cal-reminder-toggle">All the same<input type="checkbox" name="sameTime" role="switch" aria-controls="cal-reminder-shared cal-reminder-categories"><span aria-hidden="true" class="cal-reminder-track"></span></label>
+    <p class="cal-form-note">Times are New York time. Shabbos simchos use Friday.</p>
+    <fieldset id="cal-reminder-shared" aria-label="All simcha categories">${reminderRow('all', 'Reminder time')}</fieldset>
+    <fieldset id="cal-reminder-categories" aria-label="Simcha categories">${CALENDAR_REMINDER_TYPES.map(type => reminderRow(type.id, type.label)).join('')}</fieldset>
+    <button class="cal-primary" type="submit">Save reminder times</button><p role="status" aria-live="polite"></p>
+  </form>`;
+  let schedule = initial, sharedEdited = false;
+  const edited = new Set(Object.keys(initial.categories));
+  const form = container.querySelector('form'), mode = form.elements.sameTime;
+  const shared = form.querySelector('#cal-reminder-shared'), categories = form.querySelector('#cal-reminder-categories');
+  const status = form.querySelector('[role=status]'), save = form.querySelector('[type=submit]');
+  const rows = Object.fromEntries([...form.querySelectorAll('[data-reminder-rule]')].map(row => [row.dataset.reminderRule, {
+    day: row.querySelector('select'), time: row.querySelector('[name=time]'), fridayTime: row.querySelector('[name=fridayTime]'), summary: row.querySelector('summary'),
+  }]));
+  const readRule = ({ day, time, fridayTime }) => ({ day: day.value, time: time.value, fridayTime: fridayTime.value });
+  function summarize({ day, fridayTime, summary }) {
+    const friday = fridayTime.value && reminderClock.format(new Date(`2000-01-01T${fridayTime.value}:00Z`));
+    summary.textContent = `${day.value === 'day-before' ? 'Day before' : 'Day of'}${friday ? ` · Friday ${friday}` : ''}`;
+  }
+  function fillRule(row, rule) {
+    row.day.value = rule.day; row.time.value = rule.time; row.fridayTime.value = rule.fridayTime;
+    summarize(row);
+  }
+  function displayMode() {
+    shared.disabled = shared.hidden = !mode.checked;
+    categories.disabled = categories.hidden = mode.checked;
+    const standard = readRule(rows.all);
+    if (!mode.checked) for (const type of CALENDAR_REMINDER_TYPES) {
+      if (!edited.has(type.id)) fillRule(rows[type.id], standard.time ? standard : schedule.standard || DEFAULT_CALENDAR_REMINDER_RULE);
+    }
+  }
+  mode.checked = initial.sameTime ?? !edited.size;
+  fillRule(rows.all, initial.standard || DEFAULT_CALENDAR_REMINDER_RULE);
+  for (const type of CALENDAR_REMINDER_TYPES) fillRule(rows[type.id], initial.categories[type.id] || initial.standard || DEFAULT_CALENDAR_REMINDER_RULE);
+  displayMode();
+  mode.addEventListener('change', displayMode);
+  form.addEventListener('input', event => {
+    status.textContent = '';
+    const id = event.target.closest('[data-reminder-rule]')?.dataset.reminderRule;
+    if (!id) return;
+    if (id === 'all') sharedEdited = true;
+    else edited.add(id);
+    summarize(rows[id]);
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const sameTime = mode.checked, standard = readRule(rows.all);
+    const updated = { revision: schedule.revision, sameTime,
+      standard: sameTime || sharedEdited && standard.time ? standard : schedule.standard,
+      categories: sameTime ? schedule.categories : Object.fromEntries([...edited].map(id => [id, readRule(rows[id])])),
+    };
+    save.disabled = mode.disabled = shared.disabled = categories.disabled = true;
+    status.textContent = 'Saving…';
+    try {
+      const result = await calendarRequest('/api/phone-reminders/schedule', { method: 'PUT', body: { endpoint, schedule: updated } });
+      schedule = result.schedule;
+      onSaved(result);
+      status.textContent = 'Reminder times saved for this phone.';
+    } catch (error) { status.textContent = error.message; }
+    finally {
+      save.disabled = mode.disabled = false;
+      displayMode();
+    }
+  });
+}
+
+function installHelp() {
+  return `<details class="cal-install-help"><summary>How to add this as an app</summary>
+    <div class="cal-install-devices" role="group" aria-label="Your phone"><button type="button" data-install-device="apple" aria-pressed="false">iPhone / iPad</button><button type="button" data-install-device="android" aria-pressed="false">Android</button></div>
+    <div class="cal-install-browser-fallback" data-install-browser-fallback hidden><p class="cal-form-note" data-install-browser-status role="status"></p><button type="button" data-install-copy>Copy link</button><input type="text" readonly aria-label="Shul website link" data-install-url hidden></div>
+    <div data-install-steps="apple" hidden><ol>
+      <li>Open the <a href="/" target="_top">main page</a> in <a href="/" target="_top" rel="noreferrer" data-install-browser="safari">Safari</a>.</li>
+      <li>Tap <strong>Share</strong> (the square with an upward arrow). If you don’t see it, tap <strong>•••</strong>, then <strong>Share</strong>.</li>
+      <li>Scroll down and tap <strong>Add to Home Screen</strong>. If it’s missing, tap <strong>Edit Actions</strong> to add it.</li>
+      <li>If <strong>Open as Web App</strong> appears, turn it on. Tap <strong>Add</strong>.</li>
+      <li>Open the shul icon on your Home Screen. Tap <strong>Shul Updates</strong>, sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
+    </ol><p class="cal-form-note">iPhone and iPad alerts need iOS / iPadOS 16.4 or later. If you opened this inside another app, use its menu to open it in Safari first.</p></div>
+    <div data-install-steps="android" hidden><ol>
+      <li>Open the <a href="/" target="_top">main page</a> in <a href="/" target="_top" rel="noreferrer" data-install-browser="chrome">Chrome</a>.</li>
+      <li>Tap the <strong>⋮</strong> menu at the top right.</li>
+      <li>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>, then confirm <strong>Install</strong> or <strong>Add</strong>.</li>
+      <li>Open the shul icon on your Home Screen or in your apps. Tap <strong>Shul Updates</strong>, sign in if asked, then tap <strong>Phone alerts</strong> → <strong>Turn on message alerts</strong> → <strong>Allow</strong>.</li>
+    </ol><p class="cal-form-note">If Chrome shows Create shortcut, that adds a Home Screen shortcut. For alerts, open it in Chrome.</p></div>
+  </details>`;
+}
+
+function wireInstallHelp(view) {
+  // Pass only the public app address to another browser, never account links or tokens.
+  const app = new URL('/', location.origin), ua = navigator.userAgent;
+  const apple = /iPhone|iPad|iPod/i.test(ua) || /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  const appleVersion = Number(/(?:CPU(?: iPhone)? OS|iPhone OS) (\d+)/i.exec(ua)?.[1] || (apple ? /Version\/(\d+)/.exec(ua)?.[1] : 0));
+  const fallback = view.querySelector('[data-install-browser-fallback]'), status = view.querySelector('[data-install-browser-status]'), copy = view.querySelector('[data-install-copy]'), address = view.querySelector('[data-install-url]');
+  let browser = '';
+  function showDevice(device) {
+    fallback.hidden = address.hidden = true; copy.textContent = 'Copy link';
+    view.querySelectorAll('[data-install-device]').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.installDevice === device)));
+    view.querySelectorAll('[data-install-steps]').forEach(item => { item.hidden = item.dataset.installSteps !== device; });
+  }
+  showDevice(/Android/i.test(ua) ? 'android' : 'apple');
+  view.querySelectorAll('[data-install-device]').forEach(item => item.addEventListener('click',() => showDevice(item.dataset.installDevice)));
+  view.querySelectorAll('[data-install-browser]').forEach(link => {
+    const chrome = link.dataset.installBrowser === 'chrome';
+    let href = app.href;
+    if (chrome && /Android/i.test(ua)) href = `intent://${app.host}${app.pathname}#Intent;scheme=${app.protocol.slice(0,-1)};package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(app.href)};end`;
+    else if (chrome && apple) href = app.href.replace(/^http(s?):/,(_, secure) => secure ? 'googlechromes:' : 'googlechrome:');
+    else if (!chrome && app.protocol === 'https:' && (apple && (!appleVersion || appleVersion >= 17) || !apple && /Macintosh/i.test(ua))) href = app.href.replace(/^https:/,'x-safari-https:');
+    link.href = href;
+    link.addEventListener('click',() => {
+      browser = chrome ? 'Chrome' : 'Safari'; fallback.hidden = false; address.hidden = true; copy.textContent = 'Copy link';
+      const native = href !== app.href;
+      status.textContent = native ? `If ${browser} doesn’t open, copy the link and paste it into ${browser}.` : `Copy the link, then paste it into ${browser}.`;
+      // Keep the browser handoff on this explicit tap; timers lose the user gesture.
+    });
+  });
+  copy.addEventListener('click',async () => {
+    copy.textContent = 'Copy link'; address.hidden = true;
+    if (await copyToClipboard(app.href)) { copy.textContent = 'Copied'; status.textContent = `Paste the link into ${browser}.`; return; }
+    address.value = app.href; address.hidden = false;
+    address.focus(); address.select(); address.setSelectionRange(0,app.href.length);
+    status.textContent = `Copy this selected link and paste it into ${browser}.`;
+  });
+}
+
+async function openCalendarPhoneReminders(dialog, publicKey, schedules = false, mode = 'simcha') {
+  const messages = mode === 'messages', setting = messages ? 'message alerts' : 'phone reminders';
+  const description = messages ? 'Get a notification on this phone when the Shul posts a new message. Sound follows your phone’s notification settings.'
+    : schedules ? 'Get phone alerts for simchos. The default is 9:00 a.m. New York time, on the day of the simcha or on Friday for Shabbos. These settings apply to this device.' : 'Get a phone notification at 9:00 a.m. New York time on mornings when a simcha reminder is scheduled. This setting applies to this device.';
+  const view = dialog(`<div class="cal-form"><div data-reminder-schedule hidden></div><p data-reminder-description>${description}</p>
+    <div data-reminder-delivery hidden><p data-reminder-next class="cal-form-note"></p><p data-reminder-last class="cal-form-note" hidden></p></div>
+    <button type="button" data-reminder-test hidden>Send test alert</button><button type="button" class="cal-primary" disabled>Turn on ${setting}</button><p role="status" aria-live="polite"></p>${messages ? installHelp() : ''}</div>`);
+  view.title(messages ? 'Message alerts' : 'Phone reminders');
+  const status = view.el.querySelector('[role=status]'), button = view.el.querySelector('.cal-primary');
+  const test = view.el.querySelector('[data-reminder-test]'), delivery = view.el.querySelector('[data-reminder-delivery]');
+  if (messages) wireInstallHelp(view.el);
+  if (!supported()) {
+    status.textContent = 'Add the shul website to your Home Screen and open its icon. Then choose Shul Updates to turn on alerts. Use Safari on iPhone or iPad, or Chrome on Android.';
+    return;
+  }
+  try {
+    const registered = await navigator.serviceWorker.register(workerPath);
+    const update = registered.installing || registered.waiting;
+    if (update) await new Promise(resolve => {
+      const check = () => {
+        if (update.state !== 'activated' && update.state !== 'redundant') return;
+        update.removeEventListener('statechange', check); resolve();
+      };
+      update.addEventListener('statechange', check); check();
+    });
+    if (!registered.active) throw new Error('The phone-alert service could not start. Close this panel and try again.');
+    const registration = registered;
+    let subscription = await registration.pushManager.getSubscription();
+    const current = subscription && await calendarRequest('/api/phone-reminders/status', { method: 'POST', body: { endpoint: subscription.endpoint } });
+    const key = browserKey(publicKey), existingKey = subscription?.options?.applicationServerKey;
+    const wrongKey = existingKey && new Uint8Array(existingKey).toString() !== key.toString();
+    let enabled = !!(messages ? current?.messageAlerts : current?.enabled) && !wrongKey;
+    let previousEndpoint = wrongKey || !(current?.registered ?? current?.enabled) ? subscription?.endpoint : undefined;
+    if (!view.el.isConnected) return;
+    const scheduleForm = view.el.querySelector('[data-reminder-schedule]');
+    function paintDelivery(result) {
+      const next = delivery.querySelector('[data-reminder-next]'), last = delivery.querySelector('[data-reminder-last]');
+      next.textContent = result.nextAt ? `Next alert for this phone: ${reminderDateTime.format(result.nextAt)} (New York time).` : 'No upcoming simcha alerts are scheduled for this phone.';
+      if (!result.lastDelivery) return;
+      const { at, status } = result.lastDelivery;
+      last.textContent = `Last scheduled alert: ${reminderDateTime.format(at)} (New York time). ${status >= 200 && status < 300 ? 'Accepted by the notification service.' : status ? `Notification service returned HTTP ${status}.` : 'Could not reach the notification service.'}`;
+      last.hidden = false;
+    }
+    if (enabled) {
+      if (!messages) paintDelivery(current);
+      if (schedules && current.schedule) showReminderSchedule(scheduleForm, subscription.endpoint, current.schedule, paintDelivery);
+    }
+    function paint(message = '') {
+      scheduleForm.hidden = !scheduleForm.hasChildNodes();
+      view.el.querySelector('[data-reminder-description]').hidden = !scheduleForm.hidden;
+      test.hidden = !enabled;
+      delivery.hidden = messages || !enabled;
+      button.classList.toggle('cal-primary', scheduleForm.hidden);
+      button.textContent = enabled ? `Turn off ${setting}` : previousEndpoint ? `Reconnect ${setting}` : `Turn on ${setting}`;
+      button.disabled = false;
+      status.textContent = message || (Notification.permission === 'denied' ? 'Your browser reports that notifications for this site are blocked.' : enabled ? `${messages ? 'Message alerts' : 'Phone reminders'} are on for this device.` : previousEndpoint ? 'Reconnect to get alerts on this phone.' : '');
+    }
+    paint();
+    button.addEventListener('click', async () => {
+      button.disabled = test.disabled = true;
+      let failure = `Couldn’t turn off ${setting}.`;
+      try {
+        if (enabled) {
+          status.textContent = `Turning off ${setting}…`;
+          const result = await removePhoneReminder(subscription, mode);
+          enabled = false;
+          scheduleForm.replaceChildren();
+          delivery.querySelector('[data-reminder-last]').hidden = true;
+          if (!result.registered) try { await subscription.unsubscribe(); subscription = null; } catch { /* The server has already turned off alerts. */ }
+        } else {
+          if (Notification.permission !== 'granted') {
+            failure = 'Couldn’t request notification permission.';
+            status.textContent = 'Waiting for notification permission. Choose Allow if your browser asks.';
+            const permission = await Notification.requestPermission();
+            if (!view.el.isConnected) return;
+            if (permission !== 'granted') {
+              paint(permission === 'denied'
+                ? 'The browser still blocks notifications. Reset this site’s notification permission in your browser, then try again.'
+                : `Notification permission is still pending. Tap Turn on ${setting} and choose Allow when your browser asks.`);
+              return;
+            }
+            if ((!subscription || previousEndpoint) && navigator.userActivation?.isActive === false) {
+              paint(`Notifications are allowed. Tap ${button.textContent} once more to finish.`);
+              return;
+            }
+          }
+          failure = 'The browser couldn’t register this phone for notifications.';
+          status.textContent = `Registering this phone for ${setting}…`;
+          if (subscription && subscription.endpoint === previousEndpoint) {
+            await subscription.unsubscribe(); subscription = null;
+            if (navigator.userActivation?.isActive === false) {
+              paint(`Tap Reconnect ${setting} once more to finish.`);
+              return;
+            }
+          }
+          subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+          failure = `The shul couldn’t save ${setting} for this phone.`;
+          const result = await calendarRequest('/api/phone-reminders', { method: 'PUT', body: { mode, subscription: subscription.toJSON(), ...(previousEndpoint ? { previousEndpoint } : {}) } });
+          enabled = messages ? result.messageAlerts : result.enabled;
+          previousEndpoint = undefined;
+          if (!messages) paintDelivery(result);
+          if (schedules && enabled && result.schedule) showReminderSchedule(scheduleForm, subscription.endpoint, result.schedule, paintDelivery);
+        }
+        paint();
+      } catch (error) { paint(`${failure} ${error.message || ''}`.trim()); }
+      finally { test.disabled = false; }
+    });
+    test.addEventListener('click', async () => {
+      if (Notification.permission !== 'granted') {
+        paint('Allow shul notifications in this browser before sending a test alert.');
+        return;
+      }
+      test.disabled = button.disabled = true;
+      status.textContent = 'Sending a test alert…';
+      try {
+        const result = await calendarRequest('/api/phone-reminders/test', { method: 'POST', body: { endpoint: subscription.endpoint, mode } });
+        if (result.expired) {
+          previousEndpoint = subscription.endpoint; enabled = false;
+          scheduleForm.replaceChildren();
+          delivery.querySelector('[data-reminder-last]').hidden = true;
+          paint(`The notification service says this registration expired. Tap Reconnect ${setting}.`);
+        } else if (result.accepted) paint('Test alert accepted. Check this phone’s notifications.');
+        else if (result.status === 404 || result.status === 410) paint('The new registration is still getting ready. Try again in a minute.');
+        else paint(result.status ? `The notification service rejected the test alert (HTTP ${result.status}).` : 'Could not reach the notification service. Try again.');
+      } catch (error) { paint(error.message); }
+      finally { test.disabled = false; }
+    });
+  } catch (error) { status.textContent = error.message; }
+}
+
+// ==== ui/calendar-simcha-import.js ====
+async function openCalendarSimchaImport({dialog,onSaved}) {
+  let busy=false;
+  const view=dialog('<p>New simcha messages with clear dates become calendar events automatically. Dates use the original message time in New York. Unclear information and possible duplicates appear here for review.</p><button type="button" data-simcha-scan>Process existing messages</button><p role="status" aria-live="polite"></p><div data-simcha-reviews></div>',{onClose:()=>!busy});
+  view.title('Simchos from messages');
+  const status=view.el.querySelector('[role=status]'),host=view.el.querySelector('[data-simcha-reviews]'),scan=view.el.querySelector('[data-simcha-scan]');
+  const active=()=>view.el.isConnected;
+  async function load(){
+    const data=await calendarRequest('/api/simcha-import');if(!active())return;
+    status.textContent=`${data.added} messages added to the calendar. ${data.duplicates} duplicates avoided. ${data.reviewCount ?? data.review.length} to review.`;
+    host.innerHTML=data.review.map(record=>{
+      const proposed=record.proposal||{},type=proposed.type||record.type;
+      return `<section class="cal-announcement-message" data-simcha-source="${escAttr(record.messageId)}"><p><strong>Needs review</strong>: ${escText(record.reason)}</p><p dir="auto" style="white-space:pre-wrap">${escText(record.text)}</p>${record.eventId?'<p>This message is linked to an existing event. Correct that event on the calendar, then mark this review done.</p>':`<form class="cal-form"><label>Event title<input name="title" required maxlength="160" value="${escAttr(proposed.title||record.text.split('\n')[0].slice(0,160))}"></label><label>Type<select name="type">${[...CALENDAR_TYPES,...CALENDAR_LEGACY_TYPES].map(item=>`<option value="${item.id}" ${type===item.id?'selected':''}>${escText(item.label)}</option>`).join('')}</select></label><label>Custom category<input name="customCategory" maxlength="60" value="${escAttr(proposed.customCategory||'')}"></label><label>Date<input name="date" type="date" required value="${escAttr(proposed.date||'')}"></label><label>Time, if known<input name="time" type="time" value="${escAttr(proposed.time||'')}"></label><label>Details<textarea name="details" rows="5" maxlength="4364" required>${escText(proposed.details||record.text)}</textarea></label><label><input type="checkbox" name="keepReview">This message has more simchos to add</label><button class="cal-primary" type="submit">Add event</button></form>`}<button type="button" data-simcha-skip>Mark reviewed without adding</button><p role="status" data-simcha-status></p></section>`;
+    }).join('')||'<p>No simcha messages need review.</p>';
+    for(const record of data.review){
+      const row=[...host.querySelectorAll('[data-simcha-source]')].find(el=>el.dataset.simchaSource===record.messageId);
+      let operationId=crypto.randomUUID();
+      const save=async(decision,event,keepReview=false)=>{
+        if(busy)return;busy=true;
+        row.querySelectorAll('button').forEach(button=>button.disabled=true);
+        try{
+          await calendarRequest('/api/simcha-import/'+encodeURIComponent(record.messageId),{method:'POST',body:{decision,event,revision:record.revision,operationId,keepReview}});
+          operationId=crypto.randomUUID();await onSaved?.();await load();
+        }catch(error){if(active())row.querySelector('[data-simcha-status]').textContent=error.message;}
+        finally{busy=false;if(active())row.querySelectorAll('button').forEach(button=>button.disabled=false);}
+      };
+      row.querySelector('[data-simcha-skip]').addEventListener('click',()=>save('skip'));
+      row.querySelector('form')?.addEventListener('submit',e=>{
+        e.preventDefault();const form=e.currentTarget,f=new FormData(form);
+        save('add',{title:f.get('title'),type:f.get('type'),customCategory:f.get('customCategory'),date:f.get('date'),time:f.get('time'),details:f.get('details')},f.get('keepReview')==='on');
+      });
+    }
+  }
+  scan.addEventListener('click',async()=>{
+    if(busy)return;busy=true;scan.disabled=true;
+    try{
+      let after=null,total=0;
+      do{
+        const result=await calendarRequest('/api/simcha-import/scan',{method:'POST',body:{after}});total+=result.processed;after=result.next;
+        if(!active())return;status.textContent=`Checked ${total} messages…`;
+      }while(after);
+      await onSaved?.();await load();
+    }catch(error){if(active())status.textContent=error.message;}
+    finally{busy=false;scan.disabled=false;}
+  });
+  try{
+    const info=await calendarRequest('/api/info');if(!active())return;
+    if(!info.simchaImport){scan.disabled=true;status.textContent='Automatic simcha events need a calendar service update before they can be activated.';return;}
+    await load();
+  }catch(error){if(active())status.textContent=error.message;}
+}
+
+// ==== ui/calendar-sms-import.js ====
+async function openCalendarSmsImport({ dialog, timeZone }) {
+  let connection, key = '', saving = false;
+  const view = dialog('<p>Post incoming Shul SMS messages to the existing Announcements feed.</p><p role="status" aria-live="polite">Checking connection…</p><div data-cal-sms-content></div>', {
+    onClose: () => { if (saving) return false; key = ''; return true; },
+  });
+  view.title('Shul SMS connection'); view.el.classList.add('cal-inbox-dialog');
+  const status = view.el.querySelector('[role=status]'), content = view.el.querySelector('[data-cal-sms-content]');
+  const current = () => view.el.isConnected;
+  const date = value => value ? new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)) : 'Not yet';
+  function paint() {
+    keepPosition(view.el, () => {
+      content.innerHTML = `<div class="cal-inbox-summary"><strong>${!connection.enabled ? 'Not connected' : connection.lastCheckedAt ? 'Connected' : 'Waiting for Shul SMS setup'}</strong><dl><div><dt>Last checked</dt><dd>${escText(date(connection.lastCheckedAt))}</dd></div><div><dt>SMS announcements imported</dt><dd>${connection.importedCount || 0}</dd></div></dl></div>
+        <p>Each new SMS from your allowed sender becomes an announcement with its original wording. English, Hebrew, quotes and line breaks are kept. Duplicate retries never replace an edited or deleted post.</p>
+        <div class="cal-form-actions"><button type="button" class="cal-primary" data-cal-sms-create>${connection.enabled ? 'Replace connection key' : 'Create connection key'}</button><button type="button" data-cal-sms-refresh>Refresh connection</button></div>
+        <div data-cal-sms-key ${key ? '' : 'hidden'}><h3>Finish in Shul SMS</h3><ol><li>Copy the private key below.</li><li>Open <a href="https://shul-signs-inbox.cheskyshain.chatgpt.site" target="_blank" rel="noopener noreferrer">Shul SMS</a>, then choose Announcements.</li><li>Paste the key and choose Connect announcements.</li></ol><label class="cal-form">Private connection key<textarea readonly rows="3" aria-label="Private SMS connection key" autocomplete="off" spellcheck="false"></textarea></label><button type="button" data-cal-sms-copy>Copy private key</button><p class="cal-form-note">The key is shown only in this session. Keep it private. Replacing it disables the previous key. Your calendar password is never shared with Tasker.</p></div>
+        ${connection.enabled ? '<button type="button" data-cal-sms-disable>Disconnect Shul SMS</button>' : ''}`;
+      if (key) content.querySelector('[aria-label="Private SMS connection key"]').value = key;
+      content.querySelector('[data-cal-sms-refresh]').addEventListener('click', refresh);
+      content.querySelector('[data-cal-sms-create]').addEventListener('click', () => {
+        if (connection.enabled && !confirm('Replace the SMS connection key? The previous key will stop working.')) return;
+        change('POST');
+      });
+      content.querySelector('[data-cal-sms-disable]')?.addEventListener('click', () => {
+        if (confirm('Stop importing SMS announcements? Existing posts will stay.')) change('DELETE');
+      });
+      content.querySelector('[data-cal-sms-copy]')?.addEventListener('click', async event => {
+        try { await navigator.clipboard.writeText(key); event.target.textContent = 'Copied'; }
+        catch { const field = content.querySelector('textarea'); field.focus(); field.select(); status.textContent = 'Select and copy the private key.'; }
+      });
+    });
+  }
+  async function refresh() {
+    if (saving) return;
+    try { const result = await calendarRequest('/api/sms-import'); if (!current()) return; if (connection && result.connection.revision !== connection.revision) key = ''; connection = result.connection; paint(); status.textContent = connection.lastCheckedAt ? 'Connection status refreshed.' : 'Finish setup in Shul SMS to start posting.'; }
+    catch (error) { if (current()) status.textContent = error.message; }
+  }
+  async function change(method) {
+    if (saving) return; saving = true; content.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    try {
+      const result = await calendarRequest('/api/sms-import', { method, body: { revision: connection.revision } });
+      if (!current()) return; connection = result.connection; key = result.key || ''; paint(); status.textContent = key ? 'Private key ready. Finish setup in Shul SMS.' : 'Shul SMS disconnected.';
+    } catch (error) { if (current()) status.textContent = error.message; }
+    finally { saving = false; if (current()) content.querySelectorAll('button').forEach(button => { button.disabled = false; }); }
+  }
+  try { const info = await calendarRequest('/api/info'); if (!current()) return; if (!info.smsImport) { status.textContent = 'The SMS connection is awaiting calendar service activation.'; return; } await refresh(); }
+  catch (error) { if (current()) status.textContent = error.message; }
+}
+
+// ==== ui/pull-refresh.js ====
+/** Downward pulls start only at the active view's top. Horizontal calendar swipes pass through. */
+function wirePullRefresh(root, { canPull, refresh }) {
+  const status = document.createElement('span');
+  status.className = 'cal-updates-pull'; status.hidden = true;
+  status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  root.append(status);
+  let gesture = null, suppressUntil = 0;
+  const clear = () => { gesture = null; status.hidden = true; };
+  const start = event => {
+    clear();
+    if (event.touches.length !== 1 || !canPull() || event.target.closest('input,textarea,select,[contenteditable]')) return;
+    const touch = event.touches[0];
+    gesture = { x: touch.clientX, y: touch.clientY, pulling: false, distance: 0 };
+  };
+  const move = event => {
+    if (!gesture) return;
+    if (event.touches.length !== 1 || !canPull()) { clear(); return; }
+    const touch = event.touches[0], x = touch.clientX - gesture.x, y = touch.clientY - gesture.y;
+    if (!gesture.pulling) {
+      if (Math.abs(x) > 10 && Math.abs(x) >= Math.abs(y) || y < -10) { clear(); return; }
+      if (y < 12 || y <= Math.abs(x) * 1.25) return;
+      gesture.pulling = true;
+    }
+    if (event.cancelable) event.preventDefault();
+    gesture.distance = Math.max(0, y);
+    const ready = gesture.distance >= 64;
+    status.hidden = false;
+    const label = ready ? 'Release to refresh' : 'Pull to refresh';
+    if (status.textContent !== label) status.textContent = label;
+    status.classList.toggle('is-ready', ready);
+  };
+  const end = () => {
+    const pull = gesture; gesture = null;
+    if (pull?.pulling) suppressUntil = performance.now() + 500;
+    if (pull?.pulling && pull.distance >= 64 && canPull()) {
+      status.textContent = 'Refreshing…';
+      if (refresh() === false) status.hidden = true;
+    } else status.hidden = true;
+  };
+  const click = event => {
+    if (performance.now() < suppressUntil) { event.preventDefault(); event.stopPropagation(); }
+  };
+  root.addEventListener('touchstart', start, { passive: true });
+  root.addEventListener('touchmove', move, { passive: false });
+  root.addEventListener('touchend', end, { passive: true });
+  root.addEventListener('touchcancel', clear, { passive: true });
+  root.addEventListener('click', click, true);
+  return () => {
+    clear(); status.remove();
+    root.removeEventListener('touchstart', start); root.removeEventListener('touchmove', move);
+    root.removeEventListener('touchend', end); root.removeEventListener('touchcancel', clear);
+    root.removeEventListener('click', click, true);
+  };
+}
+
+// ==== ui/calendar-view.js ====
+let calendarAnalyticsOpened = false;
+let calendarDialogCount = 0;
+
+const calEscape = value => escText(String(value ?? ''));
+const calFullDate = iso => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso + 'T12:00:00Z'));
+
+// The same view is used by the main admin and the restricted calendar account page.
+// With no service configured, only the main admin gets a clearly labelled device preview.
+function renderCalendar(host, settings, tables, { standalone = false, management = '', setupToken = '', inviteToken = '', congregationPreview = false, reminderDate = '', reminderEventId = '', reminderPost = false, openMessages = false, googleReturnState = '', messagesOnly = true, updates = false, initialTab = 'messages', onPageTitle = null } = {}) {
+  let container = host, updatesShell = null, stopUpdatesPull = null, unreadStatus = { unread: 0, unavailable: false };
+  let tablesRequest = null;
+  const calendarTables = () => tables ? Promise.resolve(tables) : tablesRequest || (tablesRequest = loadTables().then(value => tables = value).finally(() => { tablesRequest = null; }));
+  const focused = standalone && ['calendar','messages'].includes(management);
+  if (focused) { messagesOnly = management === 'messages'; openMessages = false; }
+  else if (updates) messagesOnly = openMessages || !(initialTab === 'calendar' || reminderDate || googleReturnState);
+  // The public tabs are the real reading experience for everyone, including owners.
+  // My tools chooses the management context; stored server grants still authorize it.
+  const congregation = standalone && (congregationPreview || !management);
+  const areaName = updates ? 'Shul Updates' : 'Shul Messages';
+  let messageEvents = [], simchaReview = [], messageEventError = '';
+  const eventMessages = new Map();
+  let googleAvailable = true, automaticCalendar = false;
+  const googleButton = () => endpoint && user && googleAvailable && allowed('calendar') && !previewing() ? '<button type="button" data-cal-google>Google Calendar</button>' : '';
+  async function loadMessageEvents(number) {
+    if(!endpoint || !user || !automaticCalendar) return;
+    const messages = [], seen = new Set(); let cursor = null;
+    try {
+      for(let page=0;page<50;page++){
+        const value = await calendarRequest('/api/announcements?view=congregation'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
+        if(disposed || number !== requestNumber) return;
+        for(const message of value.messages || []) if(!seen.has(message.id)){seen.add(message.id);messages.push(message);}
+        if(!value.nextCursor) break;
+        if(value.nextCursor===cursor) throw Error('The message list changed. Refresh the calendar.');
+        cursor=value.nextCursor;
+        if(page===49) throw Error('There are too many messages to load at once.');
+      }
+      const result=simchaMessagePreview(messages,events);
+      messageEvents=result.events;simchaReview=result.review;messageEventError='';
+      eventMessages.clear();
+      for (const message of messages) {
+        const proposal = simchaFromMessage(message)?.event;
+        if (!proposal) continue;
+        const event = [...events, ...messageEvents].find(event => simchaRelation(event, proposal) === 'same');
+        if (event) eventMessages.set(event.id, message.id);
+      }
+    }catch(error){if(disposed||number!==requestNumber)return;messageEvents=[];simchaReview=[];if(error.status===401)throw error;messageEventError=error.message;}
+  }
+  let today = calendarISO(shulNow(new Date(), settings).serial);
+  let preferredDay = Number(today.slice(8));
+  let month = today.slice(0, 7), selected = today, events = [], endpoint = '', user = null, previewRole = congregationPreview ? 'viewer' : 'owner';
+  let reminderPublicKey = '', reminderSchedules = false, eventAudienceDetails = false, messageAlerts = false;
+  let disposed = false, requestNumber = 0, busy = false, examples = false, storageError = '', loadError = '', note = '', registering = false;
+  let sessionToken = '';
+  const preparedRememberedToken = document.prerendering ? rememberedCalendarSession()?.token : '';
+  const readerCache = new Map(), readerPending = new Map();
+  let cacheEpoch = 0, swipe = null, swipeFrame = 0, suppressClickUntil = 0;
+  const wheel = { last: 0, distance: 0, moved: false };
+  const dialogs = new Set();
+  const announcements = createCalendarAnnouncements({ dialog, timeZone: settings.timezone.id,
+    isActive: () => toolPageIsActive() && (!updates || messagesOnly),
+    onUnreadChange: value => { unreadStatus = value; paintUpdatesUnread(); },
+    eventLink: updates ? message => {
+      const event = automaticCalendar ? simchaFromMessage(message)?.event : null;
+      if (!event || !dateAllowed(event.date)) return '';
+      const label = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(event.date + 'T12:00:00Z'));
+      return `<button type="button" class="cal-message-event" data-cal-message-event="${escAttr(message.id)}"><span aria-hidden="true">▦</span>${calEscape(label)} <span aria-hidden="true">↗</span></button>`;
+    } : null,
+    openEvent: async message => {
+      const event = automaticCalendar ? simchaFromMessage(message)?.event : null;
+      if (!event || !dateAllowed(event.date)) return;
+      selected = event.date; month = selected.slice(0, 7); preferredDay = Number(selected.slice(8));
+      await switchUpdatesTab('calendar');
+      if (!disposed && user && !messagesOnly && selected === event.date) openDay(event.date);
+    },
+    messageAlertsAvailable: () => phoneRemindersAvailable() && messageAlerts && !previewing(),
+    openMessageAlerts: () => openCalendarPhoneReminders(dialog, reminderPublicKey, false, 'messages'),
+    onSessionExpired: message => {
+      calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(message);
+    },
+  });
+
+  function paintUpdatesUnread() {
+    const badge = updatesShell?.querySelector('[data-updates-unread]');
+    if (!badge) return;
+    badge.textContent = unreadStatus.unavailable ? '!' : unreadStatus.unread;
+    badge.hidden = !unreadStatus.unavailable && !unreadStatus.unread;
+    updatesShell.querySelector('[data-updates-tab="messages"]').setAttribute('aria-label', unreadStatus.unavailable ? 'Messages, unread count unavailable' : unreadStatus.unread ? `Messages, ${unreadStatus.unread} unread` : 'Messages');
+  }
+  function ensureUpdatesShell() {
+    if (!updates || !user) return;
+    onPageTitle?.(focused ? 'Manage ' + management : messagesOnly ? 'Messages' : 'Calendar');
+    if (!updatesShell?.isConnected) {
+      stopUpdatesPull?.();
+      host.classList.add('cal-updates');
+      host.innerHTML = `<section class="cal-updates-shell"><h2 class="cal-updates-title">Shul Updates</h2>
+        <div class="cal-updates-bar"><button type="button" class="cal-updates-refresh" data-cal-refresh aria-label="Refresh Shul Updates" title="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button><div class="cal-updates-tabs" role="tablist" aria-label="Shul Updates">
+          <button type="button" role="tab" id="updates-messages-tab" aria-controls="updates-messages-panel" data-updates-tab="messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/></svg><span>Messages</span><span class="cal-unread-count" data-updates-unread hidden aria-hidden="true"></span></button>
+          <button type="button" role="tab" id="updates-calendar-tab" aria-controls="updates-calendar-panel" data-updates-tab="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/></svg><span>Calendar</span></button>
+        </div><button type="button" class="cal-updates-account" data-cal-options data-cal-message-options aria-label="Account options" title="Account">⋯</button></div><div id="updates-messages-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-messages-tab"></div><div id="updates-calendar-panel" class="cal-updates-panel" role="tabpanel" aria-labelledby="updates-calendar-tab" hidden></div></section>`;
+      updatesShell = host.querySelector('.cal-updates-shell');
+      if (focused) {
+        updatesShell.querySelector('.cal-updates-tabs').remove();
+        updatesShell.querySelector(`#updates-${messagesOnly ? 'calendar' : 'messages'}-panel`).remove();
+        const panel = updatesShell.querySelector('.cal-updates-panel');
+        panel.hidden = false; panel.setAttribute('role','region'); panel.removeAttribute('aria-labelledby');
+        panel.setAttribute('aria-label','Manage ' + management);
+        updatesShell.querySelector('h2').textContent = 'Manage ' + management;
+        updatesShell.querySelector('.cal-updates-bar').classList.add('cal-tool-bar');
+        updatesShell.querySelector('[data-cal-refresh]').setAttribute('aria-label','Refresh ' + management);
+      }
+      updatesShell.querySelector('[data-cal-refresh]').addEventListener('click', refreshCalendar);
+      updatesShell.querySelector('[data-cal-options]').addEventListener('click', calendarOptions);
+      stopUpdatesPull = wirePullRefresh(updatesShell, { canPull: () => {
+        if (!user || document.prerendering || dialogs.size || window.scrollY > 0 || document.activeElement?.matches('input,textarea,select,[contenteditable]')) return false;
+        const feed = updatesShell.querySelector('.cal-announcement-feed');
+        return !messagesOnly || !!feed && feed.scrollTop <= 0;
+      }, refresh: refreshCalendar });
+      updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => button.addEventListener('click', () => switchUpdatesTab(button.dataset.updatesTab)));
+      updatesShell.querySelector('[role="tablist"]')?.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        switchUpdatesTab(event.key === 'Home' ? 'messages' : event.key === 'End' ? 'calendar' : messagesOnly ? 'calendar' : 'messages');
+        updatesShell.querySelector(`[data-updates-tab="${messagesOnly ? 'messages' : 'calendar'}"]`).focus();
+      });
+    }
+    const tab = messagesOnly ? 'messages' : 'calendar';
+    updatesShell.querySelectorAll('[data-updates-tab]').forEach(button => {
+      const active = button.dataset.updatesTab === tab;
+      button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
+    });
+    for (const name of ['messages', 'calendar']) {
+      const panel = updatesShell.querySelector(`#updates-${name}-panel`);
+      if (panel) panel.hidden = name !== tab;
+    }
+    container = updatesShell.querySelector(`#updates-${tab}-panel`);
+    if (standalone) {
+      document.body.classList.toggle('cal-messages-body', messagesOnly);
+      document.body.classList.toggle('cal-reader-page', !messagesOnly);
+    }
+    paintUpdatesUnread();
+  }
+  function switchUpdatesTab(tab) {
+    if (!user || !updates || focused || !['messages', 'calendar'].includes(tab) || messagesOnly === (tab === 'messages')) return;
+    const feed = updatesShell.querySelector('.cal-announcement-feed');
+    if (messagesOnly && feed) feed.dataset.updatesScroll = feed.scrollTop;
+    requestNumber++; busy = false;
+    messagesOnly = tab === 'messages'; ensureUpdatesShell();
+    if (standalone) {
+      const url = new URL(location.href);
+      if (messagesOnly) url.searchParams.delete('tab'); else url.searchParams.set('tab', 'calendar');
+      url.searchParams.delete('messages'); history.replaceState(history.state, '', url);
+    }
+    if (messagesOnly) {
+      draw();
+      if (feed) feed.scrollTop = Number(feed.dataset.updatesScroll) || 0;
+      announcements.resume();
+    } else return loadEvents();
+  }
+
+  function previewBackupMarkup() {
+    return standalone || messagesOnly ? '' : '<details><summary>Previous device preview</summary><p>Earlier test events stay in the browser that created them. Download a backup from that device to keep a copy. They are not uploaded to the shared calendar.</p><button type="button" data-cal-preview-backup>Download device preview backup</button><p class="cal-error" role="status" data-cal-preview-status></p></details>';
+  }
+  function bindPreviewBackup(scope) {
+    scope.querySelector('[data-cal-preview-backup]')?.addEventListener('click', () => {
+      try {
+        const raw = localStorage.getItem(CALENDAR_STORAGE_KEY) || JSON.stringify({ version: 1, events: [] });
+        const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' })), link = document.createElement('a');
+        link.href = url; link.download = 'lakewood-commons-calendar-preview-backup.json'; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch { scope.querySelector('[data-cal-preview-status]').textContent = 'The stored preview could not be read for backup. Try again on the device that created it.'; }
+    });
+  }
+
+  function dialog(html, { onClose } = {}) {
+    const previous = document.activeElement, el = document.createElement('dialog');
+    const titleId = 'cal-dialog-title-' + ++calendarDialogCount;
+    el.className = 'cal-dialog no-print'; el.setAttribute('aria-labelledby', titleId);
+    el.innerHTML = `<header class="cal-dialog-header"><h2 id="${titleId}">Calendar</h2><button type="button" data-cal-close aria-label="Close">×</button></header>${html}`;
+    let focusFrame;
+    const size = () => {
+      const view = window.visualViewport;
+      el.style.setProperty('--cal-dialog-top', `${(view?.offsetTop || 0) + 16}px`);
+      el.style.setProperty('--cal-dialog-height', `${(view?.height || innerHeight) - 32}px`);
+      cancelAnimationFrame(focusFrame);
+      focusFrame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        if (!el.isConnected || !el.contains(field) || !field.matches('input,textarea,select')) return;
+        const box = el.getBoundingClientRect(), active = field.getBoundingClientRect();
+        if (active.bottom > box.bottom - 16) el.scrollTop += active.bottom - box.bottom + 16;
+        else if (active.top < box.top + 12) el.scrollTop -= box.top + 12 - active.top;
+      });
+    };
+    const close = () => {
+      if (onClose && onClose() === false) return;
+      el.close(); el.remove(); dialogs.delete(el);
+      cancelAnimationFrame(focusFrame);
+      window.visualViewport?.removeEventListener('resize', size);
+      window.visualViewport?.removeEventListener('scroll', size);
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+    el.querySelector('[data-cal-close]').addEventListener('click', close);
+    el.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    el.addEventListener('click', event => {
+      if (event.target !== el) return;
+      const box = el.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
+    });
+    el.calDispose = () => { onClose = null; close(); };
+    dialogs.add(el); document.body.appendChild(el); size();
+    window.visualViewport?.addEventListener('resize', size);
+    window.visualViewport?.addEventListener('scroll', size);
+    el.showModal();
+    return { el, close, title: text => { el.querySelector('h2').textContent = text; } };
+  }
+
+  function sampleEvents() {
+    if (!examples) return [];
+    const info = calendarMonth(month, settings, tables);
+    const firstShabbos = info.days.find(day => day.inMonth && day.shabbos)?.iso || info.first;
+    const definitions = [['kiddush', 'Example Kiddush', firstShabbos], ['wedding', 'Example Chasuna', month + '-11'],
+      ['bar-mitzva-shabbos', 'Example bar mitzva shabbos', calendarISO(calendarSerial(firstShabbos) + 14)], ['shalom-zachor', 'Example Shalom Zachor', month + '-18']];
+    return definitions.map(([type, title, date], index) => ({ ...calendarEvent({ type, title, date, description: 'An example to try the calendar design. This event is not saved.' }), id: 'example-' + index, example: true }));
+  }
+  const visibleEvents = () => [...events.filter(event => (automaticCalendar || event.createdBy !== 'simcha-message-import') && (!reader() || event.visibility !== 'admins')).map(simchaEventPresentation), ...sampleEvents(), ...(automaticCalendar ? messageEvents : [])];
+  const eventName = event => {
+    const prefix = calendarEventCategory(event).label + ': ';
+    return event.title.startsWith(prefix) ? event.title.slice(prefix.length) : event.title;
+  };
+  const eventLabel = event => eventName(event) === calendarEventCategory(event).label ? eventName(event) : calendarEventCategory(event).label + ': ' + eventName(event);
+  const role = () => congregation ? 'viewer' : user?.role === 'owner' ? previewRole : user?.role;
+  const previewing = () => !congregation && user?.role === 'owner' && previewRole !== 'owner';
+  const allowed = key => (!standalone || management === key) && hasAccountPermission(congregation || previewing() ? { role: role() } : user, key);
+  const reader = () => !!endpoint && !allowed('calendar');
+  const sharedLayout = () => !!endpoint && !!user;
+  const monthAllowed = value => !reader() || value >= calendarReaderMonths(today).first && value <= calendarReaderMonths(today).last;
+  const dateAllowed = value => value >= '1900-01-01' && value <= '2299-12-31' && monthAllowed(value.slice(0, 7));
+  const canAdd = () => !endpoint || allowed('calendar');
+  const canEdit = event => !event.example && !event.simchaPreview && (!endpoint || allowed('calendar') && (role() === 'owner' || event.createdBy === user.id));
+  const hebrewLabel = date => jewishDateString(calendarSerial(date), false, settings.useGregorianBefore1582);
+  function eventCard(event) {
+    const type = calendarEventCategory(event), adminsOnly = event.visibility === 'admins', editable = canEdit(event);
+    const shared = calendarMessageWording(calendarCongregationDetails(event)), admin = reader() ? '' : calendarAdminDetails(event);
+    const clock = !event.endTime && /^(?:Chuppah|Shacharis|Time): \d{1,2}:/mu.test(shared) ? '' : calendarEventTime(event);
+    return `<article class="cal-event-card cal-type-${type.id}"><div class="cal-event-meta"><span class="cal-tag">${calEscape(type.label)}</span>${event.example ? '<span class="cal-example-tag">Example</span>' : ''}${event.simchaPreview ? '<span class="cal-example-tag">From message</span>' : ''}${adminsOnly ? '<span class="cal-visibility-tag">Admins only</span>' : ''}</div>
+      ${shared ? `${admin ? '<h4>Congregation information</h4>' : ''}<p class="cal-event-description" dir="auto">${calendarEventHtml(shared)}</p>` : ''}
+      ${admin ? `${shared ? '<h4>Admin information</h4>' : ''}<p class="cal-event-description" dir="auto">${calEscape(admin)}</p>` : ''}
+      ${clock ? `<p class="cal-event-clock">${calEscape(clock)}</p>` : ''}
+      ${event.date !== event.endDate ? `<p class="cal-event-meta">${calEscape(calFullDate(event.date))} to ${calEscape(calFullDate(event.endDate))}</p>` : ''}
+      ${updates && automaticCalendar && eventMessages.has(event.id) ? `<button type="button" class="cal-message-event" data-cal-read-message="${escAttr(eventMessages.get(event.id))}">Read announcement</button>` : ''}
+      ${admin || editable ? `<div class="cal-event-actions">${admin ? `<button type="button" data-cal-copy-event="${escAttr(event.id)}" title="Copy admin information">Copy</button>` : ''}${editable ? `<button type="button" data-cal-edit="${escAttr(event.id)}">Edit</button><button type="button" data-cal-delete="${escAttr(event.id)}" ${previewing() ? 'disabled' : ''}>Delete</button>` : ''}</div>` : ''}</article>`;
+  }
+  function dayHtml(date) {
+    const info = calendarMonth(date.slice(0, 7), settings, tables), day = info.days.find(item => item.iso === date);
+    const list = calendarEventsOn(visibleEvents(), date);
+    return `<div class="cal-day-heading"><p class="cal-eyebrow">${date === today ? 'Today' : 'Selected day'}</p><h3>${calEscape(calFullDate(date))}</h3><p lang="he" dir="rtl">${calEscape(day.hebrewLabel)}</p></div>
+      ${day.facts.length || day.parsha || day.specialLabel || day.mevarchim ? `<div class="cal-day-facts" lang="he" dir="rtl">${day.specialLabel ? `<p>${calEscape(day.specialLabel)}</p>` : ''}${day.facts.map(fact => `<p>${calEscape(fact)}</p>`).join('')}${day.parsha ? `<p>פרשת ${calEscape(day.parsha)}</p>` : ''}${day.mevarchim ? '<p>מברכים</p>' : ''}</div>` : ''}
+      <div class="cal-day-events">${busy ? '<p class="cal-empty">Loading events…</p>' : loadError ? `<p class="cal-error">${calEscape(loadError)}</p><button type="button" data-cal-reload>Try again</button>` : list.length ? list.map(eventCard).join('') : `<p class="cal-empty">${canAdd() ? 'Nothing added yet.<br>Add a simcha, schedule or announcement.' : 'No events for this day.'}</p>`}</div>
+      <p class="cal-error cal-day-status" role="status"></p>${canAdd() ? `<button type="button" class="cal-primary cal-day-add" data-cal-add="${date}" ${busy || storageError || loadError ? 'disabled' : ''}>+ Add an event</button>` : ''}`;
+  }
+  function wireDay(scope, close = () => {}) {
+    scope.querySelectorAll('[data-cal-read-message]').forEach(button => button.addEventListener('click', () => { close(); switchUpdatesTab('messages'); announcements.reveal(button.dataset.calReadMessage); }));
+    scope.querySelectorAll('[data-cal-copy-event]').forEach(button => {
+      const item = events.find(event => event.id === button.dataset.calCopyEvent);
+      if (item) wireCopyButton(button, () => calendarAdminDetails(item));
+    });
+    scope.querySelectorAll('[data-cal-reload]').forEach(button => button.addEventListener('click', () => { close(); loadEvents(); }));
+    scope.querySelectorAll('[data-cal-add]').forEach(button => button.addEventListener('click', () => { close(); editEvent(null, button.dataset.calAdd); }));
+    scope.querySelectorAll('[data-cal-edit]').forEach(button => button.addEventListener('click', () => { const item = events.find(event => event.id === button.dataset.calEdit); close(); if (item) editEvent(item); }));
+    scope.querySelectorAll('[data-cal-delete]').forEach(button => button.addEventListener('click', async () => {
+      const event = events.find(item => item.id === button.dataset.calDelete);
+      if (!event || !confirm(`Delete “${event.title}” from the calendar?`)) return;
+      button.disabled = true;
+      try { await saveEvent(event, true); close(); note = 'Event deleted.'; redraw(); }
+      catch (error) { note = error.message; button.disabled = false; if (scope.querySelector('.cal-day-status')) scope.querySelector('.cal-day-status').textContent = error.message; redraw(); }
+    }));
+  }
+  function redraw() {
+    if (disposed) return;
+    keepPosition(container, draw);
+  }
+  function viewChoice() {
+    return `<label class="cal-view-choice">View as<select data-cal-view aria-label="View Shul Updates as"><option value="owner" ${previewRole === 'owner' ? 'selected' : ''}>Main admin</option><option value="editor" ${previewRole === 'editor' ? 'selected' : ''}>Editor</option><option value="viewer" ${previewRole === 'viewer' ? 'selected' : ''}>Congregation</option></select></label>`;
+  }
+  function bindViewChoice(scope, close = () => {}) {
+    scope.querySelector('[data-cal-view]')?.addEventListener('change', event => {
+      if ((messagesOnly || updates) && !announcements.canLeave()) { event.target.value = previewRole; return; }
+      const next = event.target.value; close(); previewRole = next;
+      clearReaderCache();
+      if (!monthAllowed(month)) { month = today.slice(0, 7); selected = today; preferredDay = Number(today.slice(8)); }
+      loadEvents();
+    });
+  }
+  async function signOut() {
+    if ((messagesOnly || updates) && !announcements.canLeave()) return;
+    try { await turnOffCalendarPhoneReminders(); } catch { /* Sign-out still ends the session. */ }
+    try { await calendarRequest('/api/session', { method: 'DELETE' }); } catch { /* The local session is always removed. */ }
+    calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn();
+  }
+  const phoneRemindersAvailable = () => standalone && !!reminderPublicKey;
+  async function feedbackInbox() {
+    let dispose = null, closed = false;
+    const cleanup = () => { closed = true; dispose?.(); dispose = null; };
+    const view = dialog('<div data-cal-feedback><p role="status">Opening suggestions…</p></div>', { onClose: cleanup });
+    view.el.classList.add('cal-feedback-dialog');
+    view.el.addEventListener('close', cleanup, { once: true });
+    view.title('Comments & suggestions');
+    if (!endpoint) { view.el.querySelector('[data-cal-feedback]').textContent = 'Open the shul website online to use suggestions.'; return; }
+    try {
+      const { mountSiteFeedback } = await import('../site-feedback.js');
+      if (!closed && view.el.isConnected) dispose = mountSiteFeedback(view.el.querySelector('[data-cal-feedback]'), { inbox: true });
+    } catch {
+      if (!closed && view.el.isConnected) view.el.querySelector('[data-cal-feedback]').textContent = 'Suggestions could not be opened. Close and try again.';
+    }
+  }
+  function wireMessageConnections(scope, close) {
+    const actions = [
+      ['LC Text connection','calEmailImport',() => openCalendarEmailImport({ dialog, timeZone: settings.timezone.id })],
+      ['Shul SMS connection','calSmsImport',() => openCalendarSmsImport({ dialog, timeZone: settings.timezone.id })],
+      ['Share messages','calMessageFeeds',() => openCalendarMessageFeeds({ dialog, timeZone: settings.timezone.id })],
+    ];
+    if (!messagesOnly && automaticCalendar) actions.push(['Simchos from messages','calSimchaImport',() => openCalendarSimchaImport({ dialog, onSaved: loadEvents })]);
+    for (const [label,key,open] of actions) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.dataset[key] = '';
+      button.addEventListener('click',() => { close(); open(); }); scope.append(button);
+    }
+  }
+  function calendarOptions() {
+    if (messagesOnly) {
+      const view = dialog(`<p>Signed in as ${calEscape(user.name)}.</p>${user.role === 'owner' && !congregation ? viewChoice() : ''}${management === 'messages' && user.role === 'owner' && !previewing() ? '<details class="cal-extra"><summary>Message connections</summary><div class="cal-person-actions" data-cal-message-connections></div></details>' : ''}<div class="cal-options-actions"><button type="button" data-cal-signout>Sign out</button></div>`);
+      view.title('Account'); bindViewChoice(view.el, view.close);
+      const connections = view.el.querySelector('[data-cal-message-connections]');
+      if (connections) wireMessageConnections(connections, view.close);
+      view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
+      return;
+    }
+    const view = dialog(`${user.role === 'owner' && !congregation ? `${viewChoice()}${previewing() ? '<p class="cal-form-note">Preview only. Choose Main admin here to make changes.</p>' : ''}` : ''}<p>Signed in as ${calEscape(user.name)}.</p><div class="cal-options-actions">
+      ${canAdd() ? `<button type="button" data-cal-add="${selected}" ${busy || !tables || storageError || loadError ? 'disabled' : ''}>Add an event</button>` : ''}
+      ${!reader() ? '<button type="button" data-cal-choose-month>Go to month</button>' : ''}
+      ${user.role === 'owner' && !congregation && !previewing() && simchaReview.length ? `<button type="button" data-cal-simcha-unclear>Review unclear messages (${simchaReview.length})</button>` : ''}
+      ${googleButton()}<button type="button" data-cal-signout>Sign out</button></div>
+      <details class="cal-extra"><summary>Event colors</summary><div class="cal-legend">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div></details>`);
+    view.title(updates ? 'Account' : 'Calendar options'); bindViewChoice(view.el, view.close);
+    wireDay(view.el, view.close);
+    view.el.querySelector('[data-cal-choose-month]')?.addEventListener('click',()=>{view.close();chooseMonth();});
+    view.el.querySelector('[data-cal-simcha-unclear]')?.addEventListener('click',()=>{view.close();reviewMessages();});
+    view.el.querySelector('[data-cal-google]')?.addEventListener('click',()=>{view.close();openCalendarGoogle(dialog);});
+    view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
+  }
+  function reviewMessages() {
+    const view=dialog(simchaReview.map(item=>`<article class="cal-announcement-message"><p><strong>${calEscape(item.reason)}</strong></p><p dir="auto" style="white-space:pre-wrap">${calEscape(item.text)}</p></article>`).join(''));
+    view.title('Simcha messages to review');
+  }
+  function openDay(date, { event, missingEvent = false, remindToPost = false } = {}) {
+    const content = event
+      ? `<div class="cal-day-heading"><h3>${calEscape(calFullDate(event.date))}</h3><p lang="he" dir="rtl">${calEscape(hebrewLabel(event.date))}</p></div>
+        <div class="cal-day-events">${eventCard(event)}</div><p class="cal-error cal-day-status" role="status"></p>`
+      : (missingEvent ? '<p class="cal-form-note">The event in this reminder is unavailable.</p>' : '') + dayHtml(date);
+    const view = dialog(content); view.title(event ? 'Event details' : 'Day details'); wireDay(view.el, view.close);
+    if (remindToPost && !reader() && canAdd()) {
+      view.el.insertAdjacentHTML('beforeend', '<button type="button" data-cal-post-reminder>Post an announcement</button>');
+      view.el.querySelector('[data-cal-post-reminder]').addEventListener('click', () => { view.close(); announcements.open(); });
+    }
+  }
+  async function openCalendarSession(session) {
+    sessionToken = calendarSession()?.token || '';
+    googleAvailable = session.googleCalendar !== false;
+    automaticCalendar = session.simchaImport === true;
+    if (!automaticCalendar) { messageEvents = []; simchaReview = []; eventMessages.clear(); }
+    if (messagesOnly && !updates) {
+      user = session.user; reminderPublicKey = session.reminderPublicKey || '';
+      messageAlerts = session.messageAlerts === true;
+      openMessages = false; googleReturnState = ''; reminderDate = reminderEventId = '';
+      await loadEvents();
+      return;
+    }
+    const googleReturn = /^([a-f0-9]{64}|cancelled)$/.exec(googleReturnState);
+    googleReturnState='';
+    if (googleReturn) {
+      history.replaceState(null,'',location.pathname+location.search);
+      setTimeout(()=>{if(!disposed&&user) openCalendarGoogle(dialog,googleReturn[1]);},0);
+    }
+    user = session.user; reminderPublicKey = session.reminderPublicKey || '';
+    const returnPath = accountReturnPath(new URLSearchParams(location.search).get('return'));
+    if (returnPath && !document.prerendering) { location.replace(returnPath); return; }
+    reminderSchedules = session.reminderSchedules === true;
+    eventAudienceDetails = session.eventAudienceDetails === true;
+    messageAlerts = session.messageAlerts === true;
+    if (updates && !focused && messagesOnly && !navigator.connection?.saveData) calendarTables().catch(() => {});
+    const { calendarRefresh, ...historyState } = history.state || {};
+    if (calendarRefresh) {
+      if (updates && !focused && ['messages', 'calendar'].includes(calendarRefresh.tab)) messagesOnly = calendarRefresh.tab === 'messages';
+      history.replaceState(historyState, '');
+      if (user.role === 'owner' && !congregation) {
+        if (['owner','editor','viewer'].includes(calendarRefresh.role)) previewRole = calendarRefresh.role;
+        else if (calendarRefresh.preview) previewRole = 'viewer';
+      }
+      const first = calendarRefresh.month + '-01', day = calendarRefresh.selected;
+      if (Number.isFinite(calendarSerial(first)) && dateAllowed(first)) {
+        month = calendarRefresh.month;
+        selected = Number.isFinite(calendarSerial(day)) && dateAllowed(day) ? day : first;
+      }
+    }
+    const target = calendarRefresh ? '' : reminderDate;
+    const eventId = calendarRefresh ? '' : reminderEventId;
+    reminderDate = '';
+    reminderEventId = '';
+    const requested = Number.isFinite(calendarSerial(target)) && dateAllowed(target);
+    if (requested) { month = target.slice(0, 7); selected = target; }
+    preferredDay = Number(selected.slice(8));
+    const wantsAccess = new URLSearchParams(location.search).get('access') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
+    const wantsInbox = management === 'feedback' && new URLSearchParams(location.search).get('inbox') === '1' && !disposed && user?.role === 'owner' && !congregation && !previewing() && !document.prerendering;
+    if (wantsInbox && window.frameElement?.dataset.homeToolKey === 'feedback') {
+      const url = new URL(location.href); url.searchParams.delete('inbox'); history.replaceState(history.state, '', url);
+      await feedbackInbox(); return;
+    }
+    // The Home tool opens account controls directly, without loading Calendar first.
+    if (wantsAccess && window.frameElement?.dataset.homeToolKey === 'access') {
+      const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
+      await access(); return;
+    }
+    const loading = loadEvents();
+    if (calendarRefresh?.focus) (updatesShell || container).querySelector('[data-cal-refresh]')?.focus({ preventScroll: true });
+    await loading;
+    if (wantsInbox && !disposed && user?.role === 'owner') {
+      const url = new URL(location.href); url.searchParams.delete('inbox'); history.replaceState(history.state, '', url);
+      await feedbackInbox();
+    }
+    if (wantsAccess) {
+      const url = new URL(location.href); url.searchParams.delete('access'); history.replaceState(history.state, '', url);
+      await access();
+    }
+    if (openMessages && !disposed && user === session.user) {
+      openMessages = false;
+      const url = new URL(location.href);
+      if (updates) url.searchParams.delete('tab');
+      url.searchParams.delete('messages'); history.replaceState(history.state, '', url);
+      announcements.open();
+      return;
+    }
+    if (requested && !disposed && user === session.user) {
+      const event = eventId && visibleEvents().find(item => item.id === eventId);
+      openDay(target, { event, missingEvent: !!eventId && !event && !loadError, remindToPost: reminderPost && (!eventId || !!event) });
+    }
+  }
+  function fitReader() {
+    if (disposed) return;
+    if (messagesOnly) {
+      const shell = container.querySelector('.cal-messages-shell');
+      if (shell) {
+        const viewport = window.visualViewport;
+        const bottom = (viewport?.height || innerHeight) + (viewport?.offsetTop || 0);
+        shell.style.height = Math.max(140, bottom - shell.getBoundingClientRect().top) + 'px';
+      }
+      return;
+    }
+    const calendar = container.querySelector('.shul-calendar');
+    if (sharedLayout() && calendar) {
+      const top = Math.max(0, calendar.getBoundingClientRect().top), bottom = parseFloat(getComputedStyle(container).paddingBottom) || 0;
+      const rows = Number(container.style.getPropertyValue('--cal-weeks'));
+      const chrome = calendar.getBoundingClientRect().height - calendar.querySelector('tbody').getBoundingClientRect().height;
+      container.style.setProperty('--cal-reader-chrome', `${chrome}px`);
+      const rowHeight = Math.min(128, Math.max(72, calendar.clientWidth * 1.35 / 7));
+      const viewport = window.visualViewport?.height || innerHeight;
+      const available = standalone
+        ? Math.min(container.clientHeight - bottom, viewport - document.querySelector('.cal-editor-header').getBoundingClientRect().height - bottom)
+        : viewport - top - bottom;
+      container.style.setProperty('--cal-reader-height', `${Math.max(0, Math.floor(Math.min(available, chrome + rows * rowHeight)))}px`);
+    } else container.style.removeProperty('--cal-reader-height');
+    fitCalendarDayFacts(container, sharedLayout());
+  }
+  function gridFacts(day) {
+    if (sharedLayout()) return calendarCompactDayFacts(day);
+    return `${day.specialLabel ? `<span class="cal-observance">${calEscape(day.specialLabel)}</span>` : ''}${day.facts.map(fact => `<span>${calEscape(fact)}</span>`).join('')}${day.parsha ? `<span class="cal-parsha">${calEscape(day.parsha)}</span>` : ''}${day.mevarchim ? '<span class="cal-observance">מברכים</span>' : ''}`;
+  }
+  function mobileEvents(list) {
+    if (!list.length) return '';
+    const types = [...new Set(list.map(event => event.type))];
+    const text = list.length > 1 || sharedLayout() ? `${list.length} ${list.length === 1 ? 'event' : 'events'}` : calendarEventCategory(list[0]).compact;
+    return `<span class="cal-mobile-events" aria-hidden="true"><span class="cal-event-total">${calEscape(text)}</span><span class="cal-event-colors">${types.map(type => `<i class="cal-type-${type}"></i>`).join('')}</span></span>`;
+  }
+  function draw() {
+    ensureUpdatesShell();
+    if (messagesOnly) {
+      container.classList.remove('is-cal-congregation');
+      container.classList.add('is-messages-host');
+      if (standalone) document.body.classList.add('cal-messages-body');
+      if (updates && container.querySelector('.cal-messages-page')) { fitReader(); return; }
+      container.innerHTML = '<section class="cal-messages-shell"><h2>Shul Messages</h2><div data-cal-message-page></div></section>';
+      fitReader();
+      announcements.open({ host: container.querySelector('[data-cal-message-page]'), onOptions: calendarOptions, showOptions: !updates });
+      return;
+    }
+    const info = calendarMonth(month, settings, tables), all = visibleEvents();
+    const weeks = Array.from({ length: info.days.length / 7 }, (_, i) => info.days.slice(i * 7, i * 7 + 7));
+    const isReader = reader();
+    const shared = sharedLayout();
+    const messages = updates ? '' : announcements.markup({ label: 'Messages', icon: isReader });
+    const messageControls = updates ? '' : !isReader ? `<div class="cal-message-links">${messages}<a href="/texts/" class="cal-scheduled-messages" title="Open Scheduled messages">Scheduled messages</a></div>` : messages;
+    container.classList.toggle('is-cal-congregation', shared);
+    document.body.classList.toggle('cal-reader-page', standalone && shared);
+    container.style.setProperty('--cal-weeks', weeks.length);
+    container.innerHTML = `${shared ? '' : `<div class="cal-admin-heading"><div><h2>Calendar</h2><p class="hint">Simchas, shul events and announcements, all in one place.</p></div><div class="cal-admin-actions">${!endpoint || role() === 'owner' ? '<button type="button" data-cal-access>Calendar access</button>' : ''}</div></div>`}
+      ${shared ? '' : '<div class="cal-preview-banner"><strong>Admin preview</strong><span>Not on the congregation website. Test events are saved only in this browser.</span></div>'}
+      <section class="shul-calendar" aria-label="Community calendar"><header class="${shared ? 'cal-reader-heading' + (!isReader ? ' cal-manager-heading' : '') : 'cal-brand'}">${shared ? `<h2>Community Calendar ${previewing() ? '<small data-cal-view-notice>Preview</small>' : ''}</h2><div class="cal-reader-actions">${updates ? '' : '<button type="button" class="cal-reader-refresh" data-cal-refresh aria-label="Refresh calendar" title="Refresh calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg></button>'}${messageControls}${updates ? '' : '<button type="button" data-cal-options aria-label="Calendar options" title="Calendar options">⋯</button>'}</div>` : `<div><h3>Community Calendar</h3></div>${canAdd() ? `<button type="button" class="cal-primary" data-cal-add="${selected}" ${busy || storageError || loadError ? 'disabled' : ''}>+ Add event</button>` : ''}`}</header>
+        <div class="cal-toolbar"><div class="cal-month-nav"><button type="button" data-cal-step="-1" aria-label="Previous month" ${month === '1900-01' || !monthAllowed(calendarStepMonth(month, -1)) ? 'disabled' : ''}>‹</button><div>${shared ? `<span class="cal-month-title">${calEscape(info.title)}</span>` : `<button type="button" class="cal-month-title" data-cal-jump aria-label="Choose month">${calEscape(info.title)} <span aria-hidden="true">⌄</span></button>`}<p lang="he" dir="rtl">${calEscape(info.hebrewRange)}</p></div><button type="button" data-cal-step="1" aria-label="Next month" ${month === '2299-12' || !monthAllowed(calendarStepMonth(month, 1)) ? 'disabled' : ''}>›</button></div><button type="button" data-cal-today>Today</button></div>
+        ${shared ? '' : `<div class="cal-legend" aria-label="Event types">${CALENDAR_TYPES.map(type => `<span class="cal-type-${type.id}"><i aria-hidden="true"></i>${calEscape(type.label)}</span>`).join('')}</div><p class="cal-interaction-hint">Choose a date to view event details.${canAdd() ? ' Use Edit or Delete beside an event to make changes.' : ''}</p>`}
+        <div class="cal-content"><div class="cal-grid-wrap"><table role="table" class="cal-grid" aria-label="${escAttr(info.title)}"><thead role="rowgroup"><tr role="row">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Shabbos'].map(day => `<th role="columnheader" scope="col">${day}</th>`).join('')}</tr></thead><tbody role="rowgroup">${weeks.map(week => `<tr role="row">${week.map(day => {
+          const list = calendarEventsOn(all, day.iso), labels = list.map(eventLabel);
+          const label = [calFullDate(day.iso), day.hebrewLabel, day.specialLabel, ...day.facts, day.parsha ? 'Parshas ' + day.parsha : '', day.mevarchim ? 'מברכים' : '', ...labels].filter(Boolean).join('. ');
+          return `<td role="cell" class="${day.inMonth ? '' : 'cal-outside'} ${day.shabbos ? 'cal-shabbos' : ''}"><button type="button" class="cal-day ${selected === day.iso ? 'is-selected' : ''} ${today === day.iso ? 'is-today' : ''}" data-cal-day="${day.iso}" tabindex="${selected === day.iso ? 0 : -1}" aria-pressed="${selected === day.iso}" ${!dateAllowed(day.iso) || isReader && busy ? 'disabled' : ''} ${today === day.iso ? 'aria-current="date"' : ''} aria-label="${escAttr(label)}"><span class="cal-date-numbers"><span class="cal-english-day">${day.day}</span></span>
+            <span class="cal-facts" lang="he" dir="rtl">${gridFacts(day)}</span>
+            <span class="cal-grid-events">${list.slice(0, 2).map(event => `<span class="cal-event-chip cal-type-${event.type}" title="${escAttr(eventLabel(event))}">${eventName(event) !== calendarEventCategory(event).label ? `<span class="cal-chip-type">${calEscape(calendarEventCategory(event).label)} · </span>` : ''}${calEscape(eventName(event))}</span>`).join('')}${list.length > 2 ? `<span class="cal-more">+${list.length - 2} more</span>` : ''}</span>
+            ${mobileEvents(list)}<span class="cal-hebrew-day" lang="he" dir="rtl">${calEscape(day.hebrewDay)}</span></button></td>`;
+        }).join('')}</tr>`).join('')}</tbody></table></div>
+        ${shared ? '' : `<aside class="cal-day-panel" aria-label="Selected day">${dayHtml(selected)}</aside>`}</div>
+        ${shared ? `<p class="cal-reader-status cal-error" role="status" aria-live="polite">${calEscape(storageError || note || (messageEventError ? 'Events from messages could not be loaded: ' + messageEventError : ''))}</p>` : `<footer class="cal-footer"><span>Preview your own events or try examples.</span><label class="cal-example-switch"><input type="checkbox" data-cal-examples ${examples ? 'checked' : ''}> Show example events</label></footer>`}
+      </section>${shared ? '' : `<p class="cal-status ${storageError ? 'cal-error' : ''}" role="status" aria-live="polite">${calEscape(storageError || note)}</p>`}${examples ? '<p class="hint cal-example-note">Example events are for testing the design. They are not saved.</p>' : ''}`;
+    container.querySelectorAll('[data-cal-step]').forEach(button => button.addEventListener('click', () => changeMonth(calendarStepMonth(month, Number(button.dataset.calStep)))));
+    container.querySelector('[data-cal-today]').addEventListener('click', () => { selected = today; preferredDay = Number(today.slice(8)); changeMonth(today.slice(0, 7), false); });
+    container.querySelector('[data-cal-jump]')?.addEventListener('click', chooseMonth);
+    container.querySelector('[data-cal-access]')?.addEventListener('click', access);
+    const adminActions = container.querySelector('.cal-admin-actions');
+    adminActions?.insertAdjacentHTML('beforeend', googleButton());
+    adminActions?.querySelector('[data-cal-google]')?.addEventListener('click',()=>openCalendarGoogle(dialog));
+    bindViewChoice(container);
+    container.querySelector('[data-cal-options]')?.addEventListener('click', calendarOptions);
+    container.querySelector('[data-cal-refresh]')?.addEventListener('click', refreshCalendar);
+    announcements.bind(container);
+    container.querySelector('[data-cal-examples]')?.addEventListener('change', event => { examples = event.target.checked; redraw(); });
+    container.querySelector('[data-cal-signout]')?.addEventListener('click', signOut);
+    container.querySelectorAll('[data-cal-day]').forEach(button => {
+      button.addEventListener('click', () => {
+        selected = button.dataset.calDay; preferredDay = Number(selected.slice(8)); redraw();
+        if (sharedLayout() || matchMedia('(max-width: 700px)').matches) openDay(selected);
+      });
+      button.addEventListener('keydown', event => {
+        const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7,
+          Home: -new Date(button.dataset.calDay + 'T12:00:00Z').getUTCDay(), End: 6 - new Date(button.dataset.calDay + 'T12:00:00Z').getUTCDay() };
+        if (!(event.key in offsets)) return;
+        event.preventDefault(); selected = calendarISO(calendarSerial(button.dataset.calDay) + offsets[event.key]);
+        if (!dateAllowed(selected)) { selected = button.dataset.calDay; return; }
+        preferredDay = Number(selected.slice(8));
+        if (!info.days.some(day => day.iso === selected)) changeMonth(selected.slice(0, 7), false);
+        else redraw();
+        container.querySelector(`[data-cal-day="${selected}"]`)?.focus({ preventScroll: true });
+      });
+    });
+    wireDay(container);
+    if (shared) wireMonthGestures(container.querySelector('.cal-grid-wrap'));
+    fitReader(); document.fonts.ready.then(fitReader);
+  }
+  function chooseMonth() {
+    const range = reader() ? calendarReaderMonths(today) : { first: '1900-01', last: '2299-12' };
+    const view = dialog(`<form class="cal-form"><label>Month<input type="month" name="month" required min="${range.first}" max="${range.last}" value="${month}"></label><button class="cal-primary" type="submit">Show month</button><p role="status"></p></form>`); view.title('Go to month');
+    view.el.querySelector('form').addEventListener('submit', event => {
+      event.preventDefault(); const next = event.currentTarget.elements.month.value;
+      try { calendarMonth(next, settings, tables); if (!monthAllowed(next)) throw new Error('Choose last month, this month or next month.'); view.close(); changeMonth(next); }
+      catch (error) { view.el.querySelector('[role=status]').textContent = error.message; }
+    });
+  }
+  async function changeMonth(next, reset = true) {
+    if (!monthAllowed(next)) return;
+    // Keep the visible month intact if a quick gesture beats its prefetch.
+    if (reader() && !readerCache.has(next)) {
+      const number = ++requestNumber;
+      try { await readerMonth(next); }
+      catch (error) {
+        if (disposed || number !== requestNumber) return;
+        if (error.status === 401) { calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(error.message); return; }
+        note = error.message; busy = false; redraw(); return;
+      }
+      if (disposed || number !== requestNumber) return;
+    }
+    month = next; if (reset) selected = calendarDateInMonth(selected, month, preferredDay); note = ''; await loadEvents();
+  }
+  function clearReaderCache() { cacheEpoch++; cancelAnimationFrame(swipeFrame); swipeFrame = 0; readerCache.clear(); readerPending.clear(); }
+  async function monthEvents(value) {
+    const info = calendarMonth(value, settings, tables);
+    const from = info.days[0].iso < '1900-01-01' ? '1900-01-01' : info.days[0].iso;
+    const to = info.days.at(-1).iso > '2299-12-31' ? '2299-12-31' : info.days.at(-1).iso;
+    const response = await calendarRequest(`/api/events?from=${from}&to=${to}${reader() ? '&view=congregation' : ''}`);
+    if (!Array.isArray(response.events)) throw new Error('The calendar returned an invalid event list.');
+    return response.events.map(item => ({ ...calendarEvent(item), id: String(item.id), createdBy: String(item.createdBy), updatedBy: String(item.updatedBy || ''), updatedAt: String(item.updatedAt || '') }));
+  }
+  function readerMonth(value) {
+    const saved = readerCache.get(value);
+    if (saved && performance.now() - saved.at < 30000) return Promise.resolve(saved.events);
+    if (readerPending.has(value)) return readerPending.get(value);
+    const epoch = cacheEpoch;
+    const pending = monthEvents(value).then(values => {
+      if (!disposed && epoch === cacheEpoch) readerCache.set(value, { events: values, at: performance.now() });
+      return values;
+    }).finally(() => { if (readerPending.get(value) === pending) readerPending.delete(value); });
+    readerPending.set(value, pending); return pending;
+  }
+  function prefetchMonths() {
+    if (!reader()) return;
+    const range = calendarReaderMonths(today), allowed = new Set([range.first, today.slice(0, 7), range.last]), epoch = cacheEpoch;
+    for (const value of readerCache.keys()) if (!allowed.has(value)) readerCache.delete(value);
+    for (const value of allowed) if (value !== month) readerMonth(value).catch(error => {
+      if (!disposed && epoch === cacheEpoch && error.status === 401) { calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(error.message); }
+    });
+  }
+  function wireMonthGestures(grid) {
+    grid.addEventListener('pointerdown', event => {
+      suppressClickUntil = 0;
+      if (!event.isPrimary) { swipe = null; return; }
+      if (event.isPrimary && event.button === 0) swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
+    }, { passive: true });
+    grid.addEventListener('touchmove', event => {
+      if (!swipe || event.touches.length !== 1 || !event.cancelable) return;
+      const touch = event.touches[0], x = touch.clientX - swipe.x, y = touch.clientY - swipe.y;
+      if (Math.abs(x) > 10 && Math.abs(x) > Math.abs(y) * 1.4) event.preventDefault();
+    }, { passive: false });
+    grid.addEventListener('pointercancel', () => { swipe = null; }, { passive: true });
+    grid.addEventListener('pointerup', event => {
+      const start = swipe; swipe = null;
+      if (!start || start.id !== event.pointerId) return;
+      const x = event.clientX - start.x, y = event.clientY - start.y;
+      if (Math.abs(x) < Math.max(45, grid.clientWidth * .15) || Math.abs(x) < Math.abs(y) * 1.4 || performance.now() - start.at > 1200) return;
+      suppressClickUntil = performance.now() + 500;
+      const next = calendarStepMonth(month, x < 0 ? 1 : -1), epoch = cacheEpoch;
+      // Finish the native touch sequence before replacing its target elements.
+      cancelAnimationFrame(swipeFrame);
+      swipeFrame = requestAnimationFrame(() => { swipeFrame = 0; if (!disposed && sharedLayout() && epoch === cacheEpoch) changeMonth(next); });
+    }, { passive: true });
+    grid.addEventListener('click', event => {
+      if (event.detail && performance.now() < suppressClickUntil) { event.preventDefault(); event.stopImmediatePropagation(); }
+    }, true);
+    grid.addEventListener('wheel', event => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.4) return;
+      if (event.cancelable) event.preventDefault();
+      const now = performance.now();
+      if (now - wheel.last > 200) { wheel.distance = 0; wheel.moved = false; }
+      wheel.last = now; wheel.distance += event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? grid.clientWidth : 1);
+      if (!wheel.moved && Math.abs(wheel.distance) >= 70) { wheel.moved = true; changeMonth(calendarStepMonth(month, wheel.distance > 0 ? 1 : -1)); }
+    }, { passive: false });
+  }
+  function refreshCalendar(event) {
+    if (!announcements.canLeave()) return false;
+    try {
+      const calendarRefresh = { month, selected, role: previewRole, preview: previewing(), tab: messagesOnly ? 'messages' : 'calendar', focus: !!event?.currentTarget && document.activeElement === event.currentTarget };
+      history.replaceState({ ...history.state, calendarRefresh }, '');
+    } catch { /* The page can still reload if the browser cannot save the view. */ }
+    const button = (updatesShell || container).querySelector('[data-cal-refresh]');
+    if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+    announcements.dispose();
+    location.reload();
+    return true;
+  }
+  async function loadEvents() {
+    const number = ++requestNumber;
+    if (!endpoint) { redraw(); return; }
+    if (document.prerendering) document.addEventListener('prerenderingchange', announceCalendarOpen, { once: true });
+    else announceCalendarOpen();
+    if (messagesOnly && !updates) announcements.stop();
+    if (!focused || messagesOnly) announcements.start(user, { previewRole: previewing() ? previewRole : '', readOnly: congregation || standalone && management !== 'messages' });
+    if (messagesOnly) { draw(); return; }
+    if (!tables) {
+      ensureUpdatesShell();
+      container.innerHTML = '<p class="hint" role="status">Opening calendar…</p>';
+      try { await calendarTables(); }
+      catch {
+        if (!disposed && number === requestNumber) {
+          container.innerHTML = '<p class="cal-error" role="status">The calendar could not be loaded.</p><button type="button" data-cal-reload>Try again</button>';
+          container.querySelector('[data-cal-reload]').addEventListener('click', loadEvents);
+        }
+        return;
+      }
+      if (disposed || number !== requestNumber) return;
+    }
+    const isReader = reader(), saved = isReader ? readerCache.get(month) : null;
+    busy = !saved; loadError = ''; events = saved ? saved.events : []; redraw();
+    try {
+      const values = await (isReader ? readerMonth(month) : monthEvents(month));
+      if (disposed || number !== requestNumber) return;
+      events = values;
+      messageEvents=[];simchaReview=[];
+      if (automaticCalendar) await loadMessageEvents(number);
+      if (isReader) prefetchMonths();
+    } catch (error) {
+      if (disposed || number !== requestNumber) return;
+      if (error.status === 401) { calendarSession(null); user = null; busy = false; signIn(error.message); return; }
+      note = error.message; if (!saved) loadError = error.message;
+    }
+    if (!disposed && number === requestNumber) { busy = false; redraw(); }
+  }
+  async function saveEvent(item, remove = false) {
+    if (congregation) throw new Error('This calendar is for viewing.');
+    if (previewing()) throw new Error('Choose Main admin to change events.');
+    clearReaderCache();
+    if (endpoint) {
+      const result = await calendarRequest('/api/events/' + encodeURIComponent(item.id), { method: remove ? 'DELETE' : 'PUT', body: item });
+      events = events.filter(event => event.id !== item.id);
+      if (!remove) events.push(result.event);
+    } else {
+      if (storageError) throw new Error(storageError);
+      const latest = calendarReadPreview(), old = latest.find(event => event.id === item.id);
+      if ((old?.revision || 0) !== item.revision || remove && !old) throw new Error('This event changed in another tab. Reload before saving.');
+      const next = latest.filter(event => event.id !== item.id);
+      const now = new Date().toISOString();
+      if (!remove) next.push({ ...calendarEvent({ ...item, reminder: item.reminder ?? old?.reminder }, old), id: item.id, revision: item.revision + 1, createdBy: 'device', createdAt: old?.createdAt || now, updatedAt: now });
+      calendarWritePreview(next); events = next;
+    }
+  }
+  function editEvent(item, date = selected) {
+    const original = item || { id: crypto.randomUUID(), title: '', type: 'kiddush', date, endDate: date, allDay: true, time: '', endTime: '', location: '', description: '', revision: 0 };
+    const splitDetails = !endpoint || eventAudienceDetails;
+    let saving = false, initial = '';
+    const view = dialog(`<form class="cal-form">
+      ${splitDetails ? `<label>Admin information<textarea name="adminDetails" dir="auto" maxlength="${CALENDAR_EVENT_DETAILS_MAX}" rows="3"></textarea></label>` : ''}
+      <label>${splitDetails ? 'Congregation information' : 'Details'}<textarea name="details" dir="auto" ${splitDetails ? '' : 'required'} maxlength="${CALENDAR_EVENT_DETAILS_MAX}" rows="3"></textarea></label>
+      <div class="cal-form-row"><label>Category<select name="type">${[...CALENDAR_TYPES, ...CALENDAR_LEGACY_TYPES.filter(type => type.id === original.type)].map(type => `<option value="${type.id}" ${type.id === original.type ? 'selected' : ''}>${calEscape(type.label)}</option>`).join('')}</select></label><label>Date<input name="date" type="date" required min="1900-01-01" max="2299-12-31" value="${original.date}"></label></div>
+      <label data-cal-custom-category ${original.type === 'custom' ? '' : 'hidden'}>Category name<input name="customCategory" maxlength="60" value="${escAttr(original.customCategory || '')}" placeholder="Enter any category name" ${original.type === 'custom' ? 'required' : 'disabled'}></label>
+      <p class="cal-form-hebrew" lang="he" dir="rtl"></p>
+      <div class="cal-form-row" data-cal-times><label>Starts (optional)<input name="time" type="time" value="${escAttr(original.time)}"></label><label>Ends (optional)<input name="endTime" type="time" value="${escAttr(original.endTime)}"></label></div>
+      ${reminderSchedules && !previewing() ? '<p class="cal-form-note" data-cal-reminder-note hidden></p>' : ''}
+      <details class="cal-extra"><summary>More options</summary><label>Last date (for a multi-day event)<input name="endDate" type="date" min="${original.date}" max="2299-12-31" value="${original.endDate !== original.date ? original.endDate : ''}"></label></details>
+      <p class="cal-form-note">Times use ${calEscape(settings.timezone.id.replaceAll('_', ' '))}. Calendar entries do not change the minyan schedule.</p>
+      ${previewing() ? '<p class="cal-form-note">Preview only. Choose Main admin to save changes.</p>' : ''}<p role="status" class="cal-error" aria-live="polite"></p><div class="cal-form-actions"><button type="submit" class="cal-primary" ${previewing() ? 'disabled' : ''}>${item ? 'Save changes' : 'Save event'}</button><button type="button" data-cal-cancel>Cancel</button>${item ? `<button type="button" data-cal-remove-event ${previewing() ? 'disabled' : ''}>Delete event</button>` : ''}</div></form>`,
+      { onClose: () => !saving && (new URLSearchParams(new FormData(view.el.querySelector('form'))).toString() === initial || confirm('Discard your unsaved event changes?')) });
+    view.title(item ? 'Edit event' : 'Add an event');
+    const form = view.el.querySelector('form');
+    const { details, adminDetails } = form.elements;
+    details.value = splitDetails ? calendarCongregationDetails(original) : calendarEventDetails(original);
+    if (adminDetails) adminDetails.value = calendarAdminDetails(original);
+    const reminderNote = form.querySelector('[data-cal-reminder-note]');
+    form.elements.type.addEventListener('change', () => {
+      const custom = form.elements.type.value === 'custom';
+      form.querySelector('[data-cal-custom-category]').hidden = !custom;
+      form.elements.customCategory.disabled = !custom; form.elements.customCategory.required = custom;
+      updateDate();
+    });
+    const updateDate = () => {
+      const value = form.elements.date.value;
+      view.el.querySelector('.cal-form-hebrew').textContent = Number.isFinite(calendarSerial(value)) ? hebrewLabel(value) : '';
+      form.elements.endDate.min = value;
+      if (reminderNote) {
+        const visibility = splitDetails ? details.value.trim() ? 'everyone' : 'admins' : original.visibility;
+        const reminder = calendarReminderSlot({ date: value, type: form.elements.type.value, visibility, reminder: 'schedule' });
+        reminderNote.hidden = !reminder;
+        reminderNote.textContent = reminder ? `Uses each phone’s reminder settings. Default reminder is ${calFullDate(reminder.date)} at 9:00 a.m. New York time.` : '';
+      }
+    };
+    updateDate(); form.elements.date.addEventListener('change', updateDate);
+    if (splitDetails && reminderNote) details.addEventListener('input', updateDate);
+    initial = new URLSearchParams(new FormData(form)).toString();
+    view.el.querySelector('[data-cal-cancel]').addEventListener('click', view.close);
+    view.el.querySelector('[data-cal-remove-event]')?.addEventListener('click', async () => {
+      if (saving || previewing() || !confirm('Delete this event from the calendar?')) return;
+      const status = view.el.querySelector('[role=status]');
+      saving = true; form.querySelectorAll('button').forEach(button => { button.disabled = true; }); status.textContent = 'Deleting…';
+      try {
+        await saveEvent(original, true); saving = false; initial = new URLSearchParams(new FormData(form)).toString(); view.close();
+        note = 'Event deleted.'; redraw();
+      } catch (error) {
+        saving = false; form.querySelectorAll('button').forEach(button => { button.disabled = false; }); status.textContent = error.message;
+      }
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault(); if (saving || previewing()) return;
+      const status = view.el.querySelector('[role=status]');
+      try {
+        const { details: _details, adminDetails: _adminDetails, ...fields } = Object.fromEntries(new FormData(form));
+        const audience = splitDetails ? { congregationDetails: details.value, adminDetails: adminDetails.value }
+          : { ...calendarDetailsFields(details.value, original), visibility: original.visibility };
+        const draft = { ...fields, ...audience, id: original.id, allDay: false, revision: original.revision };
+        const next = calendarEvent(draft, original);
+        if (next.visibility === 'admins') draft.reminder = '';
+        else if (reminderSchedules) {
+          if (calendarSupportsReminderSchedule(next.type)) draft.reminder = 'schedule';
+          else if (next.type !== original.type) draft.reminder = '';
+        }
+        saving = true; form.querySelector('[type=submit]').disabled = true; status.textContent = 'Saving…';
+        await saveEvent(draft); saving = false; initial = new URLSearchParams(new FormData(form)).toString(); view.close();
+        selected = next.date; preferredDay = Number(selected.slice(8)); note = 'Event saved.';
+        if (month !== next.date.slice(0, 7)) { month = next.date.slice(0, 7); await loadEvents(); } else redraw();
+      } catch (error) { saving = false; form.querySelector('[type=submit]').disabled = false; status.textContent = error.message; }
+    });
+  }
+  async function access() {
+    if (!endpoint) {
+      const view = dialog(`<p>You have full control of this test calendar through the main admin.</p><p>Separate calendar accounts are not active yet. Once connected, you can invite an editor who chooses their own password. You will be able to manage every event and remove editor access.</p><div class="cal-backup-actions"><button type="button" data-cal-backup>Download event backup</button><label class="cal-file-label">Restore event backup<input type="file" accept="application/json,.json" data-cal-restore></label></div><p class="cal-form-note">Backups contain your test events. Restoring replaces the test events on this device.</p><p class="cal-error" role="status"></p>`);
+      view.title('Calendar access & backup');
+      view.el.querySelector('[data-cal-backup]').addEventListener('click', () => {
+        try {
+          const stored = localStorage.getItem(CALENDAR_STORAGE_KEY);
+          const blob = new Blob([stored || JSON.stringify({ version: 1, events }, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = 'lakewood-commons-calendar-backup.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch { view.el.querySelector('[role=status]').textContent = 'The stored calendar could not be read for backup.'; }
+      });
+      view.el.querySelector('[data-cal-restore]').addEventListener('change', async event => {
+        try {
+          const file = event.target.files[0]; if (!file) return;
+          if (file.size > 2 * 1024 * 1024) throw new Error('Choose a calendar backup smaller than 2 MB.');
+          const text = await file.text(), next = calendarReadPreview({ getItem: () => text });
+          if (!confirm('Replace this device’s test events with the selected backup?')) return;
+          calendarWritePreview(next); events = next; storageError = ''; note = 'Calendar backup restored.'; view.close(); redraw();
+        } catch (error) { view.el.querySelector('[role=status]').textContent = error.message; }
+      });
+      return;
+    }
+    if (user.role !== 'owner') {
+      const view = dialog('<p>Your account can read messages and view the calendar. The shul administrator chooses your other tools.</p>'); view.title('Your access'); return;
+    }
+    const permissionSwitches = (permissions, id = '') => `<fieldset class="cal-access-switches"><legend>Tools</legend>${ACCOUNT_PERMISSIONS.map(item => `<label><span><strong>${calEscape(item.label)}</strong><small>${calEscape(item.description)}</small></span><input type="checkbox" role="switch" name="permission-${item.key}" data-account-permission="${item.key}"${id ? ` data-account="${escAttr(id)}"` : ''} ${permissions[item.key] ? 'checked' : ''}></label>`).join('')}</fieldset>`;
+    const view = dialog('<p role="status" class="cal-error" data-cal-access-status></p><section data-cal-access-list><div class="cal-people-toolbar"><input type="search" data-cal-people-search aria-label="Search people" placeholder="Search people…" autocomplete="off"><button type="button" data-cal-show-invite>+ Invite a person</button></div><div data-cal-users>Loading accounts…</div><details class="cal-access-more"><summary>' + (management === 'access' ? 'History' : 'History &amp; connections') + '</summary><div class="cal-person-actions" data-cal-access-more></div></details>' + previewBackupMarkup() + '</section><section data-cal-person-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><div data-cal-person-detail></div></section><section data-cal-invite-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form></section><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>');
+    bindPreviewBackup(view.el);
+    view.title('People & access');
+    view.el.classList.add('cal-access-dialog');
+    const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'Sign-in history';
+    view.el.querySelector('[data-cal-access-more]').append(historyButton);
+    historyButton.addEventListener('click', () => { view.close(); openCalendarActivity({ dialog, timeZone: settings.timezone.id }); });
+    if (!standalone && !previewing()) wireMessageConnections(view.el.querySelector('[data-cal-access-more]'), view.close);
+    const status = view.el.querySelector('[data-cal-access-status]');
+    const accounts = new Map();
+    let selectedAccount = '', listScroll = 0, returnPerson = '';
+    const panels = { list:view.el.querySelector('[data-cal-access-list]'), person:view.el.querySelector('[data-cal-person-panel]'), invite:view.el.querySelector('[data-cal-invite-panel]') };
+    function pane(name) {
+      for (const [key, element] of Object.entries(panels)) element.hidden = key !== name;
+      status.textContent = ''; view.el.querySelector('[data-cal-invitation]').hidden = true;
+    }
+    function showPeople() {
+      selectedAccount = ''; pane('list'); view.el.scrollTop = listScroll;
+      const row = [...view.el.querySelectorAll('[data-cal-person-open]')].find(button => button.dataset.calPersonOpen === returnPerson);
+      (row || view.el.querySelector('[data-cal-people-search]')).focus({preventScroll:true});
+    }
+    function drawPeople() {
+      const query = view.el.querySelector('[data-cal-people-search]').value.trim().toLocaleLowerCase();
+      const matches = [...accounts.values()].filter(account => (account.name + ' ' + account.email).toLocaleLowerCase().includes(query));
+      matches.sort((a,b) => a.name.localeCompare(b.name,undefined,{sensitivity:'base'}) || a.email.localeCompare(b.email));
+      view.el.querySelector('[data-cal-users]').innerHTML = matches.map(account => `<button type="button" class="cal-person-row" data-cal-person-open="${escAttr(account.id)}"><span><strong dir="auto">${calEscape(account.name)}</strong><span>${calEscape(account.email)}</span>${account.pending ? '<small>Invitation pending</small>' : account.role === 'owner' ? '<small>Main admin</small>' : ''}</span><span class="cal-person-arrow" aria-hidden="true">›</span></button>`).join('') || '<p>No people found.</p>';
+      view.el.querySelectorAll('[data-cal-person-open]').forEach(button => button.addEventListener('click', () => {
+        listScroll = view.el.scrollTop; returnPerson = button.dataset.calPersonOpen; pane('person'); drawPerson(returnPerson); view.el.scrollTop = 0;
+        view.el.querySelector('[data-cal-person-panel] [data-cal-people-back]').focus({preventScroll:true});
+      }));
+    }
+    function drawPerson(id) {
+      const account = accounts.get(id); if (!account) { showPeople(); return; }
+      selectedAccount = id;
+      view.el.querySelector('[data-cal-person-detail]').innerHTML = `<article class="cal-account cal-person"><div><h3 dir="auto">${calEscape(account.name)}</h3><span>${calEscape(account.email)}</span><small>${account.role === 'owner' ? 'Main admin: full access' : account.pending ? 'Invitation pending' : 'Reading access included'}</small></div>${account.role !== 'owner' ? `${permissionSwitches(accountPermissions(account), account.id)}<p role="status" data-account-status></p><div class="cal-person-actions"><button type="button" data-cal-reinvite="${escAttr(account.id)}">New invite / reset password</button><button type="button" data-cal-revoke="${escAttr(account.id)}">Remove access</button></div>` : ''}</article>`;
+      bindPerson();
+    }
+    view.el.querySelector('[data-cal-people-search]').addEventListener('input',drawPeople);
+    view.el.querySelectorAll('[data-cal-people-back]').forEach(button => button.addEventListener('click',showPeople));
+    view.el.querySelector('[data-cal-show-invite]').addEventListener('click', () => {
+      listScroll = view.el.scrollTop; returnPerson = ''; selectedAccount = ''; pane('invite'); view.el.scrollTop = 0;
+      view.el.querySelector('.cal-invite-form [name=name]').focus({preventScroll:true});
+    });
+    const invitation = result => {
+      const area = view.el.querySelector('[data-cal-invitation]'); area.hidden = false;
+      area.querySelector('input').value = location.origin + '/messages/#invite=' + result.token;
+      status.textContent = 'Invitation ready.';
+    };
+    const list = async () => {
+      const result = await calendarRequest('/api/access'); if (!view.el.isConnected) return;
+      accounts.clear(); for (const account of result.users) accounts.set(account.id, account);
+      keepPosition(view.el, () => {
+        drawPeople(); if (selectedAccount) drawPerson(selectedAccount);
+      });
+    };
+    function bindPerson() {
+      view.el.querySelectorAll('[data-account-permission][data-account]').forEach(control => control.addEventListener('change', async () => {
+        const account = accounts.get(control.dataset.account), permissions = accountPermissions(account), key = control.dataset.accountPermission;
+        const fieldset = control.closest('fieldset'), localStatus = control.closest('.cal-person').querySelector('[data-account-status]'); fieldset.disabled = true; localStatus.textContent = 'Saving access…';
+        try {
+          const result = await calendarRequest('/api/access/' + account.id + '/permissions', { method: 'POST', body: { permissions: updatedAccountPermissions(account, key, control.checked), revision: account.accessRevision || 0 } });
+          Object.assign(account, result.user); localStatus.textContent = 'Access updated.';
+          fieldset.querySelectorAll('[data-account-permission]').forEach(input => { input.checked = account.permissions[input.dataset.accountPermission]; });
+        } catch (error) {
+          control.checked = permissions[key]; localStatus.textContent = error.message;
+          if (error.status === 409) await list();
+        } finally { fieldset.disabled = false; view.el.querySelector(`[data-account="${account.id}"][data-account-permission="${key}"]`)?.focus({preventScroll:true}); }
+      }));
+      view.el.querySelectorAll('[data-cal-revoke],[data-cal-reinvite]').forEach(button => button.addEventListener('click', async () => {
+        const removing = !!button.dataset.calRevoke, id = button.dataset.calRevoke || button.dataset.calReinvite;
+        if (!confirm(removing ? 'Remove this person’s account access?' : 'End this person’s sessions and create a new password invitation?')) return;
+        button.disabled = true;
+        try { const result = await calendarRequest('/api/access/' + id, { method: removing ? 'DELETE' : 'POST' }); await list(); if (!removing) { invitation(result); view.el.querySelector(`[data-cal-reinvite="${id}"]`)?.focus({preventScroll:true}); } else { showPeople(); status.textContent = 'Account access removed.'; } }
+        catch (error) { status.textContent = error.message; button.disabled = false; }
+      }));
+    }
+    view.el.querySelector('form').addEventListener('submit', async event => {
+      event.preventDefault(); const button = event.submitter; button.disabled = true;
+      try {
+        const form = event.currentTarget, fields = Object.fromEntries(new FormData(form));
+        const permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(({ key }) => [key, form.elements['permission-' + key].checked]));
+        invitation(await calendarRequest('/api/access', { method: 'POST', body: { name: fields.name, email: fields.email, permissions } })); await list();
+      }
+      catch (error) { status.textContent = error.message; } finally { button.disabled = false; }
+    });
+    view.el.querySelector('.cal-invite-form').addEventListener('change', event => {
+      const key = event.target.dataset.accountPermission;
+      if (!['tv','tvView'].includes(key)) return;
+      const form = event.currentTarget, permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(item => [item.key,form.elements['permission-' + item.key].checked]));
+      const next = updatedAccountPermissions({permissions}, key, event.target.checked);
+      for (const item of ACCOUNT_PERMISSIONS) form.elements['permission-' + item.key].checked = next[item.key];
+    });
+    view.el.querySelector('[data-cal-copy-invite]').addEventListener('click', async () => {
+      const input = view.el.querySelector('[data-cal-invitation] input');
+      try { await navigator.clipboard.writeText(input.value); status.textContent = 'Invitation copied.'; }
+      catch { input.focus(); input.select(); status.textContent = 'Select and copy the invitation link.'; }
+    });
+    try { await list(); } catch (error) { status.textContent = error.message; }
+  }
+  function signIn(error = '') {
+    onPageTitle?.('Shul Updates');
+    stopUpdatesPull?.(); stopUpdatesPull = null;
+    eventMessages.clear();
+    if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
+    sessionToken = '';
+    requestNumber++; clearReaderCache(); busy = false;
+    container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
+    container.style.removeProperty('--cal-reader-height');
+    if (disposed) return;
+    announcements.stop();
+    dialogs.forEach(el => el.calDispose());
+    document.body.classList.remove('cal-messages-body'); container.classList.remove('is-messages-host');
+    const creating = setupToken || inviteToken || registering;
+    container.innerHTML = `<section class="cal-login"><h2>${setupToken ? 'Set up message access' : inviteToken ? 'Choose your password' : registering ? 'Create a ' + areaName + ' account' : areaName + ' sign in'}</h2><p>${setupToken ? 'Create your main admin account to manage messages and account access.' : inviteToken ? 'Choose a password for your Shul Messages account.' : registering ? 'Enter your name and email, then choose a password. You can read messages and view the calendar as soon as you register.' : updates ? 'Sign in once for messages and the community calendar.' : 'Sign in to read messages from the shul.'}</p><form class="cal-form">
+      ${setupToken || registering ? '<label>Your name<input name="name" maxlength="60" required autocomplete="name"></label>' : ''}${!inviteToken ? '<label>Email<input name="email" type="email" required autocomplete="username"></label>' : ''}
+      <label>Password<input name="password" type="password" minlength="12" maxlength="200" required autocomplete="${creating ? 'new-password' : 'current-password'}"></label>
+      ${creating ? '<label>Confirm password<input name="confirmation" type="password" minlength="12" maxlength="200" required autocomplete="new-password"></label><p class="cal-form-note">Use at least 12 characters. Save your password for future sign-ins.</p>' : ''}
+      <p class="cal-error" role="status">${calEscape(error)}</p><button class="cal-primary" type="submit">${creating ? 'Create account' : 'Sign in'}</button></form>${!setupToken && !inviteToken ? `<button type="button" class="cal-switch-login" data-cal-switch-login>${registering ? 'Already registered? Sign in' : 'New here? Create a viewing account'}</button>` : ''}${previewBackupMarkup()}</section>`;
+    bindPreviewBackup(container);
+    container.querySelector('[data-cal-switch-login]')?.addEventListener('click', () => { registering = !registering; signIn(); });
+    container.querySelector('form').addEventListener('submit', async event => {
+      event.preventDefault(); const button = event.submitter, fields = Object.fromEntries(new FormData(event.currentTarget));
+      const status = container.querySelector('[role=status]'); button.disabled = true;
+      try {
+        if (creating && fields.password !== fields.confirmation) throw new Error('The passwords do not match.');
+        delete fields.confirmation;
+        const session = await calendarRequest(setupToken ? '/api/setup' : inviteToken ? '/api/invitations/claim' : registering ? '/api/register' : '/api/session', { method: 'POST', body: { ...fields, ...(setupToken ? { setupToken } : {}), ...(inviteToken ? { token: inviteToken } : {}) } });
+        calendarSession(session); setupToken = inviteToken = ''; registering = false; await openCalendarSession(session);
+      } catch (issue) { status.textContent = issue.message; button.disabled = false; }
+    });
+  }
+  const storageListener = event => {
+    if (disposed) return;
+    if (endpoint) {
+      if (calendarSessionWasCleared(event)) { calendarSession(null); user = null; events = []; messageEvents=[]; simchaReview=[]; signIn(); }
+      return;
+    }
+    if (event.key !== 'lakewood-commons-calendar-preview-v1') return;
+    try { events = calendarReadPreview(); storageError = ''; note = 'Calendar updated from another tab.'; } catch (error) { storageError = error.message; }
+    redraw();
+  };
+  window.addEventListener('storage', storageListener);
+  const updateToday = () => {
+    const now = calendarISO(shulNow(new Date(), settings).serial);
+    if (now !== today && container.querySelector('.shul-calendar')) {
+      today = now;
+      if (!monthAllowed(month)) { month = today.slice(0, 7); selected = today; preferredDay = Number(today.slice(8)); loadEvents(); }
+      else if (reader()) loadEvents();
+      else redraw();
+    }
+  };
+  const dayTimer = setInterval(updateToday, 60000);
+  function announceCalendarOpen() {
+    if (disposed || calendarAnalyticsOpened || !user || !calendarSession() || !toolPageIsActive()) return;
+    calendarAnalyticsOpened = true;
+    window.dispatchEvent(new Event('zmanim-calendar-open'));
+  }
+  const activateCalendar = () => {
+    if (disposed) return;
+    if (endpoint && !setupToken && !inviteToken && !registering) {
+      const remembered = rememberedCalendarSession();
+      if (user && preparedRememberedToken === sessionToken && !remembered) {
+        calendarSession(null);
+        user = null; events = []; messageEvents = []; simchaReview = []; signIn();
+        return;
+      }
+      // Chrome can replace prerender storage with the homepage's tab storage on
+      // activation. Restore the remembered login before prepared readers activate.
+      const session = restoreCalendarSession();
+      if (session && session.token !== sessionToken) {
+        announcements.stop();
+        user = null; events = []; messageEvents = []; simchaReview = [];
+        startCalendar();
+        return;
+      }
+      if (user && !session) {
+        user = null; events = []; messageEvents = []; simchaReview = []; signIn();
+        return;
+      }
+    }
+    updateToday(); fitReader();
+  };
+  document.addEventListener('prerenderingchange', activateCalendar, { once: true });
+  const activateTool = () => { if (toolPageIsActive()) { activateCalendar(); announceCalendarOpen(); announcements.resume(); } };
+  window.addEventListener('home-tool-activate',activateTool);
+  document.addEventListener('visibilitychange', updateToday);
+  window.addEventListener('resize', fitReader);
+  window.visualViewport?.addEventListener('resize', fitReader);
+  const readerResize = standalone ? new ResizeObserver(() => { if (sharedLayout()) fitReader(); }) : null;
+  readerResize?.observe(container);
+  const retryConnection = () => {
+    if (container.querySelector('[data-cal-connection-retry]')) startCalendar();
+  };
+  async function startCalendar() {
+    stopUpdatesPull?.(); stopUpdatesPull = null;
+    if (updates) { container = host; updatesShell = null; host.classList.remove('cal-updates'); }
+    const opening = ++requestNumber;
+    const current = () => !disposed && opening === requestNumber;
+    container.innerHTML = `<p class="hint" role="status">Opening ${areaName}…</p>`;
+    try {
+      endpoint = await calendarConfig(); if (!current()) return;
+      if (endpoint) {
+        const session = setupToken || inviteToken ? null : restoreCalendarSession();
+        if (!session) { signIn(); return; }
+        sessionToken = session.token;
+        const checkSession = () => calendarRequest('/api/session', { signal: AbortSignal.timeout(8000) });
+        let result;
+        try {
+          result = await checkSession();
+        } catch (error) {
+          if (!current() || error.status && error.status < 500 && error.status !== 408) throw error;
+          await new Promise(resolve => setTimeout(resolve, 400));
+          if (!current()) return;
+          if (!calendarSession()) { signIn(); return; }
+          result = await checkSession();
+        }
+        if (!current()) return;
+        const active = calendarSession();
+        if (!active) { signIn(); return; }
+        if (active.token !== session.token) { startCalendar(); return; }
+        await openCalendarSession(result);
+      } else if (messagesOnly) {
+        container.innerHTML = '<section class="cal-login"><h2>Shul Messages</h2><p>Message access is temporarily unavailable. Please try again later.</p></section>';
+      } else if (standalone) {
+        container.innerHTML = '<section class="cal-login"><h2>Shul Messages access</h2><p>Separate calendar accounts are not active yet. The main admin can test the calendar under Admin → Calendar.</p><a href="/admin/#calendar">Open main admin</a></section>';
+      } else {
+        try { events = calendarReadPreview(); } catch (error) { storageError = error.message; }
+        draw();
+      }
+    } catch (error) {
+      if (!current()) return;
+      if (error.status === 401) { signIn(error.message); return; }
+      const message = endpoint ? 'Couldn’t check your saved sign-in. Try again in a moment.' : error.message;
+      container.innerHTML = `<section class="cal-login"><h2>${areaName} connection</h2><p class="cal-error" role="alert">${calEscape(message)}</p><button type="button" data-cal-connection-retry>Try again</button></section>`;
+      container.querySelector('[data-cal-connection-retry]').addEventListener('click', retryConnection);
+    }
+  }
+  window.addEventListener('online', retryConnection);
+  startCalendar();
+  return () => {
+    stopUpdatesPull?.();
+    readerResize?.disconnect();
+    disposed = true; requestNumber++; clearReaderCache(); announcements.dispose(); clearInterval(dayTimer);
+    document.removeEventListener('prerenderingchange', announceCalendarOpen);
+    document.removeEventListener('prerenderingchange', activateCalendar);
+    window.removeEventListener('home-tool-activate',activateTool);
+    document.removeEventListener('visibilitychange', updateToday); window.removeEventListener('storage', storageListener);
+    window.removeEventListener('online', retryConnection);
+    window.removeEventListener('resize', fitReader); window.visualViewport?.removeEventListener('resize', fitReader);
+    container.classList.remove('is-cal-congregation'); document.body.classList.remove('cal-reader-page'); document.body.classList.remove('cal-messages-body');
+    container.classList.remove('is-messages-host');
+    container.style.removeProperty('--cal-reader-height'); host.classList.remove('cal-updates'); dialogs.forEach(el => el.calDispose());
+  };
+}
+
 // ==== donations/preview-model.js ====
 // These are design labels, not verified merchant IDs or live routing credentials.
 const DONATION_PREVIEW_FUNDS = [
@@ -17687,7 +17744,7 @@ function renderGuide(container, onOpenTab) {
       <summary>Automatic schedules</summary>
       <div class="panel-body">
         <p>The congregation website generates its seasonal charts automatically. There is no seasonal sending or publishing step.</p>
-        <p><strong>Weekly schedules</strong> shows one week at a time. <strong>Seasonal charts → View charts</strong> shows the full chart, with Previous, Today, and Next controls.</p>
+        <p><strong>Weekly schedules</strong> shows one week at a time. <strong>Seasonal charts → View charts</strong> shows each chart part, with Previous, Today, and Next controls and the same print options as Saved copies.</p>
         <p>Each season has two parts, with three for winter in a Hebrew leap year. Every part has a Shabbos chart and a matching weekday chart. Times are recalculated from the schedule formulas; old saved cell edits are not carried onto the public site.</p>
       </div>
     </details>
@@ -17706,7 +17763,7 @@ function renderGuide(container, onOpenTab) {
     <details class="panel">
       <summary>Printing and PDFs</summary>
       <div class="panel-body">
-        <p>Use <strong>Print / Save as PDF</strong>, then choose your printer or Save as PDF. For season charts, use Letter paper in landscape and enable background graphics.</p>
+        <p>Adjust the print options in <strong>View charts</strong> or <strong>Saved copies</strong>, then use <strong>Print / Save as PDF</strong>. View charts prints only the displayed part. Use Letter paper, portrait for One page and landscape for Separate pages or Four sections, and enable background graphics.</p>
         <p>Shabbos pages print first in each pair, followed by the matching weekday page. Padding changes the space around the chart. Black and white applies to all chart pages, while the building picture stays in colour.</p>
       </div>
     </details>
@@ -28753,8 +28810,8 @@ function paint() {
       () => persist()
     );
   } else if (currentTab === 'charts') {
-    main.innerHTML = '<h2 class="no-print">Seasonal charts</h2><p class="hint no-print">Automatic seasonal schedules. Use Print layouts for your own page splits, or Saved copies to reopen a chart saved on this device.</p><div id="season-chart-view"></div>';
-    renderChartBrowser(main.querySelector('#season-chart-view'), buildAutomaticCharts(state, tables), { confine: false });
+    main.innerHTML = '<h2 class="no-print">Seasonal charts</h2><p class="hint no-print">Adjust print options here. Use Print layouts for custom page splits, or Saved copies for charts saved on this device.</p><div id="season-chart-view"></div>';
+    renderAdminChartBrowser(main.querySelector('#season-chart-view'), state, tables, persist);
   } else if (currentTab === 'generate') {
     renderGenerate(
       main,

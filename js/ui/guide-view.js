@@ -7,7 +7,7 @@ export function renderGuide(container, onOpenTab) {
       <summary>Automatic schedules</summary>
       <div class="panel-body">
         <p>The congregation website generates its seasonal charts automatically. There is no seasonal sending or publishing step.</p>
-        <p><strong>Weekly schedules</strong> shows one week at a time. <strong>Seasonal charts → View charts</strong> shows the full chart, with Previous, Today, and Next controls.</p>
+        <p><strong>Weekly schedules</strong> shows one week at a time. <strong>Seasonal charts → View charts</strong> shows each chart part, with Previous, Today, and Next controls and the same print options as Saved copies.</p>
         <p>Each season has two parts, with three for winter in a Hebrew leap year. Every part has a Shabbos chart and a matching weekday chart. Times are recalculated from the schedule formulas; old saved cell edits are not carried onto the public site.</p>
       </div>
     </details>
@@ -26,7 +26,7 @@ export function renderGuide(container, onOpenTab) {
     <details class="panel">
       <summary>Printing and PDFs</summary>
       <div class="panel-body">
-        <p>Use <strong>Print / Save as PDF</strong>, then choose your printer or Save as PDF. For season charts, use Letter paper in landscape and enable background graphics.</p>
+        <p>Adjust the print options in <strong>View charts</strong> or <strong>Saved copies</strong>, then use <strong>Print / Save as PDF</strong>. View charts prints only the displayed part. Use Letter paper, portrait for One page and landscape for Separate pages or Four sections, and enable background graphics.</p>
         <p>Shabbos pages print first in each pair, followed by the matching weekday page. Padding changes the space around the chart. Black and white applies to all chart pages, while the building picture stays in colour.</p>
       </div>
     </details>

@@ -499,7 +499,7 @@ export function chartPaperFitter(pagesEl, { height = 8.5, combined = false } = {
   };
 }
 
-export function renderSheet(container, state, sheet, onChange) {
+export function renderSheet(container, state, sheet, onChange, { partIndex = null, hideBack = false, printName = null, readOnly = false } = {}) {
   if (!sheet.style) sheet.style = { ...state.settings.sheetStyle };
   if (!sheet.style.accentColor) sheet.style.accentColor = state.settings.sheetStyle.accentColor || DEFAULT_ACCENT_COLOR; // sheets saved before this control existed
   if (!sheet.columnWidths) sheet.columnWidths = {};
@@ -542,17 +542,17 @@ export function renderSheet(container, state, sheet, onChange) {
   const primarySheet = shabbosFirst ? companion : sheet;
   const weekdaySheet = shabbosFirst ? sheet : companion;
   const buildPagesFor = sh => buildSheetPages(sh, state, {
-    showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint, compactFullSeason: !fourSections,
+    readOnly, showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint, compactFullSeason: !fourSections,
   });
   const primaryPages = buildPagesFor(primarySheet), companionPages = buildPagesFor(weekdaySheet);
   const fourSectionCount = primaryPages.filter((page,index) => canUseFourSections(page,companionPages[index])).length;
 
   // A board is 11in across. See setPrintPage for why the document's one page size is set
   // from the view rather than from a named page in the stylesheet.
-  setPrintPage(printSize.css, () => printDocumentName(sheet.name || sheetLabel(sheet), sheet.hebrewYear));
+  setPrintPage(printSize.css, printName || (() => printDocumentName(sheet.name || sheetLabel(sheet), sheet.hebrewYear)));
   container.innerHTML = `
     <div class="sheet-toolbar no-print">
-      <button id="back-btn">&larr; Back</button>
+      ${hideBack ? '' : '<button id="back-btn">&larr; Back</button>'}
       <button id="print-btn" class="btn-primary" title="Opens the print dialog, where the destination can be a printer or Save as PDF">Print / Save as PDF</button>
     </div>
     <div id="chart-layout-panel" class="panel no-print">
@@ -585,7 +585,7 @@ export function renderSheet(container, state, sheet, onChange) {
             <summary>Explain settings</summary>
             ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. One per sheet puts a single header at the top and footer at the bottom, keeping both charts\' room explanations and saved notes. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
-            <p class="hint">Padding applies to ${companion ? 'both charts in this saved copy' : 'this chart'}. Side padding starts at 0.25in for printer clearance. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
+            <p class="hint">Padding applies to ${companion ? 'both charts in this ' + (hideBack ? 'season' : 'saved copy') : 'this chart'}. Side padding starts at 0.25in for printer clearance. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
             ${state.settings.showMolad ? `<p class="hint" id="molad-format-example">${moladFormatExample(state.settings.moladFormat === 'yiddish' ? 'yiddish' : 'compact')} (a formatting example, not an actual month's molad)</p>` : ''}
             <p id="page-fit-notice" class="hint" hidden></p>
           </details>
@@ -599,7 +599,7 @@ export function renderSheet(container, state, sheet, onChange) {
     </div>
   `;
   useStraightHebrewQuotes(container);
-  container.querySelector('#back-btn').addEventListener('click', () => onChange({ back: true }));
+  container.querySelector('#back-btn')?.addEventListener('click', () => onChange({ back: true }));
   wirePrintButton(container);
   wireSwitch(container, 'chart-print-layout', value => {
     for (const target of paddingSheets) {
@@ -684,9 +684,21 @@ export function renderSheet(container, state, sheet, onChange) {
   const chartHeight = stackedPrint ? 5.5 : printSize.height;
   const FIT_TOLERANCE = chartHeight * 96;
   const fitPages = chartPaperFitter(pagesEl, { height: chartHeight, combined: combinedPrint });
+  const physicalPages = [...pagesEl.children];
+  const filterPart = () => {
+    if (partIndex === null) return;
+    for (const page of physicalPages) {
+      const hidden = Number(page.dataset.pageIndex) !== partIndex;
+      page.classList.toggle('is-hidden-chart-part',hidden);
+      page.inert = hidden;
+      if (hidden) page.setAttribute('aria-hidden','true'); else page.removeAttribute('aria-hidden');
+    }
+  };
   const fitPaper = () => {
     if (!document.body.contains(pagesEl)) return;
-    atPaperSize(pagesEl, () => {
+    // Measure the complete season, then expose only the part being browsed.
+    physicalPages.forEach(page => page.classList.remove('is-hidden-chart-part'));
+    try { atPaperSize(pagesEl, () => {
       const result = fitPages();
       let fitScale = result.scale;
       const overflowPages = result.overflowPages;
@@ -712,7 +724,7 @@ export function renderSheet(container, state, sheet, onChange) {
         fitNoticeEl.textContent = '';
         fitNoticeEl.hidden = true;
       }
-    });
+    }); } finally { filterPart(); }
   };
   fitPaper();
   document.fonts?.ready?.then(() => {
