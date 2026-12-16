@@ -33,6 +33,7 @@ import { siteInfoDialogHtml, siteFooterHtml, wireSiteInfo } from './site-info.js
 import { installFeedbackBadges } from './feedback-badges.js';
 import { installUpdatesBadges } from './updates-badges.js';
 import { installHomeTools } from './home-tools.js';
+import { pageNavigationSnapshot, pushPageNavigation, backToPageNavigation, restorePageNavigation, pageNavigationEntryId } from './page-navigation.js';
 import { createHomeCard } from './home-card.js';
 const { nextUpHtml, untilNextChange, markNextInline } = createHomeCard({ clock, meridiem, howFar, candleCountdown, escAttr, hebrewLang });
 
@@ -1292,6 +1293,8 @@ function route(published, { preserveWeekShowing = false } = {}) {
  *  does them better than this would. */
 function wireNav(published) {
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  let displayed = pageNavigationSnapshot(), restoring = null, approved = null;
+  window.addEventListener('luach-navigation-change', () => { displayed = pageNavigationSnapshot(); });
   document.addEventListener('click', (ev) => {
     if (ev.defaultPrevented || ev.button !== 0) return;
     if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
@@ -1306,10 +1309,15 @@ function wireNav(published) {
     // real page of its own: /admin/, a PDF, the manifest.
     if (first !== '' && !ROUTES.includes(first)) return;
     ev.preventDefault();
+    if (approved || restoring) return;
     if (url.pathname === location.pathname && (first !== 'tools' || url.search === location.search)) return;
     if (!homeTools.canLeave()) return;
     const destination = isWebsitePreview() ? websitePreviewURL(url) : url;
-    history.pushState(null, '', url.pathname + (first === 'tools' ? url.search : isWebsitePreview() ? destination.search : ''));
+    const target = url.pathname + (first === 'tools' ? url.search : isWebsitePreview() ? destination.search : '');
+    if (a.matches('[data-tools-back],[data-tools-home],[data-tools-return]')) {
+      approved = backToPageNavigation(target);
+      if (approved) return;
+    } else pushPageNavigation(target);
     // The reader has already left for a new page - the address now says so - so a stale
     // tab reloads right here rather than rendering the old script's idea of that page.
     // See watchForStaleTab: this is one of the moments nothing is ever interrupted.
@@ -1328,11 +1336,18 @@ function wireNav(published) {
     }
   });
   window.addEventListener('popstate', () => {
-    if (!homeTools.canLeave()) { history.pushState(null,'',homeTools.url()); return; }
+    const previous = displayed, next = pageNavigationSnapshot();
+    if (restoring && pageNavigationEntryId(next.state) === restoring) { restoring = null; displayed = next; return; }
+    const wasApproved = approved && pageNavigationEntryId(next.state) === approved;
+    approved = null;
+    if (previous.url === next.url && homeTools.restoreHistory(next.state)) { displayed = next; return; }
+    if (!wasApproved && !homeTools.canLeave()) { restoring = restorePageNavigation(previous); return; }
+    displayed = next;
     // Back or forward is the same "already left for a new page" moment a menu tap is.
     if (tabIsStale() && !donationPanelOpen()) return void location.reload();
     route(published);
   });
+  window.dispatchEvent(new Event('luach-navigation-ready'));
 }
 
 

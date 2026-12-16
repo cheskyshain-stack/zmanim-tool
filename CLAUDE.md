@@ -177,12 +177,22 @@ a full page listing assigned tools only. Owners also have People & access and
 Comments & suggestions, with direct full-page inbox access. Recheck
 on return, account changes and while visible.
 Keep home-opening's public clock account-free. The separate link script reads only
-browser-held sign-in data, makes no requests, writes no storage and stops its listeners
-when the full tool controller takes over. Never embed private account data in HTML.
+browser-held sign-in data and makes no requests or authentication writes. An explicit
+early My tools click carries a one-minute public navigation breadcrumb in session storage
+so Back works across the initial document load; passive display writes no storage.
+The hint stops its listeners when the full tool controller takes over. Never embed
+private account data in HTML.
 tests/home-tools.cjs and tests/seats-pin-exceptions.cjs cover the homepage, exact PIN
 exceptions, old-session validation, scopes, socket checks and server sign-out.
 My tools is a real page with its own /tools/ address, a Home link and no modal.
 Individual tools use /tools/?tool=... with a shared navy title bar and Back to My tools.
+Their Back and Home links traverse an existing matching parent entry. Direct entry
+falls back by replacing the current entry, never by pushing a fake Back destination.
+Keep route metadata in browser history across refresh; canceling native Back/Forward
+restores the original entry and draft without adding a history loop or prompting twice.
+Embedded Seats home/chart/folder steps use parent entries and its existing restore/save
+logic, so removed iframes leave no invisible steps behind. Hidden prepared documents
+never add entries. Standalone Seats keeps its normal navigation unchanged.
 Keep the visible page heading and the browser title naming the selected tool. The
 regular Shul Updates reader's top heading says Messages or Calendar as tabs change;
 the login page returns to Shul Updates. Keep these short labels in the existing header

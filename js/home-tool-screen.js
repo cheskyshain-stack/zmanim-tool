@@ -1,5 +1,6 @@
 // Keep each tool's own authentication, editing and print context inside the tools page.
 // Prepare permitted tools without treating a hidden document as an opened page.
+import { pushPageNavigation, replacePageNavigation } from './page-navigation.js';
 const embeddedStyle = `
 @media screen {
   html.home-tool-document { background:#faf7f0; }
@@ -85,7 +86,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
       const status = doc.querySelector('.cal-announcement-status');
       return !!status && !/loading|opening/i.test(status.textContent);
     }
-    if (url.pathname === '/seats/') return !!doc.querySelector('.seats-start');
+    if (url.pathname === '/seats/') return !!doc.querySelector('.seats-start,#chart-name,.seats-roster-controls');
     if (url.pathname === '/texts/') return !!doc.querySelector('.tx-page');
     if (url.pathname === '/yahrzeits/') return !!doc.querySelector('.yr-card');
     if (url.pathname === '/tv/controls/') return !!doc.querySelector('#admin h1');
@@ -97,8 +98,43 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     entry.status.hidden = true; next.inert = false; next.removeAttribute('aria-hidden');
     if (!entry.used) {
       entry.used = true; next.dataset.toolActive = 'true';
+      if (entry.readHistory) {
+        const saved = history.state?.homeToolView;
+        if (saved?.task === entry.task.id) entry.restoreHistory(saved);
+        else replacePageNavigation(location.pathname + location.search, { homeToolView: entry.readHistory() });
+      }
       next.contentWindow.dispatchEvent(new next.contentWindow.Event('home-tool-activate'));
     }
+  }
+  function bindSeatHistory(entry, doc) {
+    // Inner seat views must be real parent entries, rather than invisible iframe steps
+    // left behind after the iframe is removed. Seats keeps its own restore/save logic.
+    const browser = doc.defaultView.history, replace = browser.replaceState.bind(browser);
+    entry.readHistory = () => ({ task: entry.task.id, state: browser.state, href: doc.location.href });
+    const write = (push, state, unused, url) => {
+      replace(state, unused, url);
+      if (active === entry && entry.used) {
+        const parentURL = location.pathname + location.search, extra = { homeToolView: entry.readHistory() };
+        if (push) pushPageNavigation(parentURL, extra);
+        else replacePageNavigation(parentURL, extra);
+      }
+    };
+    browser.pushState = (state, unused, url) => write(true, state, unused, url);
+    browser.replaceState = (state, unused, url) => write(false, state, unused, url);
+    browser.back = () => { if (active === entry && entry.used) history.back(); };
+    browser.forward = () => { if (active === entry && entry.used) history.forward(); };
+    browser.go = delta => { if (active === entry && entry.used) history.go(delta); };
+    entry.restoreHistory = saved => {
+      if (JSON.stringify([saved.state, saved.href]) !== JSON.stringify([browser.state, doc.location.href])) {
+        replace(saved.state, '', saved.href);
+        doc.defaultView.dispatchEvent(new doc.defaultView.PopStateEvent('popstate', { state: saved.state }));
+      }
+      return true;
+    };
+  }
+  function restoreHistory(state) {
+    const saved = state?.homeToolView;
+    return !!(active?.ready && saved?.task === active.task.id && active.restoreHistory?.(saved));
   }
   function open(task) {
     if (active?.task.id === task.id) return;
@@ -126,6 +162,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
       doc.documentElement.classList.add('home-tool-document');
       doc.documentElement.classList.toggle('home-tool-access',['access','feedback'].includes(task.key));
       const style = doc.createElement('style'); style.textContent = embeddedStyle; doc.head.append(style);
+      if (task.key === 'seating') bindSeatHistory(entry, doc);
       doc.defaultView.addEventListener('site-feedback-changed', () => {
         if (current(entry) && active === entry) window.dispatchEvent(new Event('site-feedback-changed'));
       });
@@ -159,5 +196,5 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     entry.timer = setTimeout(() => { if (current(entry) && !entry.ready) { entry.failed = true; text.textContent = 'This tool is taking longer to open.'; retry.hidden = false; schedule(); } }, 25000);
     return entry;
   }
-  return { open, warm, suspend, clear, canLeave, current:() => active?.task || null };
+  return { open, warm, suspend, clear, canLeave, restoreHistory, current:() => active?.task || null };
 }

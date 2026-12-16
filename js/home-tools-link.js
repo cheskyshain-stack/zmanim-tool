@@ -21,6 +21,21 @@ export function startHomeToolsLink() {
     const link = main.querySelector('[data-home-tools]');
     if (link) link.hidden = !homeToolsLinkHint();
   };
+  const earlyNavigate = event => {
+    const link = event.target.closest?.('a[data-home-tools]');
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || link.target || link.hasAttribute('download')) return;
+    try {
+      const url = location.pathname + location.search;
+      let before = history.state?.luachNavigation;
+      if (!before || before.url !== url) {
+        before = { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2), url, depth: 0, back: [] };
+        history.replaceState({ ...history.state, luachNavigation: before }, '', location.href);
+      }
+      sessionStorage.setItem('luachNavigationTransfer', JSON.stringify({ to: '/tools/', before, expires: Date.now() + 60000 }));
+    } catch { /* The ordinary link remains available when storage is blocked. */ }
+  };
+  main.addEventListener('click', earlyNavigate);
+  window.addEventListener('luach-navigation-ready', () => main.removeEventListener('click', earlyNavigate), { once: true });
   const events = ['pageshow','focus','storage'];
   for (const name of events) window.addEventListener(name,paint);
   document.addEventListener('visibilitychange',paint);
