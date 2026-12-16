@@ -12,7 +12,7 @@ import { minchaGedolaLechumra } from '../js/zmanim/zmanim.js';
 import { dateFromSerial } from '../js/zmanim/solar.js';
 import { minyanimForDay, nextMinyan } from '../js/upcoming.js';
 import { buildAutomaticCharts } from '../js/publish.js';
-import { weeklyReaderData, readerWeekIndex } from '../js/ui/weekly-reader.js';
+import { weeklyReaderData, readerWeekIndex, groupReaderSchedules } from '../js/ui/weekly-reader.js';
 import { weeklyAgenda } from '../js/ui/weekly-agenda.js';
 import { buildScheduleFeed } from '../scripts/schedule-feed.mjs';
 
@@ -24,6 +24,18 @@ const settings = resolveSettings(config.settings), tables = { parshaChutz, parsh
 const block = (p, calc) => p.sets.find(s => s.calc === calc);
 const times = (p, calc) => block(p, calc)?.lines.flat() || [];
 const clock = (h, m, s = 0) => (h * 3600 + m * 60 + s) / 86400;
+
+test('a changed minyan note remains a dated schedule instead of an apparent clock change', () => {
+  const ordinary = { name: 'שחרית', mins: 400, place: '' };
+  const groups = groupReaderSchedules([
+    { label: 'Monday', events: [ordinary] },
+    { label: 'Tuesday', events: [ordinary] },
+    { label: 'Wednesday', events: [{ ...ordinary, timeNote: 'סליחות קודם שחרית' }] },
+  ], 'morning');
+  assert.equal(groups.length, 2);
+  assert.equal(groups[1].events[0].timeNote, 'סליחות קודם שחרית');
+  assert.equal(groups[1].change, undefined, 'A note change must not say 6:40 instead of 6:40');
+});
 
 test('5786 matches the weekday reference and its room marks', () => {
   const p = buildAsaraBTevesPoster(5786, settings);
@@ -136,6 +148,12 @@ test('every year obeys its own sunset rules and the seasonal morning schedule', 
     assert.equal(last.underlined, false);
     assert.equal(last.mark, '');
     assert.equal(times(p, 'shacharis').filter(t => t.timeNote).length, asaraSelichosFirst(p.netz) ? 1 : 0);
+    const annotated = p.minyanim.filter(event => event.timeNote);
+    assert.equal(annotated.length, asaraSelichosFirst(p.netz) ? 1 : 0, 'Future phone schedules preserve the poster note');
+    if (annotated.length) {
+      assert.equal(annotated[0].mins, 400);
+      assert.equal(annotated[0].timeNote, 'סליחות קודם שחרית');
+    }
   }
   assert(weekdays && fridays);
 });
@@ -156,6 +174,8 @@ test('weekly agenda, next minyan and roomless ten-day API read the same special 
     const data = weeklyReaderData(anchor, index, state, settings);
     const agenda = weeklyAgenda(data, anchor, state, settings, dateFromSerial(serial - 1));
     const events = agenda.sections.flatMap(s => s.events).filter(e => e.serial === serial && !e.auxiliary);
+    assert.deepEqual(events.filter(event => event.timeNote).map(event => [event.mins, event.timeNote]),
+      p.minyanim.filter(event => event.timeNote).map(event => [event.mins, event.timeNote]), 'The weekly agenda keeps the note on its original minyan');
     assert.deepEqual(events.map(e => [e.name, e.mins, e.place]),
       [...p.minyanim].sort((a, b) => a.mins - b.mins).map(e => [e.name, e.mins, e.place]));
     const feed = buildScheduleFeed(config, tables, now);

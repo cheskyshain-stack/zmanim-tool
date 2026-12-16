@@ -73,7 +73,7 @@ export function minyanList() {
     /** A computed time: the day it is on, what it is called, the day fraction it was worked
      *  out as, and the printed time object it went into, which is where the room comes from. */
     at(serial, name, fraction, time) {
-      out.push({ serial, name, mins: fracMins(fraction), place: placeOf(time) });
+      out.push({ serial, name, mins: fracMins(fraction), place: placeOf(time), ...(time?.timeNote ? { timeNote: time.timeNote } : {}) });
     },
     /** A run of times typed into one of the poster's own text tables, which carry no
      *  meridiem: one line's מנינים, in the order the sheet prints them.
@@ -90,7 +90,7 @@ export function minyanList() {
         if (mins == null) continue;
         while (mins <= previous) mins += 12 * 60;
         previous = mins;
-        out.push({ serial, name, mins, place: placeOf(time) });
+        out.push({ serial, name, mins, place: placeOf(time), ...(time?.timeNote ? { timeNote: time.timeNote } : {}) });
       }
     },
   };

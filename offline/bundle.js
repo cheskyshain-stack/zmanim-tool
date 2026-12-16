@@ -7414,7 +7414,7 @@ function minyanList() {
     /** A computed time: the day it is on, what it is called, the day fraction it was worked
      *  out as, and the printed time object it went into, which is where the room comes from. */
     at(serial, name, fraction, time) {
-      out.push({ serial, name, mins: fracMins(fraction), place: placeOf(time) });
+      out.push({ serial, name, mins: fracMins(fraction), place: placeOf(time), ...(time?.timeNote ? { timeNote: time.timeNote } : {}) });
     },
     /** A run of times typed into one of the poster's own text tables, which carry no
      *  meridiem: one line's מנינים, in the order the sheet prints them.
@@ -7431,7 +7431,7 @@ function minyanList() {
         if (mins == null) continue;
         while (mins <= previous) mins += 12 * 60;
         previous = mins;
-        out.push({ serial, name, mins, place: placeOf(time) });
+        out.push({ serial, name, mins, place: placeOf(time), ...(time?.timeNote ? { timeNote: time.timeNote } : {}) });
       }
     },
   };
@@ -25025,7 +25025,7 @@ function weeklyAgenda(data, showing, state, settings, now = new Date()) {
 }
 
 // ==== ui/weekly-reader.js ====
-const readerEventKey = e => JSON.stringify([e.name, e.mins, e.place || '']);
+const readerEventKey = e => JSON.stringify([e.name, e.mins, e.place || '', e.timeNote || '']);
 const readerCategory = e => e.name.includes('מנחה') ? 'mincha' : e.name.includes('מעריב') ? 'maariv' : e.mins < 720 ? 'morning' : 'other';
 const READER_LABELS = { morning: 'שחרית / סליחות', mincha: 'מנחה', maariv: 'מעריב', other: 'Additional times' };
 const READER_ROOMS = {
@@ -25081,7 +25081,7 @@ function groupReaderSchedules(days, category) {
     const changed = group.events.map((e, i) => readerEventKey(e) !== readerEventKey(base.events[i]) ? i : -1).filter(i => i >= 0);
     if (changed.length === 1) {
       const i = changed[0], from = base.events[i], to = group.events[i];
-      if (from.name === to.name && from.place === to.place) group.change = { from, to };
+      if (from.name === to.name && from.place === to.place && (from.timeNote || '') === (to.timeNote || '')) group.change = { from, to };
     }
   }
   return groups;
@@ -25199,10 +25199,11 @@ function readerTimeHtml(e) {
      to it cannot be read against the wrong one, and the shul asked for it set the way the פלג
      under a מנחה is: the times one to a line, each name on its right. */
   const reckoning = e.reckoning ? `<small class="reader-reckoning" lang="he">${escAttr(e.reckoning)}</small>` : '';
+  const timeNote = e.timeNote ? `<span class="reader-time-note" lang="he" dir="rtl">${escAttr(e.timeNote)}</span>` : '';
   const location = readerRoomFor(e);
   const tag = location ? 'button' : 'span';
-  const attrs = location ? ` type="button" aria-haspopup="dialog" aria-label="${escAttr(`${e.name}, ${label}, ${location.name}. Show room`)}" data-reader-room="${escAttr(location.name)}" data-reader-room-hebrew="${escAttr(location.hebrew)}" data-reader-service="${escAttr(e.name)}" data-reader-clock="${escAttr(label)}"` : '';
-  return `<${tag} class="reader-time${e.next ? ' reader-next-time' : ''}" dir="ltr" title="${escAttr(location?.name || place)}"${attrs}><span class="reader-digits">${marked}<sup class="reader-room-mark">${star}</sup></span>${reckoning}${room}</${tag}>`;
+  const attrs = location ? ` type="button" aria-haspopup="dialog" aria-label="${escAttr(`${e.name}, ${label}, ${location.name}.${e.timeNote ? ' ' + e.timeNote + '.' : ''} Show room`)}" data-reader-room="${escAttr(location.name)}" data-reader-room-hebrew="${escAttr(location.hebrew)}" data-reader-service="${escAttr(e.name)}" data-reader-clock="${escAttr(label)}"` : '';
+  return `<${tag} class="reader-time${e.next ? ' reader-next-time' : ''}" dir="ltr" title="${escAttr(location?.name || place)}"${attrs}><span class="reader-digits">${marked}<sup class="reader-room-mark">${star}</sup></span>${reckoning}${room}${timeNote}</${tag}>`;
 }
 
 function wireReaderRooms(root) {
