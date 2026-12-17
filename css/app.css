@@ -6181,7 +6181,6 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  .is-home .luach-home:has(.luach-next.is-paired) .luach-menu { max-width:560px; }
  .is-home .luach-item { min-height:106px; padding:16px 18px; gap:12px; border-radius:15px; }
  .is-home .luach-item-title { font-size:27px; }
- .is-home .luach-calendar-card { grid-column:1 / -1; max-width:calc((100% - 18px) / 2); justify-self:center; }
  .is-home .luach-calendar-card .luach-item-title { font-size:21px; white-space:normal; }
  .is-home .luach-calendar-card .luach-item-description { font-size:10px; white-space:nowrap; }
  .is-home .luach-site-footer { max-width:640px; margin-top:46px; padding-top:25px; }
