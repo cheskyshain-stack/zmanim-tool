@@ -180,7 +180,7 @@ function lectureListen(endpoint) {
     }
 
     function hero(album) {
-        const panel = element("section", "album-hero");
+        const panel = element("section", "album-hero" + (album.cover ? ' has-cover' : ''));
         panel.setAttribute("aria-labelledby", "featured-title");
         const cover = art(element("div", "album-art hero-cover"), album.cover, true);
         const details = element("div", "hero-details");
@@ -213,7 +213,7 @@ function lectureListen(endpoint) {
         const imported = published.map(album => {
             const media = "/album-media/" + album.id + "/";
             return {
-                id: album.id, title: album.title, cover: album.cover ?? (album.coverBytes ? media + "cover" : ""),
+                id: album.id, title: album.title, cover: album.cover ? endpoint + album.cover : (album.coverBytes ? endpoint + media + "cover" : ""),
                 tracks: album.tracks.map((track, index) => ({
                     title: track.title, id: track.id ?? album.id + "/" + index, media: endpoint + (track.media ?? media + index),
                 })),

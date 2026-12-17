@@ -2,6 +2,7 @@ import { calendarConfig, calendarRequest, calendarSession, restoreCalendarSessio
 import { requireAccountAccess, watchAccountAccess } from './account-access.js';
 import { escText, escAttr } from './util.js';
 import { keepPosition } from './ui/keep-position.js';
+import { prepareLectureCover } from './lecture-cover.js';
 import './account-presence.js';
 
 async function lectureManageEntry() {
@@ -10,16 +11,39 @@ async function lectureManageEntry() {
   const account = await requireAccountAccess(root,'lectures');
   if (!account) return;
   let data, selected = '', query = '', pending = false, closed = false, draft = null, baseline = '', preview = null, scanTimer, draftRevision = 0, listScroll = 0, sourceInput = '', newTitle = '';
+  let coverPreview = '', coverAbort = null, coverLoading = false;
   const picked = new Set();
   const current = () => data?.albums.find(album => album.id === selected);
-  const dirty = () => draft && JSON.stringify(draft) !== baseline;
+  const dirty = () => coverLoading || draft && JSON.stringify(draft) !== baseline;
   const status = (message = '', error = false) => { const node = root.querySelector('[data-lm-status]'); if (node) { node.textContent = message; node.classList.toggle('is-error',error); } };
   const api = (path = '',options) => calendarRequest('/api/lectures/manage' + path,options);
   function stopPreview() { if (preview) { preview.pause(); preview.removeAttribute('src'); preview.load(); preview.remove(); preview = null; } }
-  function close() { closed = true; clearTimeout(scanTimer); stopPreview(); data = null; draft = null; root.replaceChildren(); void requireAccountAccess(root,'lectures'); }
+  function stopCover() { coverAbort?.abort(); coverAbort = null; if (coverPreview) URL.revokeObjectURL(coverPreview); coverPreview = ''; }
+  function paintCover() {
+    const image = root.querySelector('[data-lm-cover-preview]'); if (!image || !draft) return;
+    const source = draft.coverData === null ? '' : draft.coverData || coverPreview;
+    image.hidden = !source; if (source) image.src = source; else image.removeAttribute('src');
+    root.querySelector('[data-lm-cover-empty]').hidden = !!source;
+    root.querySelector('[data-lm-cover-name]').textContent = draft.title;
+    root.querySelector('[data-lm-cover-remove]').hidden = draft.coverData === null || !source && !current()?.coverVersion;
+  }
+  async function readCover(album) {
+    if (!album.coverVersion) return;
+    const abort = new AbortController(); coverAbort = abort;
+    try {
+      const endpoint = await calendarConfig();
+      const response = await fetch(endpoint + '/api/lectures/manage/albums/' + album.id + '/cover',{headers:{Authorization:'Bearer ' + account.token},credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.any([abort.signal,AbortSignal.timeout(15000)])});
+      if (!response.ok) throw Error('The album cover could not be loaded. You can choose a replacement.');
+      const blob = await response.blob();
+      if (closed || abort.signal.aborted || selected !== album.id || calendarSession()?.token !== account.token) return;
+      coverPreview = URL.createObjectURL(blob); paintCover();
+    } catch (error) { if (!closed && !abort.signal.aborted && selected === album.id) status(error.message,true); }
+    finally { if (coverAbort === abort) coverAbort = null; }
+  }
+  function close() { closed = true; coverLoading = false; clearTimeout(scanTimer); stopPreview(); stopCover(); data = null; draft = null; root.replaceChildren(); void requireAccountAccess(root,'lectures'); }
   watchAccountAccess(root,'lectures',account,close);
-  function edit(album) { const entering = selected !== album.id; if (entering) listScroll = window.scrollY; selected = album.id; draftRevision = album.revision; draft = { title:album.title,published:album.published,tracks:album.tracks.map(t => ({ id:t.id,title:t.title,published:t.published })) }; baseline = JSON.stringify(draft); picked.clear(); stopPreview(); draw(); if (entering) window.scrollTo(0,0); }
-  function list() { if (dirty() && !confirm('Discard unsaved lecture changes?')) return; selected = ''; draft = null; picked.clear(); stopPreview(); draw(); window.scrollTo(0,listScroll); }
+  function edit(album) { const entering = selected !== album.id; if (entering) listScroll = window.scrollY; stopCover(); selected = album.id; draftRevision = album.revision; draft = { title:album.title,published:album.published,tracks:album.tracks.map(t => ({ id:t.id,title:t.title,published:t.published })) }; baseline = JSON.stringify(draft); picked.clear(); stopPreview(); draw(); void readCover(album); if (entering) window.scrollTo(0,0); }
+  function list() { if (dirty() && !confirm('Discard unsaved lecture changes?')) return; selected = ''; draft = null; picked.clear(); stopPreview(); stopCover(); draw(); window.scrollTo(0,listScroll); }
   async function load({quiet = false} = {}) {
     const next = await api(); if (closed) return;
     data = next;
@@ -29,7 +53,7 @@ async function lectureManageEntry() {
     if (!quiet && data.config.error) status(data.config.error,true);
   }
   async function action(callback) {
-    if (pending || closed) return;
+    if (pending || closed || coverLoading) return;
     pending = true; root.querySelectorAll('[data-lm-action]').forEach(button => { button.disabled = true; });
     try { await callback(); }
     catch (error) { status(error.message,true); }
@@ -58,9 +82,10 @@ async function lectureManageEntry() {
         drawList();
       } else {
         const album = current(); if (!album) { selected = ''; draft = null; draw(); return; }
-        root.innerHTML = `<div class="lm-toolbar"><button type="button" data-lm-list-back>‹ Albums</button><h2>Edit album</h2><button type="button" data-lm-refresh-album data-lm-action>Refresh</button></div><div class="lm-status" data-lm-status role="status"></div><label class="lm-field">Album name<input dir="auto" maxlength="200" data-lm-album-title value="${escAttr(draft.title)}" required></label><label class="lm-check"><input type="checkbox" data-lm-album-published${draft.published ? ' checked' : ''}>Album published</label><p class="lm-muted">Only checked recordings in a published album are visible. Save to apply your choices.</p><div class="lm-actions"><button type="button" class="primary" data-lm-save data-lm-action>Save changes</button><button type="button" data-lm-publish-all data-lm-action>Publish all recordings</button><button type="button" data-lm-unpublish data-lm-action${album.published ? '' : ' hidden'}>Unpublish album</button></div><h3>Recordings</h3><p class="lm-muted">Use ↑ and ↓ to change the order. Names here do not rename files in Drive.</p><div data-lm-tracks>${draft.tracks.map(renderTrack).join('') || '<p class="lm-notice">Select recordings in another album to move them here.</p>'}</div><div class="lm-move"><h3>Move selected recordings</h3><p class="lm-muted" data-lm-pick-count>${picked.size} selected</p><label>Destination album<select data-lm-destination><option value="">Choose an album</option>${data.albums.filter(a => a.id !== selected).map(a => `<option value="${escAttr(a.id)}">${escText(a.title)}</option>`).join('')}</select></label><button type="button" data-lm-move data-lm-action>Move recordings</button></div>`;
+        root.innerHTML = `<div class="lm-toolbar"><button type="button" data-lm-list-back>‹ Albums</button><h2>Edit album</h2><button type="button" data-lm-refresh-album data-lm-action>Refresh</button></div><div class="lm-status" data-lm-status role="status"></div><label class="lm-field">Album name<input dir="auto" maxlength="200" data-lm-album-title value="${escAttr(draft.title)}" required></label><section class="lm-cover-editor" aria-label="Album cover"><h3>Album cover</h3><div class="lm-cover-card"><div class="lm-cover-art"><img data-lm-cover-preview alt="Album cover preview" hidden><span data-lm-cover-empty>No image chosen</span></div><p class="lm-cover-title" data-lm-cover-name dir="auto"></p></div><label class="lm-field">Choose logo or image<input type="file" data-lm-cover-file data-lm-action accept="image/png,image/jpeg,image/webp"></label><button type="button" data-lm-cover-remove data-lm-action hidden>Remove image</button><p class="lm-muted">The album name appears below the image. Save changes to apply it.</p></section><label class="lm-check"><input type="checkbox" data-lm-album-published${draft.published ? ' checked' : ''}>Album published</label><p class="lm-muted">Only checked recordings in a published album are visible. Save to apply your choices.</p><div class="lm-actions"><button type="button" class="primary" data-lm-save data-lm-action>Save changes</button><button type="button" data-lm-publish-all data-lm-action>Publish all recordings</button><button type="button" data-lm-unpublish data-lm-action${album.published ? '' : ' hidden'}>Unpublish album</button></div><h3>Recordings</h3><p class="lm-muted">Use ↑ and ↓ to change the order. Names here do not rename files in Drive.</p><div data-lm-tracks>${draft.tracks.map(renderTrack).join('') || '<p class="lm-notice">Select recordings in another album to move them here.</p>'}</div><div class="lm-move"><h3>Move selected recordings</h3><p class="lm-muted" data-lm-pick-count>${picked.size} selected</p><label>Destination album<select data-lm-destination><option value="">Choose an album</option>${data.albums.filter(a => a.id !== selected).map(a => `<option value="${escAttr(a.id)}">${escText(a.title)}</option>`).join('')}</select></label><button type="button" data-lm-move data-lm-action>Move recordings</button></div>`;
       }
     });
+    paintCover();
   }
   function drawList() {
     const node = root.querySelector('[data-lm-list]'); if (!node) return;
@@ -72,11 +97,23 @@ async function lectureManageEntry() {
     if (field.matches('[data-lm-search]')) { query = field.value; drawList(); }
     if (field.matches('[data-lm-drive-url]')) sourceInput = field.value;
     if (field.matches('[data-lm-new-title]')) newTitle = field.value;
-    if (field.matches('[data-lm-album-title]')) draft.title = field.value;
+    if (field.matches('[data-lm-album-title]')) { draft.title = field.value; paintCover(); }
     if (field.matches('[data-lm-track-title]')) draft.tracks.find(t => t.id === field.dataset.lmTrackTitle).title = field.value;
   });
   root.addEventListener('change',event => {
     const field = event.target;
+    if (field.matches('[data-lm-cover-file]')) {
+      const file = field.files?.[0]; if (!file || !draft || pending || coverLoading) return;
+      const albumId = selected, requestedDraft = draft; coverLoading = true;
+      root.querySelectorAll('[data-lm-action],[data-lm-cover-file],[data-lm-cover-remove]').forEach(button => { button.disabled = true; });
+      status('Preparing image…');
+      void prepareLectureCover(file).then(value => {
+        if (closed || selected !== albumId || draft !== requestedDraft) return;
+        draft.coverData = value; paintCover(); status('Image ready. Save changes to apply it.');
+      }).catch(error => { if (!closed && selected === albumId && draft === requestedDraft) status(error.message,true); })
+        .finally(() => { coverLoading = false; root.querySelectorAll('[data-lm-action],[data-lm-cover-file],[data-lm-cover-remove]').forEach(button => { button.disabled = !!(button.closest('[data-lm-drive]') && data?.config.scanning); }); });
+      return;
+    }
     if (field.matches('[data-lm-album-published]')) draft.published = field.checked;
     if (field.matches('[data-lm-published]')) draft.tracks.find(t => t.id === field.dataset.lmPublished).published = field.checked;
     if (field.matches('[data-lm-pick]')) { field.checked ? picked.add(field.dataset.lmPick) : picked.delete(field.dataset.lmPick); root.querySelector('[data-lm-pick-count]').textContent = picked.size + ' selected'; }
@@ -92,6 +129,7 @@ async function lectureManageEntry() {
     const button = event.target.closest('button'); if (!button || pending) return;
     if (button.hasAttribute('data-lm-open')) { edit(data.albums.find(a => a.id === button.dataset.lmOpen)); return; }
     if (button.hasAttribute('data-lm-list-back')) { list(); return; }
+    if (button.hasAttribute('data-lm-cover-remove')) { if (coverLoading) return; draft.coverData = null; root.querySelector('[data-lm-cover-file]').value = ''; paintCover(); status('Image removed from the preview. Save changes to apply it.'); return; }
     for (const [key,delta] of [['lmTrackUp',-1],['lmTrackDown',1]]) if (button.dataset[key] !== undefined) {
       const index = Number(button.dataset[key]); if (draft.tracks[index + delta]) { const item = draft.tracks.splice(index,1)[0]; draft.tracks.splice(index + delta,0,item); draw(); } return;
     }
@@ -127,8 +165,9 @@ async function lectureManageEntry() {
     });
   });
   window.addEventListener('beforeunload',event => { if (dirty()) { event.preventDefault(); event.returnValue = ''; } });
-  window.addEventListener('home-tool-leave',stopPreview);
-  window.addEventListener('pagehide',() => { clearTimeout(scanTimer); stopPreview(); });
+  window.addEventListener('home-tool-leave',() => { stopPreview(); stopCover(); });
+  window.addEventListener('pagehide',() => { clearTimeout(scanTimer); stopPreview(); stopCover(); });
+  window.addEventListener('pageshow',event => { if (event.persisted && current()) { paintCover(); if (!Object.hasOwn(draft,'coverData')) void readCover(current()); } });
   try { await load(); }
   catch (error) { root.innerHTML = `<p data-lecture-error role="alert">${escText(error.message)}</p><a href="/tools/">Back to My tools</a>`; }
 }

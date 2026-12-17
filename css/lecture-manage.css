@@ -48,6 +48,13 @@ summary { min-height:44px; cursor:pointer; padding:10px 0; font-weight:650; }
 .lm-move { padding:12px 0; border-top:1px solid #deded4; margin-top:20px; }
 .lm-move select { margin:10px 0; }
 .lm-error { color:#a43731; }
+.lm-cover-editor { margin:18px 0; padding:16px 0; border-block:1px solid #deded4; }
+.lm-cover-card { width:min(100%,230px); margin:12px 0; padding:12px; background:#192b27; border:1px solid #38524a; border-radius:14px; color:#f2f8f5; }
+.lm-cover-art { display:grid; place-items:center; position:relative; aspect-ratio:1; color:#abc0ba; border-radius:8px; overflow:hidden; }
+.lm-cover-art img { position:absolute; width:100%; height:100%; object-fit:contain; }
+.lm-cover-title { margin-top:10px; font-weight:700; text-align:center; overflow-wrap:anywhere; }
+.lm-cover-editor input[type=file] { max-width:100%; padding:8px; font-size:14px; }
+.lm-cover-editor > .lm-muted { margin-top:10px; }
 .account-gate { padding:20px 0; }
 .account-gate p { margin:10px 0; }
 .account-gate a { display:inline-flex; min-height:44px; align-items:center; }
