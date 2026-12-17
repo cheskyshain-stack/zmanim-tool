@@ -327,6 +327,9 @@ editable album name beneath it. Save image and metadata atomically under the alb
 revision; old clients and Drive scans preserve the image. Keep small image bytes in
 separate catalog records. Published image routes recheck publication and private reads
 recheck lecture access. Do not assign a logo or publish existing albums automatically.
+The open album uses the original side-by-side header on phones and desktop: image
+on the left, album name and information on the right. Custom covers use this same
+layout. Keep names beneath images only in library tiles and the editor preview.
 See tests/lecture-covers.mjs for raster validation and limits.
 
 **No em dashes.** Anywhere. Not in the interface, not in comments, not in commit
