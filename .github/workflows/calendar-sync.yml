@@ -102,7 +102,8 @@ jobs:
           let response;
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
-            if(response.ok&&(await response.clone().json()).messageEventCleanupComplete===true||attempt===59)break;
+            const info=response.ok?await response.clone().json():null;
+            if(info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
