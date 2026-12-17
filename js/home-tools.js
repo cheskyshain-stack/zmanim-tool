@@ -7,6 +7,7 @@ import { homeToolsLinkHint } from './home-tools-link.js';
 const icons = {
   calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/>',
   messages:'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 3V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/>',
+  lectures:'<path d="M4 14V9a8 8 0 0 1 16 0v5M4 12H2v8h5v-8zm16 0h2v8h-5v-8z"/>',
   scheduleMessages:'<rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 2h6v4H9zM9 11h6m-6 4h6"/>',
   seating:'<path d="M5 12V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v5M5 19v3m14-3v3M3 12h3v4h12v-4h3v7H3z"/>',
   yahrzeits:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18m7 5 2 2 4-4"/>',
@@ -16,6 +17,7 @@ const icons = {
 const tasks = [
   ['calendar','Manage calendar','/messages/?tab=calendar','calendar'],
   ['messages','Manage messages','/messages/','messages'],
+  ['lectures','Manage lectures','/lectures/manage/','lectures'],
   ['scheduleMessages','Schedule messages','/texts/','schedule-messages'],
   ['seating','Seating','/seats/','seating'],
   ['yahrzeits','Yahrzeit Calendar','/yahrzeits/','yahrzeits'],

@@ -3,7 +3,7 @@ import { hasAccountPermission } from './account-permissions.js';
 import { escText } from './util.js';
 
 export const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/'].includes(value) ? value : '';
+export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/'].includes(value) ? value : '';
 
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
 export async function requireAccountAccess(root, permission, { quiet = false } = {}) {

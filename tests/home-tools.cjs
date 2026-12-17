@@ -30,7 +30,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
    const headers=new Headers(request.headers);headers.set('Origin',origin);return fixture.backend.dispatchFetch(request.url,{method:request.method,headers});
   }}));await tv.ready;const db=await tv.getD1Database('DB');for(const file of fs.readdirSync(path.join(tvSource,'tv/migrations')).sort())if(file.endsWith('.sql'))await db.exec(fs.readFileSync(path.join(tvSource,'tv/migrations',file),'utf8').replace(/\n/g,' '));
  }
- const manager=await fixture.invite('HomeManager',{calendar:true,messages:true}),organizer=await fixture.invite('HomeSeating',{seating:true}),screenReader=await fixture.invite('HomeScreenReader',{tvView:true});
+ const manager=await fixture.invite('HomeManager',{calendar:true,messages:true}),organizer=await fixture.invite('HomeSeating',{seating:true}),screenReader=await fixture.invite('HomeScreenReader',{tvView:true}),lecturer=await fixture.invite('HomeLectures',{lectures:true});
  assert.equal((await fixture.call('/api/announcements','POST',{id:'prepared-tools-unread',text:'Prepared tools must leave this unread.'},fixture.owner.token)).status,201);
  assert.equal((await fixture.call('/api/feedback','POST',{id:require('node:crypto').randomUUID(),message:'A suggestion for the owner tools inbox.'})).status,201);
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
@@ -47,7 +47,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
  const passive=calls=>{assert(!calls.some(call=>call.method!=='GET'&&call.path!=='/api/presence'),'Home and My tools make no feed activity/read writes');assert(!calls.some(call=>call.path==='/api/announcements'||call.path==='/api/events'),'Home does not open private feeds');};
  try{
   const earlyTimes=[];
-  for(const [name,session,shown,pinned]of [['owner',fixture.owner,true],['manager',manager,true],['seating',organizer,true],['screen',screenReader,true],['reader',fixture.viewer,false],['guest',null,false],['expired',{...fixture.owner,expires:1},false],['pinned-reader',fixture.owner,false,fixture.viewer],['forged-hint',{...fixture.viewer,user:fixture.owner.user},true]]){
+  for(const [name,session,shown,pinned]of [['owner',fixture.owner,true],['manager',manager,true],['seating',organizer,true],['screen',screenReader,true],['lectures',lecturer,true],['reader',fixture.viewer,false],['guest',null,false],['expired',{...fixture.owner,expires:1},false],['pinned-reader',fixture.owner,false,fixture.viewer],['forged-hint',{...fixture.viewer,user:fixture.owner.user},true]]){
    const current=await open(session,375,pinned),{page}=current;let releaseModules,releaseAccount;
    const modules=new Promise(resolve=>releaseModules=resolve),account=new Promise(resolve=>releaseAccount=resolve);
    await page.route('**/js/luach.js?*',async route=>{await modules;await route.continue();});
@@ -65,7 +65,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
    releaseModules();releaseAccount();await current.context.close();
   }
   fs.writeFileSync(path.join(out,'early-link-timings.json'),JSON.stringify(earlyTimes,null,2));console.log('My tools visible before any app module or account response:',earlyTimes);
-  for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','People & access','Comments & suggestions']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']]]){
+  for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Manage lectures','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','People & access','Comments & suggestions']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']],[lecturer,['Manage lectures']]]){
    const current=await open(session);const {page}=current;await home(page);await page.locator('[data-home-tools]:not([hidden])').waitFor();
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),key),null,'Passive home validation does not pin the remembered login');
    if(session===fixture.owner){
@@ -87,7 +87,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
      for(const width of [320,760,1280]){await page.setViewportSize({width,height:850});const box=await page.locator('.luach-tools-page').boundingBox();assert(box.x>=0&&box.x+box.width<=width+1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
      await page.setViewportSize({width:375,height:850});return page.frameLocator('.luach-tool-frame.is-current');
     };
-    let tool=await enter('People & access');await tool.locator('[data-cal-person-open]').first().waitFor();assert.equal(await tool.locator('[data-cal-email-import],[data-cal-sms-import],[data-cal-message-feeds]').count(),0,'People & access contains no message connection shortcuts');assert.equal(await tool.locator('[data-account-permission]:visible').count(),0);await tool.locator('[data-cal-person-open="'+organizer.user.id+'"]').click();assert.equal(await tool.locator('[data-account-permission]:visible').count(),7);await tool.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await tool.locator('.cal-editor-header').isVisible(),false);assert.equal(await tool.locator('.cal-access-dialog > header').isVisible(),false);
+    let tool=await enter('People & access');await tool.locator('[data-cal-person-open]').first().waitFor();assert.equal(await tool.locator('[data-cal-email-import],[data-cal-sms-import],[data-cal-message-feeds]').count(),0,'People & access contains no message connection shortcuts');assert.equal(await tool.locator('[data-account-permission]:visible').count(),0);await tool.locator('[data-cal-person-open="'+organizer.user.id+'"]').click();assert.equal(await tool.locator('[data-account-permission]:visible').count(),8);await tool.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await tool.locator('.cal-editor-header').isVisible(),false);assert.equal(await tool.locator('.cal-access-dialog > header').isVisible(),false);
     assert.equal(await tool.locator('.cal-day').count(),0,'People & access skips its own calendar');
     assert(!current.calls.some(call=>['/api/announcements/open','/api/announcements/read'].includes(call.path)),'Owner access shortcut does not open/read Messages');await page.screenshot({path:path.join(out,'connected-people-phone.png')});
     await page.getByRole('link',{name:'Back to My tools',exact:true}).click();await page.locator('[data-tools-menu]').waitFor({state:'visible'});

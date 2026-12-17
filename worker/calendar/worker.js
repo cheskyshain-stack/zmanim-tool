@@ -17,6 +17,7 @@ import { audienceActor, messageAudience, statisticsAccountExcluded } from './aud
 import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './print-statistics.js';
 import { feedbackSubmission, saveFeedback, feedbackInbox, feedbackSummary, markFeedback, deleteFeedback } from './site-feedback.js';
 import { recordAccountPresence } from './account-presence.js';
+export { LectureLibrary } from './lectures.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -46,13 +47,20 @@ export default {
     const origin = request.headers.get('Origin');
     const callback = request.method === 'GET' && new URL(request.url).pathname === '/api/google-calendar/callback';
     const messageFeed = MESSAGE_FEED_PATHS.includes(new URL(request.url).pathname);
+    const lectureRead = ['GET','HEAD'].includes(request.method) && /^\/api\/lectures\/(?:library|(?:media|preview-media)\/[a-f0-9-]{36}\/[A-Za-z0-9_-]{10,120})$/.test(new URL(request.url).pathname);
     const incoming = !origin && request.method === 'POST' && ['/api/email-import/receive', '/api/sms-import/receive'].includes(new URL(request.url).pathname);
-    if (origin !== env.ALLOWED_ORIGIN && !incoming && !messageFeed && !callback) return json({ error: 'Open the calendar from the shul website.' }, 403);
-    const cors = { 'Access-Control-Allow-Origin': messageFeed ? '*' : env.ALLOWED_ORIGIN, 'Access-Control-Allow-Methods': messageFeed ? 'GET,OPTIONS' : 'GET,POST,PUT,DELETE,OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization,Content-Type', Vary: 'Origin' };
+    if (origin !== env.ALLOWED_ORIGIN && !incoming && !messageFeed && !callback && !(lectureRead && !origin)) return json({ error: 'Open the calendar from the shul website.' }, 403);
+    const cors = { 'Access-Control-Allow-Origin': messageFeed ? '*' : env.ALLOWED_ORIGIN, 'Access-Control-Allow-Methods': messageFeed ? 'GET,OPTIONS' : 'GET,HEAD,POST,PUT,DELETE,OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization,Content-Type,Range', 'Access-Control-Expose-Headers':'Content-Range,Accept-Ranges,Content-Length', Vary: 'Origin' };
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     let result;
-    try { result = await env.CALENDAR.get(env.CALENDAR.idFromName('lakewood-commons')).fetch(request); }
+    try {
+      const path = new URL(request.url).pathname;
+      if (lectureRead && !path.includes('/preview-media/')) {
+        if (!env.LECTURES) return json({ error:'The lecture library is being set up. Please try again shortly.' },503);
+        result = await env.LECTURES.get(env.LECTURES.idFromName('lakewood-commons')).fetch(request);
+      } else result = await env.CALENDAR.get(env.CALENDAR.idFromName('lakewood-commons')).fetch(request);
+    }
     catch { result = json({ error: 'The calendar is temporarily unavailable. Please try again.' }, 503); }
     const headers = new Headers(result.headers);
     if (messageFeed) Object.entries(messageFeedHeaders).forEach(([key, value]) => headers.set(key, value));
@@ -130,6 +138,24 @@ export class CommunityCalendar extends DurableObject {
     if (!user?.active || session.expires <= Date.now() || session.version !== user.version) fail('Your session has ended. Sign in again.', 401);
     if (owner && user.role !== 'owner') fail('Only the main calendar admin can manage accounts.', 403);
     return user;
+  }
+  async lectureRequest(request, user, targetPath) {
+    if (!hasAccountPermission(user,'lectures')) fail('Your account cannot manage lectures.',403);
+    if (!this.env.LECTURES) fail('The lecture library is being set up. Please try again shortly.',503);
+    const url = new URL(request.url); if (targetPath) url.pathname = targetPath;
+    url.search = '';
+    const headers = new Headers(request.headers);
+    headers.delete('Authorization'); headers.set('X-Lecture-Actor',user.id);
+    return this.env.LECTURES.get(this.env.LECTURES.idFromName('lakewood-commons')).fetch(new Request(url,{ method:request.method,headers,...(!['GET','HEAD'].includes(request.method) ? { body:request.body } : {}) }));
+  }
+  async lecturePreview(request, match) {
+    const url = new URL(request.url), ticket = url.searchParams.get('ticket');
+    if (!/^[a-f0-9]{64}$/.test(ticket || '')) fail('Open this preview from Manage lectures.',401);
+    const key = 'lecture-preview:' + await hash(ticket), saved = await this.ctx.storage.get(key);
+    if (!saved || saved.expires <= Date.now() || saved.album !== match[1] || saved.track !== match[2]) fail('This preview has expired. Open it again in Manage lectures.',401);
+    const session = await this.ctx.storage.get('session:' + saved.sessionHash), user = session && await this.ctx.storage.get('user:' + session.userId);
+    if (!user?.active || session.expires <= Date.now() || session.version !== user.version) fail('Your session has ended.',401);
+    return this.lectureRequest(request,user,'/api/lectures/manage/preview-media/' + match[1] + '/' + match[2]);
   }
   async session(user, type = 'sign-in') {
     const time = Date.now(), token = random(), expires = calendarSessionExpiration(time);
@@ -563,6 +589,8 @@ export class CommunityCalendar extends DurableObject {
   }
   async route(request) {
     const url = new URL(request.url), path = url.pathname, method = request.method;
+    const previewLecture = /^\/api\/lectures\/preview-media\/([a-f0-9-]{36})\/([A-Za-z0-9_-]{10,120})$/.exec(path);
+    if (previewLecture && ['GET','HEAD'].includes(method)) return this.lecturePreview(request,previewLecture);
     if (path === '/api/google-calendar/callback' && method === 'GET') return this.googleTask(()=>googleCallback(this.ctx.storage,this.env,url));
     if (MESSAGE_FEED_PATHS.includes(path)) return readMessageFeed(this.ctx.storage, request, url);
     if (path === '/api/feedback' && method === 'POST') {
@@ -585,7 +613,7 @@ export class CommunityCalendar extends DurableObject {
       await recordPrintRequest(this.ctx.storage, body);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -631,6 +659,21 @@ export class CommunityCalendar extends DurableObject {
       return json(await this.session(next, 'invitation-claimed'));
     }
     const user = await this.signedIn(request, path === '/api/feedback' || path.startsWith('/api/feedback/') || path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
+    if (path === '/api/lectures/preview-ticket' && method === 'POST') {
+      if (!hasAccountPermission(user,'lectures')) fail('Your account cannot preview drafts.',403);
+      await this.limited(request,'lecture-preview:' + user.id,120);
+      const body = await this.body(request,512);
+      if (!/^[a-f0-9-]{36}$/.test(body.album || '') || !/^[A-Za-z0-9_-]{10,120}$/.test(body.track || '')) fail('Choose a recording.');
+      const sessionHash = await hash(request.headers.get('Authorization').slice(7));
+      const session = await this.ctx.storage.get('session:' + sessionHash), token = random();
+      const expires = Math.min(session.expires,Date.now() + 2 * 3600000);
+      const old = await this.ctx.storage.list({ prefix:'lecture-preview:' });
+      const expired = [...old].filter(([,v]) => v.expires <= Date.now()).map(([key]) => key); if (expired.length) await this.ctx.storage.delete(expired);
+      if (old.size - expired.length >= 500) fail('Too many active previews. Try again later.',429);
+      await this.ctx.storage.put('lecture-preview:' + await hash(token),{ album:body.album,track:body.track,sessionHash,expires });
+      return json({ path:'/api/lectures/preview-media/' + body.album + '/' + body.track + '?ticket=' + token,expires });
+    }
+    if (path === '/api/lectures/manage' || path.startsWith('/api/lectures/manage/')) return this.lectureRequest(request,user);
     if (this.env.CALENDAR_EVENTS_ENABLED === 'false' && (path === '/api/events' || path.startsWith('/api/events/') || path === '/api/simcha-import' || path.startsWith('/api/simcha-import/'))) fail('The calendar is paused. Shul Messages is still available.', 503);
     if (path === '/api/google-calendar' || path.startsWith('/api/google-calendar/')) {
       if (method !== 'GET') await this.limited(request,'google-calendar:'+user.id,30);
@@ -655,7 +698,7 @@ export class CommunityCalendar extends DurableObject {
     if (path === '/api/phone-reminders' || path.startsWith('/api/phone-reminders/')) return this.phoneReminders(request, user, path);
     if (path === '/api/session' && method === 'GET') return json(await this.sessionInfo(user));
     if (path === '/api/presence' && method === 'POST') return this.recordPresence(request, user);
-    const toolAccess = /^\/api\/tools\/(seating|yahrzeits|tv|tvView)$/.exec(path);
+    const toolAccess = /^\/api\/tools\/(seating|yahrzeits|tv|tvView|lectures)$/.exec(path);
     if (toolAccess && method === 'GET') {
       const tool = toolAccess[1];
       if (!hasAccountPermission(user, tool)) fail('Your account does not have access to this tool.', 403);

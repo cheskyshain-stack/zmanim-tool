@@ -5,8 +5,42 @@
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
   "keep_vars": true,
-  "vars": { "CALENDAR_EVENTS_ENABLED": "true", "CALENDAR_MESSAGE_IMPORT_ENABLED": "false", "CALENDAR_REMINDERS_ENABLED": "false", "GOOGLE_CALENDAR_ENABLED": "false", "ALLOWED_ORIGIN": "https://baismedrashoflakewoodcommons.org", "GOOGLE_CALENDAR_REDIRECT_URI": "https://zmanim-calendar.cheskyshain.workers.dev/api/google-calendar/callback" },
-  "durable_objects": { "bindings": [{ "name": "CALENDAR", "class_name": "CommunityCalendar" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CommunityCalendar"] }],
-  "observability": { "enabled": false }
+  "vars": {
+    "CALENDAR_EVENTS_ENABLED": "true",
+    "CALENDAR_MESSAGE_IMPORT_ENABLED": "false",
+    "CALENDAR_REMINDERS_ENABLED": "false",
+    "GOOGLE_CALENDAR_ENABLED": "false",
+    "ALLOWED_ORIGIN": "https://baismedrashoflakewoodcommons.org",
+    "GOOGLE_CALENDAR_REDIRECT_URI": "https://zmanim-calendar.cheskyshain.workers.dev/api/google-calendar/callback",
+    "LECTURE_DRIVE_ROOT": "https://drive.google.com/drive/folders/1GNprZWNrMxiRoAbkhI2zrl7xIp9CWPmD"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CALENDAR",
+        "class_name": "CommunityCalendar"
+      },
+      {
+        "name": "LECTURES",
+        "class_name": "LectureLibrary"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "CommunityCalendar"
+      ]
+    },
+    {
+      "tag": "v2-lectures",
+      "new_sqlite_classes": [
+        "LectureLibrary"
+      ]
+    }
+  ],
+  "observability": {
+    "enabled": false
+  }
 }
