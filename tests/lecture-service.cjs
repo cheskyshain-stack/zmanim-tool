@@ -1,5 +1,5 @@
 // Isolated catalogs, synthetic accounts and audio only. No production requests or writes.
-const assert=require('node:assert/strict'),path=require('node:path'),{randomBytes,createHash}=require('node:crypto');
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),{randomBytes,createHash}=require('node:crypto');
 const runtime=path.resolve(__dirname,'../worker/calendar');
 const {build}=require(require.resolve('esbuild',{paths:[runtime]}));
 const {Miniflare,Response:WorkerResponse,convertV4MiniflareOptions}=require(require.resolve('miniflare',{paths:[runtime]}));
@@ -51,17 +51,26 @@ async function verify(){
   let response=await f.response(ticket.path,'GET',null,null,{Range:'bytes=10-29'});assert.equal(response.status,206);assert.equal(response.headers.get('Content-Range'),`bytes 10-29/${f.audio.length}`);assert.equal((await response.arrayBuffer()).byteLength,20);
   assert.equal((await f.call('/api/lectures/preview-ticket','POST',{album:album.id,track:ONE},f.viewer.token)).status,403);
   response=await f.response(ticket.path.replace(ONE,TWO));assert.equal(response.status,401);
-  const save=await f.call('/api/lectures/manage/albums/'+album.id,'PUT',{title:'Edited website name',published:false,revision:album.revision,tracks:album.tracks.map(t=>({id:t.id,title:'Edited recording name',published:false}))},manager.token);assert.equal(save.status,200);album=save.body.album;
+  const coverBytes=fs.readFileSync(path.resolve(__dirname,'../assets/logo-building-icon.png'));
+  const save=await f.call('/api/lectures/manage/albums/'+album.id,'PUT',{title:'Edited website name',published:false,revision:album.revision,coverData:'data:image/png;base64,'+coverBytes.toString('base64'),tracks:album.tracks.map(t=>({id:t.id,title:'Edited recording name',published:false}))},manager.token);assert.equal(save.status,200);album=save.body.album;
+  const coverPath='/api/lectures/covers/'+album.id+'/'+album.coverVersion;
+  assert.match(album.coverVersion,/^[a-f0-9]{64}$/);assert.equal((await f.response(coverPath)).status,404,'Unpublished covers stay private');
+  assert.equal((await f.response('/api/lectures/manage/albums/'+album.id+'/cover')).status,401);
+  assert.equal((await f.response('/api/lectures/manage/albums/'+album.id+'/cover','GET',null,f.viewer.token)).status,403);
+  response=await f.response('/api/lectures/manage/albums/'+album.id+'/cover','GET',null,manager.token);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),coverBytes);
   const stale=await f.call('/api/lectures/manage/albums/'+album.id,'POST',{revision:0},manager.token);assert.equal(stale.status,404);
   let published=await f.call('/api/lectures/manage/albums/'+album.id+'/publish','POST',{revision:album.revision},manager.token);assert.equal(published.status,200);album=published.body.album;
   assert.equal((await f.call('/api/lectures/manage/albums/'+album.id+'/publish','POST',{revision:album.revision-1},manager.token)).status,409);
   let library=(await f.call('/api/lectures/library')).body;assert.equal(library.albums.length,1);assert.equal(library.albums[0].title,'Edited website name');assert.equal(library.albums[0].tracks[0].title,'Edited recording name');assert(!JSON.stringify(library).includes('sourceTitle'));assert(!JSON.stringify(library).includes(child.title));
+  assert.equal(library.albums[0].cover,coverPath);response=await f.response(coverPath);assert.equal(response.status,200);assert.equal(response.headers.get('Content-Type'),'image/png');assert.equal(response.headers.get('Cache-Control'),'private, no-store');assert.deepEqual(Buffer.from(await response.arrayBuffer()),coverBytes);
+  response=await f.response(coverPath,'HEAD');assert.equal(response.status,200);assert.equal(Number(response.headers.get('Content-Length')),coverBytes.length);
+  const unpublished=await f.call('/api/lectures/manage/albums/'+album.id+'/unpublish','POST',{revision:album.revision},manager.token);assert.equal(unpublished.status,200);assert.equal((await f.response(coverPath)).status,404,'Unpublishing immediately denies new image requests');album=(await f.call('/api/lectures/manage/albums/'+album.id+'/publish','POST',{revision:unpublished.body.album.revision},manager.token)).body.album;
   response=await f.response(library.albums[0].tracks[0].media,'GET',null,null,{Range:'bytes=0-15'});assert.equal(response.status,206);assert.equal(response.headers.get('Access-Control-Allow-Origin'),'https://lectures.example.test');assert.match(response.headers.get('Access-Control-Expose-Headers'),/Content-Range/);assert.equal((await response.arrayBuffer()).byteLength,16);
   response=await f.response(library.albums[0].tracks[0].media,'HEAD');assert.equal(response.status,200);assert.equal(Number(response.headers.get('Content-Length')),f.audio.length);
   response=await f.response(library.albums[0].tracks[0].media,'GET',null,null,{Range:'bytes=999999999-'});assert.equal(response.status,416);
   const THREE='synthetic-recording-three',FOUR='synthetic-recording-four';
   f.folders.get(ROOT).entries.push({id:THREE,title:'3 New recording.wav'});f.folders.get(CHILD).entries.push({id:FOUR,title:'4 New private recording.wav'});
-  data=await f.sync();album=data.albums.find(a=>a.id===album.id);assert.equal(album.title,'Edited website name');assert.equal(album.tracks.find(t=>t.id===ONE).title,'Edited recording name');assert.equal(album.tracks.find(t=>t.id===THREE).published,true,'New tracks in published folders automatically publish');assert.equal(data.albums.find(a=>a.id===child.id).tracks.find(t=>t.id===FOUR).published,false,'New tracks in unpublished folders remain drafts');
+  data=await f.sync();album=data.albums.find(a=>a.id===album.id);assert.equal(album.coverVersion,save.body.album.coverVersion,'Drive refresh preserves the chosen cover');assert.equal(album.title,'Edited website name');assert.equal(album.tracks.find(t=>t.id===ONE).title,'Edited recording name');assert.equal(album.tracks.find(t=>t.id===THREE).published,true,'New tracks in published folders automatically publish');assert.equal(data.albums.find(a=>a.id===child.id).tracks.find(t=>t.id===FOUR).published,false,'New tracks in unpublished folders remain drafts');
   const body={revision:album.revision,title:album.title,published:true,tracks:album.tracks.map(t=>({id:t.id,title:t.title,published:t.id!==ONE}))};album=(await f.call('/api/lectures/manage/albums/'+album.id,'PUT',body,manager.token)).body.album;
   await f.sync();data=(await f.call('/api/lectures/manage','GET',null,manager.token)).body;album=data.albums.find(a=>a.id===album.id);assert.equal(album.tracks.find(t=>t.id===ONE).published,false,'An individually unpublished recording stays unpublished after sync');
   const order=data.albums.map(a=>a.id).reverse();assert.equal((await f.call('/api/lectures/manage/order','PUT',{order,revision:data.config.revision},manager.token)).status,200);assert.deepEqual((await f.call('/api/lectures/manage','GET',null,manager.token)).body.config.order,order);
@@ -69,6 +78,10 @@ async function verify(){
   let moved=await f.call('/api/lectures/manage/move','POST',{from:album.id,to:created.body.album.id,ids:[THREE],fromRevision:album.revision,toRevision:1},manager.token);assert.equal(moved.status,200);
   await f.sync();data=(await f.call('/api/lectures/manage','GET',null,manager.token)).body;assert(!data.albums.find(a=>a.id===album.id).tracks.some(t=>t.id===THREE),'Drive sync does not duplicate moved recordings');assert(data.albums.find(a=>a.id===created.body.album.id).tracks.some(t=>t.id===THREE&&t.published));
   const rev=(await f.call('/api/session','GET',null,manager.token)).body.user.accessRevision;
+  album=data.albums.find(a=>a.id===album.id);
+  const oldClient={revision:album.revision,title:album.title,published:album.published,tracks:album.tracks.map(t=>({id:t.id,title:t.title,published:t.published}))};
+  const badCover=await f.call('/api/lectures/manage/albums/'+album.id,'PUT',{...oldClient,title:'Must not overwrite',coverData:'data:image/svg+xml;base64,PHN2Zy8+'},manager.token);assert.equal(badCover.status,400);assert.equal((await f.call('/api/lectures/manage','GET',null,manager.token)).body.albums.find(a=>a.id===album.id).title,album.title);
+  const removal=await f.call('/api/lectures/manage/albums/'+album.id,'PUT',{...oldClient,coverData:null},manager.token);assert.equal(removal.status,200);assert.equal(removal.body.album.coverVersion,undefined);assert.equal((await f.response('/api/lectures/manage/albums/'+album.id+'/cover','GET',null,manager.token)).status,404);
   assert.equal((await f.call('/api/access/'+manager.user.id+'/permissions','POST',{permissions:f.empty,revision:rev},f.owner.token)).status,200);
   assert.equal((await f.call('/api/lectures/manage','GET',null,manager.token)).status,403,'Revocation applies immediately with the same token');assert.equal((await f.response(ticket.path)).status,403,'Draft preview tickets recheck current grants');
   assert(f.requests.every(r=>/^https:\/\/(drive\.google\.com|drive\.usercontent\.google\.com)\//.test(r.url)));

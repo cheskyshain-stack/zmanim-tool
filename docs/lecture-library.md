@@ -15,6 +15,25 @@ recordings, reorder both, preview drafts, select individual publication, publish
 unpublish an album, create an album, and move selected recordings between albums.
 Moving preserves recording IDs, progress and individual publication choices.
 
+An album's Album cover editor accepts a PNG, JPG or WebP logo/photo and shows a live
+preview with its editable Album name underneath. Save changes stores the image and
+album details together; Remove image restores the standard artwork after saving.
+The browser preserves the whole image and transparency, resizes it to at most 768px
+per side, and prepares at most 80 KiB. Images are separate binary records in the existing
+catalog storage, with no additional bucket or secret. The server validates raster
+signatures and dimensions and rejects SVG, remote URLs and oversized input. Both
+image and metadata are committed atomically with the album revision check. Older
+clients that edit names/order preserve the cover. Drive refresh also preserves it.
+
+Published cover URLs include the image's content hash and recheck album/recording
+publication on every request. Unpublishing or replacing a cover invalidates old URLs.
+Responses are no-store and nosniff. Private cover reads recheck the existing lectures
+permission; preview image URLs stay in memory and are revoked on leaving the editor.
+Library tiles and albums with a chosen cover show the album name underneath it. The
+full and compact players reuse the same artwork. Existing albums keep their current
+display until someone chooses a cover. No cover is assigned or album published by
+deploying this feature.
+
 The connected source is the owner's supplied Drive folder, configured as
 `LECTURE_DRIVE_ROOT` in the existing calendar Worker. Each folder containing supported
 audio becomes an album. PDF and other non-audio files are ignored. The initial import
@@ -67,9 +86,13 @@ Verification:
 - `node tests/lecture-service.cjs`: isolated Workerd catalog, recursive Drive import,
   defaults, public/private routes, delegated grants and revocation, scoped preview,
   range streaming, rename/order conflicts, new-track auto-publication, individual
-  unpublishing and moving followed by resync.
+  unpublishing and moving followed by resync; cover privacy, atomic validation,
+  removal and preservation across Drive sync.
+- `node --test tests/lecture-covers.mjs`: image signatures, dimensions, deterministic
+  versions, byte limits, and rejected SVG/remote/mislabeled input.
 - `node tests/lecture-browser.cjs`: real Chromium/native audio at 320, 375 and 1440px,
   RNNoise worklet, original-audio fallback, expanded controls, safe compact bar,
-  saved progress/speed, continued album browsing, management UI and denied access.
+  saved progress/speed, continued album browsing, management UI and denied access;
+  actual image uploads/resizing, removal, and captions beneath covers.
 - Existing independent account permissions, tools navigation, homepage loading and
   release checks cover the surrounding site. All tests use synthetic local records.

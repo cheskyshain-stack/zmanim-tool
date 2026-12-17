@@ -322,6 +322,12 @@ drafts, but new tracks in already published albums automatically publish, as the
 explicitly requested. Individual unpublishing, display-name edits, ordering and moved
 recordings survive refresh. Retain the handoff's third-party notices. See
 docs/lecture-library.md and tests/lecture-service.cjs/tests/lecture-browser.cjs.
+Manage lectures includes a per-album raster cover upload with a live preview and the
+editable album name beneath it. Save image and metadata atomically under the album's
+revision; old clients and Drive scans preserve the image. Keep small image bytes in
+separate catalog records. Published image routes recheck publication and private reads
+recheck lecture access. Do not assign a logo or publish existing albums automatically.
+See tests/lecture-covers.mjs for raster validation and limits.
 
 **No em dashes.** Anywhere. Not in the interface, not in comments, not in commit
 messages, not in replies to the user. This was an explicit instruction and the entire

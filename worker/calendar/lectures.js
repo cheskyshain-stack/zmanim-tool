@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { DRIVE_ID, driveFolderId, readLectureFolder, streamLectureDrive } from './lecture-drive.js';
+import { lectureCover } from './lecture-cover.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const json = (value, status = 200) => Response.json(value, { status, headers:{ 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer' } });
@@ -46,7 +47,7 @@ export class LectureLibrary extends DurableObject {
         const known = new Set(retained.map(t => t.id));
         const added = folder.tracks.filter(t => !known.has(t.id) && !moved.includes(t.id)).map(track => ({ ...track, sourceFolderId:folderId, sourceTitle:track.title, published:previous?.published === true, missing:false }));
         if (previous || added.length) {
-          const album = { id, title:previous?.title || folder.title, sourceTitle:folder.title, folderId, published:previous?.published || false, revision:(previous?.revision || 0) + 1, tracks:[...retained,...added], movedIds:moved };
+          const album = { ...previous, id, title:previous?.title || folder.title, sourceTitle:folder.title, folderId, published:previous?.published || false, revision:(previous?.revision || 0) + 1, tracks:[...retained,...added], movedIds:moved };
           if (new TextEncoder().encode(JSON.stringify(album)).length > 120000) fail('This album is too large. Split its Drive folder into smaller folders.',413);
           await txn.put(albumKey(id),album);
           if (!current.order.includes(id)) current.order.push(id);
@@ -79,19 +80,28 @@ export class LectureLibrary extends DurableObject {
     try { return await this.route(request); }
     catch (error) { return json({ error:error.status ? error.message : 'The lecture library could not complete this request. Try again.' },error.status || 500); }
   }
-  async body(request) {
+  async body(request, maxLength = 120000) {
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) fail('Use a JSON request.');
     let text = '', bytes = 0; const reader = request.body?.getReader(); if (!reader) fail('Enter the requested details.');
     const decoder = new TextDecoder();
-    while (true) { const {done,value} = await reader.read(); if (done) break; bytes += value.byteLength; if (bytes > 120000) { await reader.cancel(); fail('This request is too large.',413); } text += decoder.decode(value,{stream:true}); }
+    while (true) { const {done,value} = await reader.read(); if (done) break; bytes += value.byteLength; if (bytes > maxLength) { await reader.cancel(); fail('This request is too large.',413); } text += decoder.decode(value,{stream:true}); }
     try { const data = JSON.parse(text + decoder.decode()); if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error(); return data; } catch { fail('Enter valid lecture details.'); }
   }
   async route(request) {
     const url = new URL(request.url), path = url.pathname.replace(/^\/api\/lectures/,''), method = request.method, storage = this.ctx.storage;
     const config = await storage.get('config');
     if (path === '/library' && method === 'GET') {
-      const albums = (await this.albums(config)).filter(a => a.published).map(album => ({ id:album.id, title:album.title, tracks:album.tracks.filter(t => t.published && !t.missing).map(track => ({ id:track.id, title:track.title, media:'/api/lectures/media/' + album.id + '/' + track.id })) })).filter(a => a.tracks.length);
+      const albums = (await this.albums(config)).filter(a => a.published).map(album => ({ id:album.id, title:album.title, ...(album.coverVersion ? { cover:'/api/lectures/covers/' + album.id + '/' + album.coverVersion } : {}), tracks:album.tracks.filter(t => t.published && !t.missing).map(track => ({ id:track.id, title:track.title, media:'/api/lectures/media/' + album.id + '/' + track.id })) })).filter(a => a.tracks.length);
       return json({ lectures:[],albums });
+    }
+    const publicCover = /^\/covers\/([a-f0-9-]{36})\/([a-f0-9]{64})$/.exec(path);
+    const privateCover = /^\/manage\/albums\/([a-f0-9-]{36})\/cover$/.exec(path);
+    if ((publicCover || privateCover) && ['GET','HEAD'].includes(method)) {
+      if (privateCover && !request.headers.get('X-Lecture-Actor')) fail('Sign in to see this album cover.',401);
+      const id = (publicCover || privateCover)[1], album = await storage.get(albumKey(id));
+      if (!album?.coverVersion || publicCover && (publicCover[2] !== album.coverVersion || !album.published || !album.tracks.some(t => t.published && !t.missing))) fail('This album cover is unavailable.',404);
+      const bytes = await storage.get('cover:' + id); if (!bytes) fail('This album cover is unavailable.',404);
+      return new Response(method === 'HEAD' ? null : bytes,{headers:{'Content-Type':album.coverType,'Content-Length':String(bytes.byteLength),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Referrer-Policy':'no-referrer'}});
     }
     const media = /^\/(media|manage\/preview-media)\/([a-f0-9-]{36})\/([A-Za-z0-9_-]{10,120})$/.exec(path);
     if (media && ['GET','HEAD'].includes(method)) {
@@ -102,7 +112,7 @@ export class LectureLibrary extends DurableObject {
     }
     if (!path.startsWith('/manage') || !request.headers.get('X-Lecture-Actor')) fail('This lecture page could not be found.',404);
     if (path === '/manage' && method === 'GET') return json({ config, albums:await this.albums(config) });
-    const body = method === 'GET' ? {} : await this.body(request);
+    const body = method === 'GET' ? {} : await this.body(request, method === 'PUT' && /^\/manage\/albums\/[a-f0-9-]{36}$/.test(path) ? 240000 : 120000);
     if (path === '/manage/scan' && method === 'POST') {
       return storage.transaction(async txn => {
         const current = await txn.get('config'), source = body.url ? driveFolderId(body.url) : '';
@@ -127,6 +137,8 @@ export class LectureLibrary extends DurableObject {
     }
     const edit = /^\/manage\/albums\/([a-f0-9-]{36})(?:\/(publish|unpublish))?$/.exec(path);
     if (edit && (method === 'PUT' && !edit[2] || method === 'POST' && edit[2])) {
+      const coverChanged = !edit[2] && Object.hasOwn(body,'coverData');
+      const cover = coverChanged ? await lectureCover(body.coverData) : undefined;
       return storage.transaction(async txn => {
         const album = await txn.get(albumKey(edit[1])); if (!album) fail('This album is unavailable.',404);
         if (body.revision !== album.revision) fail('This album changed. Refresh before saving.',409);
@@ -140,8 +152,13 @@ export class LectureLibrary extends DurableObject {
           const tracks = new Map(album.tracks.map(t => [t.id,t]));
           next.tracks = body.tracks.map(track => { const original = tracks.get(track.id); if (!original || typeof track.published !== 'boolean' || original.missing && track.published && !original.published) fail('Check the selected recordings.'); return { ...original,title:title(track.title),published:track.published }; });
           if (typeof body.published === 'boolean') next.published = body.published;
+          if (coverChanged) {
+            if (cover) { next.coverVersion = cover.version; next.coverType = cover.type; }
+            else { delete next.coverVersion; delete next.coverType; }
+          }
         }
         if (new TextEncoder().encode(JSON.stringify(next)).length > 120000) fail('This album is too large.',413);
+        if (coverChanged) { if (cover) await txn.put('cover:' + album.id,cover.bytes); else await txn.delete('cover:' + album.id); }
         await txn.put(albumKey(album.id),next); return json({ album:next });
       });
     }

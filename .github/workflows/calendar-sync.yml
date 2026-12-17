@@ -77,7 +77,9 @@ jobs:
       - name: Verify independent account permissions and shared seating login
         run: node tests/account-permissions-service.cjs
       - name: Verify lecture drafts, publication, streaming and delegated access
-        run: node tests/lecture-service.cjs
+        run: |
+          node --test tests/lecture-covers.mjs
+          node tests/lecture-service.cjs
       - name: Verify owner-only last active timestamps with isolated accounts
         run: node tests/account-presence-service.cjs
       - name: Verify restricted seating PIN exceptions and old session revocation
@@ -103,7 +105,7 @@ jobs:
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
             const info=response.ok?await response.clone().json():null;
-            if(info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true||attempt===59)break;
+            if(info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -120,6 +122,7 @@ jobs:
           assert.equal(info.messagesPage,true);
           assert.equal(info.accountPermissions,true);
           assert.equal(info.lectureLibrary,true);
+          assert.equal(info.lectureCovers,true);
           const library=await fetch(endpoint+'/api/lectures/library',{headers});
           assert.equal(library.status,200);
           const catalog=await library.json();assert.ok(Array.isArray(catalog.albums));

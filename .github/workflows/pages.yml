@@ -81,7 +81,8 @@ jobs:
           for(let attempt=0;attempt<80;attempt++){
             try{
               const response=await fetch(endpoint+'/api/info?lecture-release='+Date.now(),{headers:{Origin:'https://baismedrashoflakewoodcommons.org'},cache:'no-store',signal:AbortSignal.timeout(10000)});
-              if(response.ok&&(await response.json()).lectureLibrary===true){console.log('Lecture storage and account service are ready.');process.exit(0);}
+              const info=response.ok?await response.json():null;
+              if(info?.lectureLibrary===true&&info?.lectureCovers===true){console.log('Lecture storage, covers and account service are ready.');process.exit(0);}
             }catch{}
             await new Promise(resolve=>setTimeout(resolve,5000));
           }
