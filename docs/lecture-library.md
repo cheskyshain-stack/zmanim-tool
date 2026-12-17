@@ -29,8 +29,9 @@ Published cover URLs include the image's content hash and recheck album/recordin
 publication on every request. Unpublishing or replacing a cover invalidates old URLs.
 Responses are no-store and nosniff. Private cover reads recheck the existing lectures
 permission; preview image URLs stay in memory and are revoked on leaving the editor.
-Library tiles and albums with a chosen cover show the album name underneath it. The
-full and compact players reuse the same artwork. Existing albums keep their current
+The open album keeps the original layout: artwork on the left, with its name, count
+and listening button on the right, including on phones. Library tiles keep their names
+below the artwork. The full and compact players reuse the same artwork. Existing albums keep their current
 display until someone chooses a cover. No cover is assigned or album published by
 deploying this feature.
 
@@ -93,6 +94,6 @@ Verification:
 - `node tests/lecture-browser.cjs`: real Chromium/native audio at 320, 375 and 1440px,
   RNNoise worklet, original-audio fallback, expanded controls, safe compact bar,
   saved progress/speed, continued album browsing, management UI and denied access;
-  actual image uploads/resizing, removal, and captions beneath covers.
+  actual image uploads/resizing, removal, and side-by-side album information.
 - Existing independent account permissions, tools navigation, homepage loading and
   release checks cover the surrounding site. All tests use synthetic local records.

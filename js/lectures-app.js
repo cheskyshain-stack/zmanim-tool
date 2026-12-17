@@ -180,7 +180,7 @@ function lectureListen(endpoint) {
     }
 
     function hero(album) {
-        const panel = element("section", "album-hero" + (album.cover ? ' has-cover' : ''));
+        const panel = element("section", "album-hero");
         panel.setAttribute("aria-labelledby", "featured-title");
         const cover = art(element("div", "album-art hero-cover"), album.cover, true);
         const details = element("div", "hero-details");
