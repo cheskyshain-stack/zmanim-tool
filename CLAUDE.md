@@ -1474,6 +1474,9 @@ Export/Import in Settings moves it between devices.
   The combined desktop Zmanim/Donate row matches the next-minyan card's outer edges,
   using 480px normally and 560px while the candle-lighting pair is present. Keep the
   two links side by side, with room for their complete titles and descriptions.
+  The four main cards form a two-by-two grid: Zmanim and Donate above Shul Updates
+  and Shiurim. Do not span or center Shul Updates on its own row. My tools stays
+  full-width below the four cards. Phone cards remain stacked below 760px.
   Show the small 54px by 35px header photo
   at the top left on desktop, and omit the large homepage picture. Keep the existing
   phone layout below 760px, including its small header photo, Hebrew name, minyan type
