@@ -25,7 +25,7 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   assert.equal(await page.locator('[data-cal-person-open]').count(),14);assert.equal(await page.locator('[data-account-permission]:visible').count(),0,'The list shows no permission switches');assert.equal(await page.locator('.cal-invite-form').isVisible(),false);
   assert.match(await page.locator('[data-cal-users]').innerText(),/Invitation pending/);await owner.page.screenshot({path:path.join(out,'people-list-phone.png'),fullPage:true});
   const personRow=page.locator('[data-cal-person-open="'+fixture.viewer.user.id+'"]');await personRow.scrollIntoViewIfNeeded();const listTop=await page.locator('.cal-access-dialog').evaluate(el=>el.scrollTop);await personRow.click();
-  assert.equal(await page.locator('[data-account-permission]:visible').count(),7,'Only the selected person has switches');assert.equal(await page.locator('[data-cal-access-list]').isVisible(),false);
+  assert.equal(await page.locator('[data-account-permission]:visible').count(),8,'Only the selected person has switches');assert.equal(await page.locator('[data-cal-access-list]').isVisible(),false);
   assert(!await page.locator('body').innerText().then(text=>text.includes('successful sign-in times')));
   const seatSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=seating]');
   assert.equal(await seatSwitch.isChecked(),false);await seatSwitch.check();await page.getByText('Access updated.',{exact:true}).waitFor();
@@ -33,6 +33,12 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   assert.equal(await page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=calendar]').isChecked(),false,'Seating grant does not enable calendar editing');
   await seatSwitch.uncheck();await page.waitForFunction(id=>document.querySelector('[data-account="'+id+'"][data-account-permission=seating]').closest('fieldset').disabled===false,fixture.viewer.user.id);
   assert.equal((await fixture.seatCall('/api/plans','GET',null,fixture.viewer.token)).status,401);
+  const lectureSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=lectures]');
+  await lectureSwitch.check();await page.waitForFunction(id=>!document.querySelector('[data-account="'+id+'"][data-account-permission=lectures]').closest('fieldset').disabled,fixture.viewer.user.id);
+  assert.equal((await fixture.call('/api/tools/lectures','GET',null,fixture.viewer.token)).status,200);
+  assert.equal(await page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=messages]').isChecked(),false,'Lecture management does not grant message access');
+  await lectureSwitch.uncheck();await page.waitForFunction(id=>!document.querySelector('[data-account="'+id+'"][data-account-permission=lectures]').closest('fieldset').disabled,fixture.viewer.user.id);
+  assert.equal((await fixture.call('/api/tools/lectures','GET',null,fixture.viewer.token)).status,403);
   const viewSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=tvView]'),manageSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=tv]');
   const saved=()=>page.waitForFunction(id=>!document.querySelector('[data-account="'+id+'"][data-account-permission=tvView]').closest('fieldset').disabled,fixture.viewer.user.id);
   await viewSwitch.check();await saved();assert.equal((await fixture.call('/api/tools/tvView','GET',null,fixture.viewer.token)).status,200);assert.equal((await fixture.call('/api/tools/tv','GET',null,fixture.viewer.token)).status,403);

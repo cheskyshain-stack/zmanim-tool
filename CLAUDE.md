@@ -140,7 +140,7 @@ admin preview. Legacy access=1 and inbox=1 shortcuts go to their My tools pages.
 The original main admin editor remains available through its existing private entry.
 People & access under My tools provides real switches, including
 for pending invitations. Its opening view is a compact searchable list of names and
-emails. Select one person to see only their seven switches, reset and removal actions.
+emails. Select one person to see only their eight switches, reset and removal actions.
 People returns to the same list position, search and focused name. Keep the invite
 form behind Invite a person, and history/connections in the collapsed section below
 the list. Pending invitations stay labelled and editable. New invitations start with reading access. Members find
@@ -290,8 +290,9 @@ changes, the public-file fallback and Save Data.
 The homepage menu is visible in its initial HTML, before JavaScript or schedule data
 arrive. `luach-home-menu` in `index.html` is the single template for those initial
 buttons and `homeHtml`; `build-offline.py` stamps it alongside the shared header.
-Keep the bottom button labelled Shul Messages with its message icon and `/messages/`
-link throughout loading, including with JavaScript unavailable. Verify delayed
+Keep the four cards Zmanim, Donate, Shul Updates and Shiurim throughout loading,
+including with JavaScript unavailable. Shul Updates links to `/messages/` and Shiurim
+to `/lectures/`. Verify delayed
 modules, delayed data and the loaded page with `tests/home-menu-loading.cjs`.
 The deployed homepage also embeds a small opening view, built by
 `scripts/home-opening.mjs` when `scripts/build-schedule-api.mjs` runs after the site
@@ -307,6 +308,20 @@ Run both build commands locally; the second also writes the opening view into
 including candle lighting, DST, future dates, an expired build and early Info use.
 
 ## Ground rules
+
+The congregation's fourth card is Shiurim, `/lectures/`. It uses the supplied Lecture
+Flow listening design, persistent positions, album browsing and RNNoise speech cleanup.
+The compact bottom bar opens a full player and has no seek slider. Seeking, ±15 seconds,
+previous/next, speed and cleanup are in that expanded player. Keep its play/pause
+button independent. Manage lectures belongs in My tools with its own `lectures`
+account switch, enforced on every management and draft-media request. Keep the ordinary
+library public and published-only. The fresh LectureLibrary Durable Object and its
+alarm are separate from calendar data and message/reminder delivery. The supplied Drive
+folder imports initially as drafts. Check Drive every 15 minutes: new folders remain
+drafts, but new tracks in already published albums automatically publish, as the owner
+explicitly requested. Individual unpublishing, display-name edits, ordering and moved
+recordings survive refresh. Retain the handoff's third-party notices. See
+docs/lecture-library.md and tests/lecture-service.cjs/tests/lecture-browser.cjs.
 
 **No em dashes.** Anywhere. Not in the interface, not in comments, not in commit
 messages, not in replies to the user. This was an explicit instruction and the entire

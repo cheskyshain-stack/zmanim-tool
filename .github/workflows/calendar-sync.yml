@@ -8,6 +8,7 @@ on:
       - 'js/account-permissions.js'
       - 'tests/account-permissions*'
       - 'tests/account-presence-service.cjs'
+      - 'tests/lecture*'
       - 'tests/seats-pin-exceptions.cjs'
       - 'js/calendar/simcha-*.js'
       - 'js/calendar/message-wording.js'
@@ -75,6 +76,8 @@ jobs:
         run: node tests/calendar-message-feeds.cjs
       - name: Verify independent account permissions and shared seating login
         run: node tests/account-permissions-service.cjs
+      - name: Verify lecture drafts, publication, streaming and delegated access
+        run: node tests/lecture-service.cjs
       - name: Verify owner-only last active timestamps with isolated accounts
         run: node tests/account-presence-service.cjs
       - name: Verify restricted seating PIN exceptions and old session revocation
@@ -115,6 +118,11 @@ jobs:
           assert.equal(info.reminderSchedules,false);
           assert.equal(info.messagesPage,true);
           assert.equal(info.accountPermissions,true);
+          assert.equal(info.lectureLibrary,true);
+          const library=await fetch(endpoint+'/api/lectures/library',{headers});
+          assert.equal(library.status,200);
+          const catalog=await library.json();assert.ok(Array.isArray(catalog.albums));
+          const privateLectures=await fetch(endpoint+'/api/lectures/manage',{headers});assert.equal(privateLectures.status,401);await privateLectures.body?.cancel();
           for(const path of ['/api/events?from=2026-11-01&to=2026-11-30','/api/announcements','/api/email-import','/api/email-import/review','/api/simcha-import','/api/print-statistics','/api/feedback','/api/feedback/summary']){
             const denied=await fetch(endpoint+path,{headers});assert.equal(denied.status,401,path);await denied.body?.cancel();
           }

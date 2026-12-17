@@ -9,6 +9,7 @@ const embeddedStyle = `
   .home-tool-document .seats-header,
   .home-tool-document .tx-site-header,
   .home-tool-document .admin-header { display:none!important; }
+  .home-tool-document .lecture-manage-header { display:none!important; }
   .home-tool-document .cal-editor-body { --cal-site-header-height:0px; }
   .home-tool-document #admin { padding-top:20px; }
   .home-tool-document .tx-page { padding-top:18px; }
@@ -28,7 +29,7 @@ function changedField(field) {
 export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool }) {
   const host = page.querySelector('[data-tool-screen]');
   const entries = new Map();
-  const priority = ['access','messages','calendar','seating','scheduleMessages','yahrzeits','tvView','tv','feedback'];
+  const priority = ['access','messages','calendar','lectures','seating','scheduleMessages','yahrzeits','tvView','tv','feedback'];
   let active = null, permitted = [], scheduled = null;
   const current = entry => entries.get(entry.task.id) === entry;
   function remove(entry) {
@@ -89,6 +90,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     if (url.pathname === '/seats/') return !!doc.querySelector('.seats-start,#chart-name,.seats-roster-controls');
     if (url.pathname === '/texts/') return !!doc.querySelector('.tx-page');
     if (url.pathname === '/yahrzeits/') return !!doc.querySelector('.yr-card');
+    if (url.pathname === '/lectures/manage/') return !!doc.querySelector('.lecture-manager-ready,[data-lecture-error]');
     if (url.pathname === '/tv/controls/') return !!doc.querySelector('#admin h1');
     return !!doc.querySelector('.tv-stage');
   }

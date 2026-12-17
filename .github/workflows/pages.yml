@@ -73,6 +73,21 @@ jobs:
       - name: Verify calendar addresses and private account links
         run: node --test tests/calendar-address.mjs tests/admin-analytics.mjs tests/home-opening.mjs tests/admin-home.mjs tests/donation-preview.mjs
 
+      - name: Wait for the compatible lecture service
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const endpoint=JSON.parse(fs.readFileSync('data/calendar.json','utf8')).endpoint;
+          for(let attempt=0;attempt<80;attempt++){
+            try{
+              const response=await fetch(endpoint+'/api/info?lecture-release='+Date.now(),{headers:{Origin:'https://baismedrashoflakewoodcommons.org'},cache:'no-store',signal:AbortSignal.timeout(10000)});
+              if(response.ok&&(await response.json()).lectureLibrary===true){console.log('Lecture storage and account service are ready.');process.exit(0);}
+            }catch{}
+            await new Promise(resolve=>setTimeout(resolve,5000));
+          }
+          throw new Error('The lecture service is not ready. The existing website has been preserved.');
+          JS
+
       - uses: actions/configure-pages@v5
 
       - id: upload
