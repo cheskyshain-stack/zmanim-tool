@@ -98,6 +98,46 @@ Verification:
 - Existing independent account permissions, tools navigation, homepage loading and
   release checks cover the surrounding site. All tests use synthetic local records.
 
+## Trimming from the listening page
+
+After a verified owner or account with Manage lectures access opens /lectures/, each
+recording has Trim and the full player has Trim lecture. Both open an inline panel
+for the same lecture and audio element. Seek in the original recording, choose Set
+start here or Set end here, or type seconds/m:ss/h:mm:ss. Play from start and Play
+last 10 seconds preview the draft before saving. Save trim applies the cut to public
+playback; Done trimming returns to the regular player in the same screen. Reset to
+full recording selects a full-length draft, applied with Save trim.
+
+Drive files are read-only. The site stores per-recording trim metadata and an
+independent trimRevision in its existing catalog. GET/PUT
+/api/lectures/manage/albums/:album/tracks/:track/trim require the current lectures
+grant on every request. PUT accepts revision, start, nullable end and decoded source
+duration, with bounded values and at least 0.25 seconds of selected audio. Stale cuts
+return 409, retaining the editor draft and offering Reload saved trim. Saving a cut
+also advances its album revision, while routine Drive scans do not advance the trim
+revision. Existing catalog edits and moved recordings preserve their trim metadata.
+
+Public catalogs expose start/end and trimRevision, while the original stream bytes,
+Drive names and files stay unchanged. The player starts at the saved start, stops at
+the selected end, bounds seeking/skips and publishes a zero-based shortened timeline
+to its UI and Media Session. Native media fragments support the boundaries alongside
+timeupdate, seek and end-timer checks. Editing uses original times and full audio for
+finding cuts, with draft-bounded previews when requested. Ordinary listeners see no
+editing controls. Client hints never grant access, and revocation/expiry removes the
+authoring panel when detected, without changing public listening access.
+
+Trim previews are excluded from all listening statistics, including managers who
+would normally count as listeners. Previewing also leaves saved resume positions
+alone. New regular plays measure the selected recording portion; earlier play samples
+keep their original denominators, so later trims do not rewrite history. No real
+recordings are trimmed or published automatically by this feature release.
+
+Verify node --test tests/lecture-trim.mjs, node tests/lecture-trim-service.cjs and
+node tests/lecture-trim-browser.cjs. The native browser checks cover point selection,
+both preview buttons, save failures/retry, reset, concurrent-edit recovery, shortened
+timelines and ending/replay, statistics, shared audio, permission checks/revocation
+and 320/375/1440px layouts. Pages waits for lectureTrimming:true before publishing.
+
 ## Private listening statistics
 
 The owner opens My tools > Lecture statistics. It shows plays, estimated distinct

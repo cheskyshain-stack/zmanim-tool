@@ -1,8 +1,8 @@
 import { calendarSession, rememberedCalendarSession } from './calendar/api.js';
 import { createLectureListening } from './lecture-listening.js';
 
-export function installLectureTracking(audio, endpoint) {
-  if (!globalThis.crypto?.randomUUID) return {select() {},beforeSeek() {}};
+export function installLectureTracking(audio, endpoint, playbackWindow = () => ({start:0,duration:audio.duration})) {
+  if (!globalThis.crypto?.randomUUID) return {select() {},beforeSeek() {},setEnabled() {}};
   function browserListener() {
     try {
       const key = 'lakewood-commons-lecture-listener-v1';
@@ -29,7 +29,15 @@ export function installLectureTracking(audio, endpoint) {
       if (response.status >= 500 && retry) setTimeout(() => void send(record,false),2000);
     } catch { if (retry) setTimeout(() => void send(record,false),2000); }
   }
-  const meter = createLectureListening(audio,record => void send(record));
+  const measured = {
+    addEventListener:(...args) => audio.addEventListener(...args),
+    get currentTime() { const range=playbackWindow(); return Math.max(0,Math.min(range.duration,audio.currentTime-range.start)); },
+    get duration() { return playbackWindow().duration; },
+    get playbackRate() { return audio.playbackRate; },
+    get paused() { return audio.paused; }, get ended() { return audio.ended; },
+    get seeking() { return audio.seeking; }, get muted() { return audio.muted; }, get volume() { return audio.volume; },
+  };
+  const meter = createLectureListening(measured,record => void send(record));
   window.addEventListener('pagehide',meter.stop);
   document.addEventListener('visibilitychange',() => { if (document.hidden) meter.flush(); });
   return meter;

@@ -11,7 +11,7 @@ export function mergeListeningRanges(ranges) {
 }
 
 export function createLectureListening(audio, send, { now = () => performance.now(), uuid = () => crypto.randomUUID() } = {}) {
-  let play = null, last = null, sentAt = 0, sentRanges = '';
+  let play = null, last = null, sentAt = 0, sentRanges = '', enabled = true;
   const audible = () => !audio.paused && !audio.ended && !audio.seeking && !audio.muted && audio.volume > 0;
   function tick() {
     const at = now(), position = audio.currentTime;
@@ -34,7 +34,7 @@ export function createLectureListening(audio, send, { now = () => performance.no
   }
   function select(track) {
     tick(); flush(); last = null;
-    play = { id:uuid(),seq:0,album:track.albumId,track:track.id,ranges:[] };
+    play = enabled ? { id:uuid(),seq:0,album:track.albumId,track:track.id,ranges:[] } : null;
     sentAt = 0; sentRanges = '';
   }
   const update = () => { tick(); if (!sentRanges || now()-sentAt >= 15000) flush(); };
@@ -44,5 +44,5 @@ export function createLectureListening(audio, send, { now = () => performance.no
   audio.addEventListener('seeked',() => { last = audible() && play ? { at:now(),position:audio.currentTime,rate:audio.playbackRate } : null; });
   for (const event of ['pause','waiting','error','ended']) audio.addEventListener(event,() => { tick(); flush(); last = null; });
   for (const event of ['ratechange','volumechange']) audio.addEventListener(event,tick);
-  return { select, beforeSeek() { tick(); flush(); last = null; }, flush() { tick(); flush(); }, stop() { tick(); flush(); last = null; } };
+  return { select, setEnabled(value) { tick(); flush(); enabled = !!value; play = null; last = null; }, beforeSeek() { tick(); flush(); last = null; }, flush() { tick(); flush(); }, stop() { tick(); flush(); last = null; } };
 }

@@ -344,6 +344,30 @@ on the left, album name and information on the right. Custom covers use this sam
 layout. Keep names beneath images only in library tiles and the editor preview.
 See tests/lecture-covers.mjs for raster validation and limits.
 
+Lecture trimming is an explicit exception to management-only navigation: show Trim next
+to each published recording and Trim lecture in the full player only after verifying
+the current owner's or delegated lectures grant. Keep editing on /lectures/ with the
+same audio element and selected lecture. The inline panel uses original recording
+times, Set start/end here, Play from start, Play last 10 seconds, Save trim, reset and
+Done. Hide excess artwork/settings while editing so controls fit phones. Drafts need
+explicit Save; preserve failed/conflicting edits and offer Reload saved trim without
+navigating away. Guard unsaved dismissal. Expiry/revocation clears authoring immediately
+when detected. Public listeners retain the normal player without editing controls.
+Private /api/lectures/manage/albums/:album/tracks/:track/trim GET/PUT routes enforce the
+lectures grant server-side. Save only website metadata, never write/re-encode a Drive
+file. Validate cuts against the decoded source duration and a per-track trim revision;
+Drive scans, moves and old album-name/publication editors preserve cuts. The album
+revision also advances, so old album editors cannot overwrite concurrent changes.
+Normal playback uses the saved start/end, a zero-based shortened timeline, bounded
+seek/skip/media controls, native media fragments and an end timer. Keep raw/original
+time only in the editor, with draft-limited start/end previews. Editing previews never
+write resume positions or enter listening statistics, including for delegated managers.
+New public plays measure the shortened duration and positions; retain each historical
+play's existing duration rather than rescaling old percentages. Reset restores full
+playback. Deploy lectureTrimming:true before publishing the client. Verify
+tests/lecture-trim.mjs, tests/lecture-trim-service.cjs and tests/lecture-trim-browser.cjs,
+plus the existing player/statistics checks, using isolated audio and metadata only.
+
 Lecture statistics is a separate owner-only My tools page at /lectures/statistics/.
 The public player reports cumulative sections that actually played, with a random
 in-memory UUID per play. Pause/resume keeps it, changing tracks/reopening the page or
