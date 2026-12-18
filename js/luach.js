@@ -837,6 +837,9 @@ function donateAccountHtml(acc, index) {
   const daf = DONATE.ways.find(way => way.providers);
   const zelle = DONATE.ways.find(way => way.icon === 'zelle');
   const ways = [card, daf, ...(typeof acc.zelle === 'string' && acc.zelle ? [{ ...zelle, copy: { ...zelle.copy, value: acc.zelle } }] : [])];
+  const moreDetails = acc.websiteHref
+    ? `<a href="${escAttr(acc.websiteHref)}" target="_blank" rel="noopener noreferrer">${escAttr(acc.moreDetails)}</a>`
+    : escAttr(acc.moreDetails);
   return `<div class="luach-give-account luach-campaign" data-campaign="${prefix}">
     <h2 class="luach-campaign-heading"><button type="button" class="luach-fund-row luach-campaign-toggle" id="${prefix}-heading" aria-expanded="false" aria-controls="${prefix}-details">
       <span class="luach-account-title">${escAttr(acc.title)}</span>
@@ -846,7 +849,7 @@ function donateAccountHtml(acc, index) {
       <div class="luach-payment-tabs" role="group" aria-label="Payment method for ${escAttr(acc.title)}" style="--payment-methods:${ways.length}">
           ${ways.map(way => donateTabHtml(way, prefix)).join('')}
       </div>
-      <details class="luach-campaign-more"><summary>More details ${giveIcon('chev', 'luach-campaign-more-arrow')}</summary><p>${escAttr(acc.moreDetails)}</p></details>
+      <details class="luach-campaign-more"><summary>More details ${giveIcon('chev', 'luach-campaign-more-arrow')}</summary><p>${moreDetails}</p></details>
       ${ways.map(way => donateWayHtml(way, prefix, acc)).join('')}
     </div>
   </div>`;

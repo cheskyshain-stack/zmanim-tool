@@ -1569,7 +1569,8 @@ Export/Import in Settings moves it between devices.
   an explicit More details click reveals it. It shows the approved payment-page purposes: Bais Medrash has Aliyos,
   Hall, Ner tamid, Membership and Other; Ravs Fund has Tzorchei Yom Tov, Ravs Fund,
   Kimcha Dpischa, Matanos Le’evyonim and Other; Eiruv / Building Fund has Eiruv and
-  Building Fund. Neileich says “Community programs for our youth” and Keren Zichron Zechariah
+  Building Fund. Neileich says “Community programs for our youth”, linking those words
+  to https://www.neileich.org/ in a new tab. Keren Zichron Zechariah
   says “Learning programs for our youth”. Do not add permanent campaign subtitles,
   repeated neighborhood wording, extra explanatory prose or purpose chips. Opening
   details loads no merchant page, keeps the clicked control in place and preserves
