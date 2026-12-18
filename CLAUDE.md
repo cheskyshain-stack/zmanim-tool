@@ -1885,8 +1885,14 @@ read flag or a client-supplied user ID. Loading a page of messages does not mark
 read. The UI marks a message only when its end is visible in the open feed, and
 updates the badge after server confirmation. Older paginated messages remain unread
 until viewed. Late read requests cannot clear newer announcements. Refresh counts
-on focus/visibility and every 30 seconds, with a button for new posts in an open
-feed. Stop timers and observers on logout or navigation. This feed does not publish
+on focus/visibility, every five seconds for an active visible Messages feed, and
+every 30 seconds for other visible views. Coalesce overlapping status checks. New posts
+automatically join an open active feed, even while reading older messages. Preserve
+the visible message anchor and unsent drafts; follow the bottom only when already
+there. Keep a Show new messages shortcut until the reader reaches Latest. Background
+loads never prompt to discard edits, mark offscreen posts read, or erase this visit’s
+Unread divider. Resume checking immediately when switching back from Calendar.
+Stop timers and observers on logout or navigation. This feed does not publish
 calendar information or activate the separate phone-notification feature.
 Opening Shul Messages scrolls to the first unread message, with an Unread divider
 and Unread labels retained for this visit even after receipts are saved. Keep this

@@ -56,7 +56,8 @@ const until=async(check,label)=>{for(let i=0;i<100;i++){if(await check())return;
    assert.equal(await page.locator('.cal-announcement-compose').isVisible(),false,'Owners and members share the reading view');
    const newId='synthetic-arrival-'+width;assert.equal((await call('/api/announcements','POST',{id:newId,text:'A synthetic new arrival '+width},editor.token)).status,201);
    const position=await page.locator('.cal-announcement-feed').evaluate(f=>f.scrollTop);
-   await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.locator('[data-cal-new-announcements]').waitFor();
+   await page.locator('[data-announcement-id="'+newId+'"]').waitFor({timeout:12000});await page.locator('[data-cal-new-announcements]').waitFor();
+   assert.equal((await allMessages(account.token)).find(m=>m.id===newId).read,false,'Automatically loaded posts stay unread while below the reader');
    assert.equal(await page.locator('.cal-announcement-feed').evaluate(f=>f.scrollTop),position,'New arrivals do not pull a reader down');
    await page.locator('[data-cal-new-announcements]').click();await page.locator('[data-announcement-id="'+newId+'"]').waitFor();
    assert.equal(await marker().evaluate(n=>n.nextElementSibling.dataset.announcementId),key(first),'Loading new messages retains the original visit boundary');
@@ -72,10 +73,20 @@ const until=async(check,label)=>{for(let i=0;i<100;i++){if(await check())return;
    assert.equal(await marker().count(),0,'Refresh clears labels for messages now read');assert.equal(await page.locator('.is-unread').count(),0);
    assert(await page.locator('.cal-announcement-feed').evaluate(f=>f.scrollHeight-f.clientHeight-f.scrollTop<20),'No unread messages opens at Latest');
    const leaveId='synthetic-return-'+width;await call('/api/announcements','POST',{id:leaveId,text:'Return visit fixture '+width},editor.token);
-   await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.locator('[data-announcement-id="'+leaveId+'"]').waitFor();
+   await page.locator('[data-announcement-id="'+leaveId+'"]').waitFor({timeout:12000});
    await until(async()=>(await allMessages(account.token)).find(m=>m.id===leaveId).read,'The new arrival is read while following Latest');
    assert.equal(await marker().count(),1);await page.goto(origin+'/');await page.goto(origin+'/messages/');await page.locator('[data-announcement-id="'+leaveId+'"]').waitFor();
    assert.equal(await marker().count(),0,'Leaving and returning starts a new visual visit');
+   if(width===375){
+    let release,started;const gate=new Promise(resolve=>release=resolve),fetchStarted=new Promise(resolve=>started=resolve);let held=false;
+    await context.route(fixture.endpoint+'/api/announcements**',async route=>{const url=new URL(route.request().url());if(!held&&url.pathname==='/api/announcements'&&route.request().method()==='GET'&&!url.searchParams.has('cursor')&&!url.searchParams.has('before')){held=true;started();await gate;}return route.fallback();});
+    const slowId='synthetic-slow-arrival';await call('/api/announcements','POST',{id:slowId,text:'Delayed live arrival while the reader scrolls'},editor.token);
+    try{
+     await Promise.race([fetchStarted,new Promise((_,reject)=>setTimeout(()=>reject(Error('Automatic new-message fetch did not start')),12000))]);
+     await page.locator('.cal-announcement-feed').evaluate(feed=>feed.scrollTop=0);const top=await page.locator('.cal-announcement-feed').evaluate(feed=>feed.scrollTop);release();
+     await page.locator('[data-announcement-id="'+slowId+'"]').waitFor();assert.equal(await page.locator('.cal-announcement-feed').evaluate(feed=>feed.scrollTop),top,'Scrolling during an in-flight refresh keeps the reader’s new position');assert.equal((await allMessages(account.token)).find(m=>m.id===slowId).read,false);
+    }finally{release();}
+   }
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    checks.push({width,role:account.user.role,initialFirstUnread:key(first),receiptAndVisitLabels:true,pagination:true,refreshAndReturn:true});await context.close();
   }
