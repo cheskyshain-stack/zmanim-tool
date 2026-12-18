@@ -82,7 +82,7 @@ jobs:
             try{
               const response=await fetch(endpoint+'/api/info?lecture-release='+Date.now(),{headers:{Origin:'https://baismedrashoflakewoodcommons.org'},cache:'no-store',signal:AbortSignal.timeout(10000)});
               const info=response.ok?await response.json():null;
-              if(info?.lectureLibrary===true&&info?.lectureCovers===true){console.log('Lecture storage, covers and account service are ready.');process.exit(0);}
+              if(info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true){console.log('Lecture storage, covers, statistics and account service are ready.');process.exit(0);}
             }catch{}
             await new Promise(resolve=>setTimeout(resolve,5000));
           }
@@ -132,3 +132,24 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: ${{ env.PAGES_ARTIFACT }}
+
+      - name: Verify published lecture and tools versions
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const probes=[['/lectures/','lectures-app.js'],['/lectures/statistics/','lecture-statistics-app.js'],['/tools/','home-tools.js']];
+          const expected=probes.map(([path,file])=>({path,version:fs.readFileSync('dist'+path+'index.html','utf8').match(new RegExp('js/'+file.replaceAll('.','\\.')+'\\?v=[a-f0-9]{8}'))?.[0]}));
+          if(expected.some(row=>!row.version))throw Error('The built lecture and tools versions are missing.');
+          for(let attempt=0;attempt<24;attempt++){
+            try{
+              for(const {path,version} of expected){
+                const response=await fetch('https://baismedrashoflakewoodcommons.org'+path+'?release='+process.env.GITHUB_SHA+'&check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+                if(!response.ok||!(await response.text()).includes(version))throw Error('Waiting for the published version at '+path);
+              }
+              for(const row of expected)console.log(row.path+' serves '+row.version);
+              process.exit(0);
+            }catch(error){console.log(error.message);}
+            await new Promise(resolve=>setTimeout(resolve,5000));
+          }
+          throw Error('The published lecture or tools version could not be verified.');
+          JS

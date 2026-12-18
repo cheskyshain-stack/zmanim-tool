@@ -467,6 +467,16 @@ R&M expands to Rabbi & Mrs in generated wording. The congregation month title no
 longer opens a chooser. Month navigation retains the selected day, clamps shorter
 months and remembers the preferred day when returning to a longer month.
 
+## Private lecture statistics
+
+Lecture listening has a separate owner-only report at `/api/lectures/statistics`
+and a bounded anonymous cumulative write endpoint at `/api/lectures/listening`.
+It shares New York start/end/asOf dates and excludes owner/self accounts. Listening
+state and immutable received-time progress versions stay in the separate LectureLibrary
+SQLite binding, without account identifiers or message operations. See
+`../../docs/lecture-library.md` for metric definitions, route security, coverage and
+the isolated playback/report checks. Deploy `lectureStatistics:true` before the website.
+
 ## Congregation print statistics
 
 `POST /api/print-request` accepts only a random request UUID and a fixed public page

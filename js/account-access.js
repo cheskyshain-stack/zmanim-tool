@@ -3,7 +3,8 @@ import { hasAccountPermission } from './account-permissions.js';
 import { escText } from './util.js';
 
 export const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/'].includes(value) ? value : '';
+export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
+const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasAccountPermission(user,permission);
 
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
 export async function requireAccountAccess(root, permission, { quiet = false } = {}) {
@@ -19,7 +20,7 @@ export async function requireAccountAccess(root, permission, { quiet = false } =
     if (calendarSession()?.token !== session.token) return null;
     const current = { ...session, ...info };
     calendarSession(current);
-    if (!hasAccountPermission(info.user, permission)) { show('Access needed', 'Please ask the shul administrator to give your account access to this tool.'); return null; }
+    if (!toolAccess(info.user, permission)) { show('Access needed', permission === 'owner' ? 'Only the shul administrator can open this page.' : 'Please ask the shul administrator to give your account access to this tool.'); return null; }
     return current;
   } catch (error) {
     if (error.status === 401) show('Sign in', 'Your session has ended.', 'Sign in', accountSignInLink(path));
@@ -41,7 +42,7 @@ export function watchAccountAccess(root, permission, account, onLost) {
     checking = true;
     try {
       const info = await calendarRequest('/api/session');
-      if (!stopped && (calendarSession()?.token !== account.token || !hasAccountPermission(info.user, permission))) lost();
+      if (!stopped && (calendarSession()?.token !== account.token || !toolAccess(info.user, permission))) lost();
     } catch (error) { if (!stopped && error.status === 401) lost(); }
     finally { checking = false; }
   };

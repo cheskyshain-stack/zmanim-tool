@@ -17,6 +17,7 @@ import { audienceActor, messageAudience, statisticsAccountExcluded } from './aud
 import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './print-statistics.js';
 import { feedbackSubmission, saveFeedback, feedbackInbox, feedbackSummary, markFeedback, deleteFeedback } from './site-feedback.js';
 import { recordAccountPresence } from './account-presence.js';
+import { listeningSubmission } from './lecture-statistics.js';
 export { LectureLibrary } from './lectures.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
@@ -600,6 +601,17 @@ export class CommunityCalendar extends DurableObject {
       await saveFeedback(this.ctx.storage, body);
       return json({ received: true }, 201);
     }
+    if (path === '/api/lectures/listening' && method === 'POST') {
+      const body = listeningSubmission(await this.body(request,24000));
+      let actor = null;
+      if (request.headers.has('Authorization')) {
+        try { actor = await this.signedIn(request); } catch (error) { if (error.status !== 401) throw error; }
+      }
+      if (actor && await statisticsAccountExcluded(actor,this.statisticsExtraHashes)) return new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
+      if (!this.env.LECTURES) fail('Lecture statistics are being set up.',503);
+      await this.limited(request,'lecture-listening',1800);
+      return this.env.LECTURES.get(this.env.LECTURES.idFromName('lakewood-commons')).fetch(new Request('https://lectures.internal/api/lectures/listening',{method:'POST',headers:{'Content-Type':'application/json','X-Lecture-Tracking':'1'},body:JSON.stringify(body)}));
+    }
     if (path === '/api/print-request' && method === 'POST') {
       const body = await this.body(request, 512);
       if (!validPrintRequest(body)) fail('Choose a supported print page and request ID.');
@@ -613,7 +625,7 @@ export class CommunityCalendar extends DurableObject {
       await recordPrintRequest(this.ctx.storage, body);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureStatistics: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -658,7 +670,12 @@ export class CommunityCalendar extends DurableObject {
       await this.ctx.storage.put('user:' + user.id, next); await this.ctx.storage.delete(key);
       return json(await this.session(next, 'invitation-claimed'));
     }
-    const user = await this.signedIn(request, path === '/api/feedback' || path.startsWith('/api/feedback/') || path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
+    const user = await this.signedIn(request, path === '/api/feedback' || path.startsWith('/api/feedback/') || path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/lectures/statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
+    if (path === '/api/lectures/statistics' && method === 'GET') {
+      if (!this.env.LECTURES) fail('Lecture statistics are being set up.',503);
+      const forwarded = new URL(request.url);
+      return this.env.LECTURES.get(this.env.LECTURES.idFromName('lakewood-commons')).fetch(new Request(forwarded,{headers:{'X-Lecture-Owner':'1'}}));
+    }
     if (path === '/api/lectures/preview-ticket' && method === 'POST') {
       if (!hasAccountPermission(user,'lectures')) fail('Your account cannot preview drafts.',403);
       await this.limited(request,'lecture-preview:' + user.id,120);

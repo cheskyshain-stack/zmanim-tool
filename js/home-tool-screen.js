@@ -29,7 +29,7 @@ function changedField(field) {
 export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool }) {
   const host = page.querySelector('[data-tool-screen]');
   const entries = new Map();
-  const priority = ['access','messages','calendar','lectures','seating','scheduleMessages','yahrzeits','tvView','tv','feedback'];
+  const priority = ['access','messages','calendar','lectures','seating','scheduleMessages','yahrzeits','tvView','tv','lectureStatistics','feedback'];
   let active = null, permitted = [], scheduled = null;
   const current = entry => entries.get(entry.task.id) === entry;
   function remove(entry) {
@@ -91,6 +91,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     if (url.pathname === '/texts/') return !!doc.querySelector('.tx-page');
     if (url.pathname === '/yahrzeits/') return !!doc.querySelector('.yr-card');
     if (url.pathname === '/lectures/manage/') return !!doc.querySelector('.lecture-manager-ready,[data-lecture-error]');
+    if (url.pathname === '/lectures/statistics/') return !!doc.querySelector('[data-lecture-statistics-ready]');
     if (url.pathname === '/tv/controls/') return !!doc.querySelector('#admin h1');
     return !!doc.querySelector('.tv-stage');
   }

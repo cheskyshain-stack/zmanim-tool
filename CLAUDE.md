@@ -332,6 +332,28 @@ on the left, album name and information on the right. Custom covers use this sam
 layout. Keep names beneath images only in library tiles and the editor preview.
 See tests/lecture-covers.mjs for raster validation and limits.
 
+Lecture statistics is a separate owner-only My tools page at /lectures/statistics/.
+The public player reports cumulative sections that actually played, with a random
+in-memory UUID per play. Pause/resume keeps it, changing tracks/reopening the page or
+replaying after the end creates a new play. Seeking, preloading, metadata and failed
+play attempts do not count. Merge overlaps so repeats cannot inflate the percentage;
+playback speed measures media time. Preserve actual background listening and flush on
+pause, leaving and every 15 seconds of playback. Never delay audio for reporting.
+Keep existing live-host, preview, browser and owner/self-account exclusions. No persistent
+listener identifier, name, email or IP belongs in listening records. The verified account
+service excludes owner/self accounts again and protects every statistics read, including
+per-play details, from delegated managers. Internal owner/tracking headers are constructed
+by the account service, never accepted as external authorization.
+The LectureLibrary SQLite tables keep retry-safe cumulative play state plus received-time
+versions. Reports share the New York start/end/asOf contract and hold the latest version
+received before that snapshot. Group a play by its first recorded progress date and cap
+progress at the selected end/snapshot. Keep first-tracking coverage, including unavailable
+earlier history, separate from zero. Names follow current catalog edits/moves; history
+survives unpublishing and failed Drive refreshes. Only anonymous times/percentages appear
+in paged play details. Sign-out clears private reports. Deploy lectureStatistics:true before
+the frontend. Verify tests/lecture-listening.mjs, tests/lecture-statistics-service.cjs and
+tests/lecture-statistics-browser.cjs with synthetic records only.
+
 **No em dashes.** Anywhere. Not in the interface, not in comments, not in commit
 messages, not in replies to the user. This was an explicit instruction and the entire
 codebase was swept once to remove them. Use a comma, a colon, parentheses, or two

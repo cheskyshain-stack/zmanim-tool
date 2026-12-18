@@ -97,3 +97,48 @@ Verification:
   actual image uploads/resizing, removal, and side-by-side album information.
 - Existing independent account permissions, tools navigation, homepage loading and
   release checks cover the surrounding site. All tests use synthetic local records.
+
+## Private listening statistics
+
+The owner opens My tools > Lecture statistics. It shows plays, distinct recordings
+played, and average recording percentage played for the selected New York dates.
+Each recording opens its distribution and paginated anonymous play times with exact
+percentages. It is separate from Manage lectures and is not granted to managers.
+
+A play starts on actual audio progress, not a click or file download. Pause/resume
+stays one play. Changing tracks, reopening the page or replaying after the end starts
+another. Percentage measures the union of media sections played within that play:
+seeking adds nothing and repeating a section cannot inflate it. At double speed,
+playing half the recording still measures 50%. HTML audio muted/zero volume and
+buffering do not add progress. Background playback still counts when media advances.
+These figures measure playback, not confirmed attention or distinct people.
+
+Cumulative updates arrive about every 15 seconds and at pauses, seeks, tab hiding
+and page departure. Keepalive requests and one bounded retry reduce losses, but an
+abrupt phone/browser shutdown or blocked reporting can leave listening unrecorded.
+Retries and out-of-order arrivals cannot duplicate a play or reduce its progress.
+The play UUID lives only in memory; no persistent listener identifier is created.
+Records contain recording references, progress and server times, without names,
+emails, raw addresses or account identifiers. Owner/self accounts and excluded
+browsers are omitted using the existing exclusion rules.
+
+The existing LectureLibrary binding stores `lecture_plays` and `lecture_samples`.
+The calendar account service accepts `/api/lectures/listening` POST requests and
+validates optional account exclusions, input size, origin and rate limits. It alone
+forwards internal write authority. `/api/lectures/statistics` GET requests require
+the verified current owner, including requests with `track` and `before` for play
+details. Public catalog/media routes never expose reports or sample records.
+
+The report uses the shared `start`, `end`, `asOf` New York contract. Plays belong to
+the dates they began; percentages use the latest progress received before the
+selected range end or snapshot. A play continuing past midnight belongs to its
+starting day, with progress after that day's end omitted when viewing that day.
+Displayed ranges are held until Refresh, and unavailable/untracked history never
+appears as measured zero. Current catalog names replace original names in reports;
+unpublishing, moving and rescanning do not erase listening history. Tracking starts
+with this release and does not reconstruct earlier listening.
+
+Verify `node --test tests/lecture-listening.mjs`,
+`node tests/lecture-statistics-service.cjs` and
+`node tests/lecture-statistics-browser.cjs`. Pages waits for the service's
+`lectureStatistics:true` capability before releasing the tracker and report.

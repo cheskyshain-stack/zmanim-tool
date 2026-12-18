@@ -65,7 +65,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
    releaseModules();releaseAccount();await current.context.close();
   }
   fs.writeFileSync(path.join(out,'early-link-timings.json'),JSON.stringify(earlyTimes,null,2));console.log('My tools visible before any app module or account response:',earlyTimes);
-  for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Manage lectures','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','People & access','Comments & suggestions']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']],[lecturer,['Manage lectures']]]){
+  for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Manage lectures','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','People & access','Lecture statistics','Comments & suggestions']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']],[lecturer,['Manage lectures']]]){
    const current=await open(session);const {page}=current;await home(page);await page.locator('[data-home-tools]:not([hidden])').waitFor();
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),key),null,'Passive home validation does not pin the remembered login');
    if(session===fixture.owner){

@@ -1225,6 +1225,8 @@ def main():
     stamp_js_versions(ROOT / "lectures" / "index.html", "../", "lectures-app.js")
     stamp_css_versions(ROOT / "lectures" / "manage" / "index.html", "../../")
     stamp_js_versions(ROOT / "lectures" / "manage" / "index.html", "../../", "lecture-manage-app.js")
+    stamp_css_versions(ROOT / "lectures" / "statistics" / "index.html", "../../")
+    stamp_js_versions(ROOT / "lectures" / "statistics" / "index.html", "../../", "lecture-statistics-app.js")
     stamp_js_versions(ROOT / "messages" / "index.html", "../", "calendar-app.js")
     stamp_analytics(ROOT / "messages" / "index.html", ready_event="zmanim-calendar-open", exclude_account_links=True)
     # Existing installations keep their app identity and learn the new starting address.
@@ -1283,10 +1285,10 @@ def main():
     css_out.mkdir(exist_ok=True)
     # The yahrzeit register requires the shared Seats service.
     (css_out / "yahrzeits.css").unlink(missing_ok=True)
-    for name in ("lectures.css", "lecture-manage.css"):
+    for name in ("lectures.css", "lecture-manage.css", "lecture-statistics.css"):
         (css_out / name).unlink(missing_ok=True)
     for f in (ROOT / "css").glob("*.css"):
-        if f.name in {"yahrzeits.css", "lectures.css", "lecture-manage.css"}:
+        if f.name in {"yahrzeits.css", "lectures.css", "lecture-manage.css", "lecture-statistics.css"}:
             continue
         (css_out / f.name).write_text(inline_fonts(f.read_text(encoding="utf-8")), encoding="utf-8")
 
