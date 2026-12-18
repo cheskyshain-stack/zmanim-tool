@@ -7,6 +7,7 @@ import { hasAccountPermission } from '../account-permissions.js';
 export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired, messageAlertsAvailable, openMessageAlerts, isActive = () => true, onUnreadChange, eventLink, openEvent }) {
   let actor = null, timer = null, button = null, active = null;
   let firstPage = null, firstPageRequest = null;
+  let refreshing = null, lastPoll = 0;
   let total = 0, readCount = 0, deletedCount = 0, editCount = 0, canPost = false, canDelete = false, canEdit = false, unavailable = false;
   let dateEditing = false, historySince = null, snapshotAt = '';
   const dayFormat = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', timeZone });
@@ -37,7 +38,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       button.setAttribute('aria-label', unavailable ? `${label}, unread count unavailable` : count ? `${label}, ${count} unread` : label);
     }
     if (active) {
-      active.newButton.hidden = total <= active.latest || active.following;
+      active.newButton.hidden = (total <= active.latest && !active.newPending) || active.following;
       active.form.hidden = !canPost;
       active.form.querySelectorAll('input,textarea,button').forEach(control => { if (previewing()) control.disabled = true; });
       active.form.querySelector('[data-cal-added-date]').hidden = !dateEditing;
@@ -103,17 +104,24 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
   async function refresh() {
     if (!actor || document.prerendering || document.visibilityState !== 'visible') return;
     if (calendarSession()?.token !== actor.token) { onSessionExpired('Your session expired. Sign in again.'); return; }
+    if (refreshing) return refreshing;
     const id = actor;
-    try {
-      const value = await request('/api/announcements/status');
-      if (!matches(id)) return;
-      await applyStatus(value);
-    }
-    catch (error) { if (matches(id) && !failed(error, id)) { unavailable = true; paint(); } }
+    lastPoll = Date.now();
+    const pending = (async () => {
+      try {
+        const value = await request('/api/announcements/status');
+        if (!matches(id)) return;
+        await applyStatus(value);
+      }
+      catch (error) { if (matches(id) && !failed(error, id)) { unavailable = true; paint(); } }
+    })();
+    refreshing = pending;
+    try { await pending; } finally { if (refreshing === pending) refreshing = null; }
   }
   function visible() { refresh(); active?.recordOpen(); active?.observe(); }
   function stop() {
     actor = null; clearInterval(timer); timer = null;
+    refreshing = null; lastPoll = 0;
     document.removeEventListener('visibilitychange', visible); window.removeEventListener('focus', visible);
     active?.cleanup(); active?.view.el.calDispose(); active = null;
     firstPage = firstPageRequest = null;
@@ -126,7 +134,7 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     if (actor?.id === user.id && actor.role === role && actor.preview === preview && actor.token === token) return;
     stop(); actor = { ...user, ...(readOnly || previewRole ? { permissions: undefined } : {}), role, preview, token };
     document.addEventListener('visibilitychange', visible); window.addEventListener('focus', visible);
-    timer = setInterval(refresh, 30000); preload();
+    timer = setInterval(() => { if (active && isActive() || Date.now()-lastPoll >= 30000) void refresh(); }, 5000); preload();
   }
   function bind(container) {
     button = container.querySelector('[data-cal-announcements]');
@@ -391,10 +399,10 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       clearTimeout(pendingTimer); pendingTimer = setTimeout(markRead, 250);
     }, { threshold: 1 });
     function followNew() {
-      if (pageLoaded && !editing && !deleting && atLatest()) load(false, true);
+      if (isActive() && pageLoaded && !editing && !deleting) load(false, atLatest(), null, { background: true });
     }
-    active = { view, latest: 0, following: false, form, feed, newButton, expire, observe, cleanup, canLeave, syncDeleted, syncEdits, followNew, recordOpen }; paint();
-    async function load(append = false, follow = false, cachedPage = null, { latest = false } = {}) {
+    active = { view, latest: 0, following: false, newPending: false, form, feed, newButton, expire, observe, cleanup, canLeave, syncDeleted, syncEdits, followNew, recordOpen }; paint();
+    async function load(append = false, follow = false, cachedPage = null, { latest = false, background = false } = {}) {
       if (!current() || loading || posting) return;
       if (!append && editing) {
         if (editing.saving || editDirty() && !confirm('Discard your unsaved announcement changes?')) return;
@@ -406,14 +414,14 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
         const value = cachedPage || (append
           ? await request('/api/announcements' + (nextCursor ? '?cursor=' + encodeURIComponent(nextCursor) : '?before=' + nextBefore))
           : await fetchFirstPage());
-        if (!current() || !append && editing || follow && !atLatest()) return;
+        if (!current() || !append && editing || background && !isActive() || follow && !background && !atLatest()) return;
         const seekUnread = !initialPositioned && !document.prerendering && !append;
         const pages = [value], found = new Map(value.messages.map(message => [message.id, message]));
         let oldest = value;
         const cursors = new Set();
         // The first unread can be older than the newest 30 messages. Fetch only
         // the pages needed to include it, and never do this during prerendering.
-        while (seekUnread && [...found.values()].filter(message => !message.read).length < oldest.unread) {
+        while ((seekUnread || background) && [...found.values()].filter(message => !message.read).length < oldest.unread) {
           const cursor = oldest.nextCursor ? '?cursor=' + encodeURIComponent(oldest.nextCursor) : oldest.nextBefore ? '?before=' + oldest.nextBefore : '';
           if (!cursor || cursors.has(cursor)) break;
           cursors.add(cursor);
@@ -422,11 +430,13 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
           pages.push(oldest);
           for (const message of oldest.messages) if (!found.has(message.id)) found.set(message.id, message);
         }
+        if (background && !isActive()) return;
         const firstLoad = !pageLoaded;
         pageLoaded = true;
         if (messageStatus.dataset.source === 'load') notice('');
         const previousTop = feed.scrollTop;
-        const restorePosition = append ? rememberFeedPosition(false) : latest ? () => { feed.scrollTop = previousTop; scrollToLatest(true); } : follow ? scrollToLatest : scrollToUnread;
+        const restorePosition = background ? rememberFeedPosition() : append ? rememberFeedPosition(false) : latest ? () => { feed.scrollTop = previousTop; scrollToLatest(true); } : follow ? scrollToLatest : scrollToUnread;
+        if (background && [...found.keys()].some(key => !messages.has(key)) && !atLatest()) active.newPending = true;
         const previous = new Map(messages);
         const oldFirst = [...previous.values()].sort(calendarAnnouncementOrder).at(-1);
         const fetchedFirst = [...found.values()].sort(calendarAnnouncementOrder).at(-1);
@@ -501,10 +511,14 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
       finally { deleting = false; if (current()) { control.disabled = false; updateSend(); } }
     });
     older.addEventListener('click', () => load(true));
-    newButton.addEventListener('click', () => load());
-    view.el.querySelector('[data-cal-latest]')?.addEventListener('click', () => {
+    const showLatest = () => {
       if (total > active.latest) load(false, false, null, { latest: true }); else { scrollToLatest(true); observe(); }
+    };
+    newButton.addEventListener('click', () => {
+      if (total > active.latest) load(); else { active.newPending = false; paint(); scrollToUnread(); observe(); }
     });
+    view.el.querySelector('[data-cal-latest]')?.addEventListener('click', showLatest);
+    feed.addEventListener('scroll', () => { if (current() && active.newPending && atLatest()) { active.newPending = false; paint(); } });
     retry.addEventListener('click', () => { markRead(); syncDeleted(); syncEdits(); load(); });
     let openRecorded = false;
     async function recordOpen() {
@@ -534,5 +548,5 @@ export function createCalendarAnnouncements({ dialog, timeZone, onSessionExpired
     await active.ready;
     await recordOpen();
   }
-  return { start, stop, bind, markup, open, reveal: key => active?.reveal?.(key), resume: () => { active?.observe(); active?.recordOpen(); }, canLeave: () => active?.canLeave() ?? true, dispose: stop };
+  return { start, stop, bind, markup, open, reveal: key => active?.reveal?.(key), resume: () => { active?.observe(); active?.recordOpen(); refresh(); }, canLeave: () => active?.canLeave() ?? true, dispose: stop };
 }

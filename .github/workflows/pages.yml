@@ -137,7 +137,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs';
-          const probes=[['/donate/','luach.js'],['/lectures/','lectures-app.js'],['/lectures/','lecture-tracking.js'],['/lectures/statistics/','lecture-statistics-app.js'],['/tools/','home-tools.js']];
+          const probes=[['/messages/','ui/calendar-announcements.js'],['/donate/','luach.js'],['/lectures/','lectures-app.js'],['/lectures/','lecture-tracking.js'],['/lectures/statistics/','lecture-statistics-app.js'],['/tools/','home-tools.js']];
           const expected=probes.map(([path,file])=>({path,version:fs.readFileSync('dist'+path+'index.html','utf8').match(new RegExp('js/'+file.replaceAll('.','\\.')+'\\?v=[a-f0-9]{8}'))?.[0]}));
           if(expected.some(row=>!row.version))throw Error('The built lecture and tools versions are missing.');
           for(let attempt=0;attempt<24;attempt++){
