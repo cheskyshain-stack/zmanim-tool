@@ -6095,6 +6095,7 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  .luach-campaign-more-arrow { width:12px; height:12px; flex:none; }
  .luach-campaign-more[open] .luach-campaign-more-arrow { transform:rotate(180deg); }
  .luach-campaign-more > p { margin:0 0 6px; color:#576674; font:400 14px/1.7 Arial,sans-serif; overflow-wrap:anywhere; }
+ .luach-campaign-more > p a { color:#142b46; text-decoration:underline; text-underline-offset:3px; }
  .luach-campaign-details .luach-payment-panel { min-height:0; padding-bottom:20px; }
  .luach-campaign-details .luach-payment-panel.is-zelle { padding-block:24px; }
  .luach-campaign-details .luach-payment-panel.is-card { padding-top:10px; padding-bottom:0; }
