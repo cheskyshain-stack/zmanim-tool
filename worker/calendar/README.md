@@ -473,9 +473,14 @@ Lecture listening has a separate owner-only report at `/api/lectures/statistics`
 and a bounded anonymous cumulative write endpoint at `/api/lectures/listening`.
 It shares New York start/end/asOf dates and excludes owner/self accounts. Listening
 state and immutable received-time progress versions stay in the separate LectureLibrary
-SQLite binding, without account identifiers or message operations. See
+SQLite binding, without raw account identifiers or message operations. Distinct
+listener counts use private salted account/guest-browser digests, with a separate
+tracking-start marker and receipt-time snapshot boundaries. The raw browser UUID
+is discarded by the account service; no listener identities or digests enter reports.
+Guests count by browser and the metric is labelled as an estimate of people. See
 `../../docs/lecture-library.md` for metric definitions, route security, coverage and
-the isolated playback/report checks. Deploy `lectureStatistics:true` before the website.
+the isolated playback/report checks. Deploy `lectureStatistics:true` and
+`lectureListeners:true` before the website.
 
 ## Congregation print statistics
 

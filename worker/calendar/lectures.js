@@ -95,7 +95,7 @@ export class LectureLibrary extends DurableObject {
     const config = await storage.get('config');
     if (path === '/listening' && method === 'POST' && request.headers.get('X-Lecture-Tracking') === '1') {
       const body = listeningSubmission(await this.body(request,24000));
-      recordLectureListening(storage,body,await storage.get(albumKey(body.album)));
+      recordLectureListening(storage,body,await storage.get(albumKey(body.album)),undefined,request.headers.get('X-Lecture-Listener'));
       return new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
     }
     if (path === '/statistics' && method === 'GET' && request.headers.get('X-Lecture-Owner') === '1') {

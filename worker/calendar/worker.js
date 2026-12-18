@@ -82,6 +82,7 @@ export class CommunityCalendar extends DurableObject {
       if (!await ctx.storage.get('config:activity-start')) await ctx.storage.put('config:activity-start', new Date().toISOString());
       if (!await ctx.storage.get('config:audience-start')) await ctx.storage.put('config:audience-start', new Date().toISOString());
       if (!await ctx.storage.get('config:print-statistics-start')) await ctx.storage.put('config:print-statistics-start', new Date().toISOString());
+      if (!await ctx.storage.get('config:lecture-listener-key')) await ctx.storage.put('config:lecture-listener-key',random());
       if (!await ctx.storage.get('config:announcement-date-index')) {
         let after;
         do {
@@ -610,7 +611,10 @@ export class CommunityCalendar extends DurableObject {
       if (actor && await statisticsAccountExcluded(actor,this.statisticsExtraHashes)) return new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
       if (!this.env.LECTURES) fail('Lecture statistics are being set up.',503);
       await this.limited(request,'lecture-listening',1800);
-      return this.env.LECTURES.get(this.env.LECTURES.idFromName('lakewood-commons')).fetch(new Request('https://lectures.internal/api/lectures/listening',{method:'POST',headers:{'Content-Type':'application/json','X-Lecture-Tracking':'1'},body:JSON.stringify(body)}));
+      const kind = actor ? 'account' : body.browser ? 'browser' : '';
+      const listener = kind ? kind + ':' + await hash((await this.ctx.storage.get('config:lecture-listener-key')) + '/lectures/' + kind + '/' + (actor?.id || body.browser)) : '';
+      delete body.browser;
+      return this.env.LECTURES.get(this.env.LECTURES.idFromName('lakewood-commons')).fetch(new Request('https://lectures.internal/api/lectures/listening',{method:'POST',headers:{'Content-Type':'application/json','X-Lecture-Tracking':'1',...(listener ? {'X-Lecture-Listener':listener} : {})},body:JSON.stringify(body)}));
     }
     if (path === '/api/print-request' && method === 'POST') {
       const body = await this.body(request, 512);
@@ -625,7 +629,7 @@ export class CommunityCalendar extends DurableObject {
       await recordPrintRequest(this.ctx.storage, body);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureStatistics: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureStatistics: !!this.env.LECTURES, lectureListeners: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {

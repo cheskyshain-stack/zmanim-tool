@@ -44,7 +44,7 @@ test('overlapping intervals merge without counting gaps and invalid telemetry is
 
 function storage() {
   const db = new DatabaseSync(':memory:'), values = new Map();
-  return {sql:{exec:(query,...args)=>{const stmt = db.prepare(query);return stmt.columns().length ? stmt.all(...args) : (stmt.run(...args),[]);}},get:async key=>values.get(key),put:async(key,value)=>values.set(key,value),transactionSync(fn){db.exec('BEGIN');try{const out = fn();db.exec('COMMIT');return out;}catch(error){db.exec('ROLLBACK');throw error;}},close:()=>db.close()};
+  return {sql:{exec:(query,...args)=>{const stmt = db.prepare(query);return stmt.columns().length ? stmt.all(...args) : (stmt.run(...args),[]);}},get:async key=>values.get(key),put:async(key,value)=>values.set(key,value),delete:async key=>values.delete(key),transactionSync(fn){db.exec('BEGIN');try{const out = fn();db.exec('COMMIT');return out;}catch(error){db.exec('ROLLBACK');throw error;}},close:()=>db.close()};
 }
 test('stored reports hold exact snapshots, deduplicate retries, preserve history, and show percentage per play',async () => {
   const s = storage(); try {
@@ -76,5 +76,30 @@ test('individual play pagination does not skip tied timestamps',async()=>{
     await initializeLectureStatistics(s,'2026-12-17T15:00:00.000Z');for(let i=0;i<30;i++)recordLectureListening(s,packet([[0,i+1]]),album,'2026-12-18T15:00:00.000Z');
     const params=new URLSearchParams({days:'7',asOf:'2026-12-18T16:00:00Z',track:album.tracks[0].id}),range=requestedRange(params,Date.parse('2026-12-18T17:00:00Z'));
     const first=await lectureStatisticsReport(s,range,[],params);assert.equal(first.plays.length,25);assert(first.next);params.set('before',first.next);const second=await lectureStatisticsReport(s,range,[],params);assert.equal(second.plays.length,5);assert.equal(second.next,null);assert.equal(new Set([...first.plays,...second.plays].map(p=>p.percent)).size,30);
+  }finally{s.close();}
+});
+
+test('distinct listeners deduplicate replays per recording and across the whole library',async()=>{
+  const s=storage();try{
+    await initializeLectureStatistics(s,'2026-12-17T15:00:00.000Z');
+    const secondTrack={...album.tracks[0],id:'synthetic-second-recording'},both={...album,tracks:[...album.tracks,secondTrack]},a='account:'+'a'.repeat(64),b='browser:'+'b'.repeat(64),c='account:'+'c'.repeat(64);
+    for(const [track,listener] of [[album.tracks[0].id,a],[album.tracks[0].id,a],[secondTrack.id,a],[album.tracks[0].id,b],[album.tracks[0].id,b],[secondTrack.id,c],[album.tracks[0].id,null]])recordLectureListening(s,{...packet(),track},both,'2026-12-18T15:00:00.000Z',listener);
+    const params=new URLSearchParams({days:'7',asOf:'2026-12-18T16:00:00Z'}),range=requestedRange(params,Date.parse('2026-12-18T17:00:00Z'));
+    const report=await lectureStatisticsReport(s,range,[both],params);assert.equal(report.totals.plays,7);assert.equal(report.listeners.total,3);assert.equal(report.listeners.accounts,2);assert.equal(report.listeners.guestBrowsers,1);assert.equal(report.listeners.identifiedPlays,6);assert.equal(report.listeners.unidentifiedPlays,1);assert.equal(report.listeners.coverage,'partial');
+    const first=report.lectures.find(row=>row.track===album.tracks[0].id),second=report.lectures.find(row=>row.track===secondTrack.id);assert.equal(first.plays,5);assert.equal(first.listeners.total,2);assert.equal(first.listeners.unidentifiedPlays,1);assert.equal(second.plays,2);assert.equal(second.listeners.total,2);
+    assert(!JSON.stringify(report).includes(a));assert(!JSON.stringify(report).includes(b));
+  }finally{s.close();}
+});
+test('listener introduction preserves existing plays and cannot rewrite older snapshots',async()=>{
+  const s=storage();try{
+    await initializeLectureStatistics(s,'2026-12-17T15:00:00.000Z');const first=packet();recordLectureListening(s,first,album,'2026-12-17T16:00:00.000Z');
+    await s.delete('config:listener-start');await initializeLectureStatistics(s,'2026-12-18T15:00:00.000Z');assert.equal(await s.get('config:listening-start'),'2026-12-17T15:00:00.000Z');
+    recordLectureListening(s,{...first,seq:2,ranges:[[0,75]]},album,'2026-12-18T15:01:00.000Z','account:'+'a'.repeat(64));
+    const params=new URLSearchParams({start:'2026-12-17',end:'2026-12-18',asOf:'2026-12-18T15:00:30.000Z'}),range=requestedRange(params,Date.parse('2026-12-18T17:00:00Z'));
+    const held=await lectureStatisticsReport(s,range,[album],params);assert.equal(held.totals.plays,1);assert.equal(held.totals.averagePercent,50);assert.equal(held.listeners.total,null);assert.equal(held.listeners.unidentifiedPlays,1);
+    params.set('asOf','2026-12-18T16:00:00.000Z');const now=await lectureStatisticsReport(s,requestedRange(params,Date.parse('2026-12-18T17:00:00Z')),[album],params);assert.equal(now.totals.plays,1);assert.equal(now.listeners.total,1);
+    recordLectureListening(s,{...first,seq:3},album,'2026-12-18T16:01:00.000Z','browser:'+'b'.repeat(64));
+    assert.equal([...s.sql.exec('SELECT listener FROM lecture_listeners')][0].listener,'account:'+'a'.repeat(64),'A play keeps its first assigned listener across sign-in changes');
+    params.set('end','2026-12-17');const old=await lectureStatisticsReport(s,requestedRange(params,Date.parse('2026-12-18T17:00:00Z')),[album],params);assert.equal(old.listeners.coverage,'not-tracked');assert.equal(old.listeners.total,null);assert.equal(old.totals.plays,1);
   }finally{s.close();}
 });
