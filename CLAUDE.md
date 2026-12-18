@@ -1486,6 +1486,8 @@ Export/Import in Settings moves it between devices.
   The four main cards form a two-by-two grid: Zmanim and Donate above Shul Updates
   and Shiurim. Do not span or center Shul Updates on its own row. My tools stays
   full-width below the four cards. Phone cards remain stacked below 760px.
+  All four cards use matching heading and description sizes. Do not shrink Shul
+  Updates separately. Keep its unread badge clear of the full-size title.
   Show the small 54px by 35px header photo
   at the top left on desktop, and omit the large homepage picture. Keep the existing
   phone layout below 760px, including its small header photo, Hebrew name, minyan type
