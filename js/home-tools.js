@@ -13,6 +13,7 @@ const icons = {
   yahrzeits:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18m7 5 2 2 4-4"/>',
   tvView:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
   access:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/>',
+  lectureStatistics:'<path d="M4 3v18h17M8 17v-4m5 4V8m5 9V5"/>',
 };
 const tasks = [
   ['calendar','Manage calendar','/messages/?tab=calendar','calendar'],
@@ -24,6 +25,7 @@ const tasks = [
   ['tvView','Shul Screen View','/tv/','screen'],
   ['tv','Screen controls','/tv/controls/','screen-controls'],
   ['access','People & access','/messages/?tab=calendar&access=1','access'],
+  ['lectureStatistics','Lecture statistics','/lectures/statistics/','lecture-statistics'],
   ['feedback','Comments & suggestions','/messages/?inbox=1','suggestions'],
 ].map(([key,label,href,id]) => ({key,label,href,id,url:'/tools/?tool=' + id}));
 const icon = key => `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key === 'tv' ? 'tvView' : key === 'feedback' ? 'messages' : key]}</svg>`;
@@ -33,7 +35,7 @@ export function installHomeTools(main) {
   main._stopHomeToolsLink?.();
   let token = '', user = null, checked = false, pending = null, lastAttempt = 0, page = null, screen = null, pageURL = '', drawn = '', disposed = false;
   const currentToken = () => disposed || document.prerendering || new URLSearchParams(location.search).has('website-preview') ? '' : (calendarSession() || rememberedCalendarSession())?.token || '';
-  const allowed = task => !!user && (['access','feedback'].includes(task.key) ? user.role === 'owner' : hasAccountPermission(user,task.key));
+  const allowed = task => !!user && (['access','feedback','lectureStatistics'].includes(task.key) ? user.role === 'owner' : hasAccountPermission(user,task.key));
   const available = () => tasks.some(allowed);
   const navigate = (url, back = false) => { const link = document.createElement('a'); link.href = url; if (back) link.dataset.toolsReturn = ''; document.body.append(link); link.click(); link.remove(); };
   const isPage = () => page?.isConnected && main.classList.contains('is-tools');

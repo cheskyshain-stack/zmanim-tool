@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { DRIVE_ID, driveFolderId, readLectureFolder, streamLectureDrive } from './lecture-drive.js';
 import { lectureCover } from './lecture-cover.js';
+import { initializeLectureStatistics, listeningSubmission, recordLectureListening, lectureStatisticsReport } from './lecture-statistics.js';
+import { requestedRange } from '../traffic-calendar.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const json = (value, status = 200) => Response.json(value, { status, headers:{ 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer' } });
@@ -20,6 +22,7 @@ export class LectureLibrary extends DurableObject {
   constructor(ctx, env) {
     super(ctx,env); this.ctx = ctx; this.env = env;
     ctx.blockConcurrencyWhile(async () => {
+      await initializeLectureStatistics(ctx.storage);
       if (await ctx.storage.get('config')) return;
       let root = ''; try { if (env.LECTURE_DRIVE_ROOT) root = driveFolderId(env.LECTURE_DRIVE_ROOT); } catch { /* Management can connect a corrected source. */ }
       await ctx.storage.put('config', { revision:1, sources:root ? [root] : [], order:[], queue:root ? [root] : [], visited:[], scanning:!!root, error:'', lastScan:null });
@@ -90,6 +93,15 @@ export class LectureLibrary extends DurableObject {
   async route(request) {
     const url = new URL(request.url), path = url.pathname.replace(/^\/api\/lectures/,''), method = request.method, storage = this.ctx.storage;
     const config = await storage.get('config');
+    if (path === '/listening' && method === 'POST' && request.headers.get('X-Lecture-Tracking') === '1') {
+      const body = listeningSubmission(await this.body(request,24000));
+      recordLectureListening(storage,body,await storage.get(albumKey(body.album)));
+      return new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
+    }
+    if (path === '/statistics' && method === 'GET' && request.headers.get('X-Lecture-Owner') === '1') {
+      let range; try { range = requestedRange(url.searchParams); } catch (error) { fail(error.message); }
+      return json(await lectureStatisticsReport(storage,range,await this.albums(config),url.searchParams));
+    }
     if (path === '/library' && method === 'GET') {
       const albums = (await this.albums(config)).filter(a => a.published).map(album => ({ id:album.id, title:album.title, ...(album.coverVersion ? { cover:'/api/lectures/covers/' + album.id + '/' + album.coverVersion } : {}), tracks:album.tracks.filter(t => t.published && !t.missing).map(track => ({ id:track.id, title:track.title, media:'/api/lectures/media/' + album.id + '/' + track.id })) })).filter(a => a.tracks.length);
       return json({ lectures:[],albums });

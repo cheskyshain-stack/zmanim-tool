@@ -1,4 +1,5 @@
 import { calendarConfig } from './calendar/api.js';
+import { installLectureTracking } from './lecture-tracking.js';
 import { connectSpeechCleanup } from './lecture-clarity.js';
 import './account-presence.js';
 
@@ -6,6 +7,7 @@ function lectureListen(endpoint) {
     const lookup = id => document.getElementById(id);
     const audio = lookup("audio");
     audio.crossOrigin = "anonymous";
+    const listening = installLectureTracking(audio,endpoint);
     const player = lookup("player");
     const playButton = lookup("player-play");
     const seek = lookup("player-seek");
@@ -142,6 +144,7 @@ function lectureListen(endpoint) {
     function play(lecture) {
         if (active?.id !== lecture.id) {
             savePosition();
+            listening.select(lecture);
             active = lecture;
             lastStored = 0;
             seeking = false;
@@ -162,6 +165,7 @@ function lectureListen(endpoint) {
         } else if (audio.error) {
             audio.load();
         }
+        if (audio.ended) listening.select(lecture);
         player.hidden = false;
         document.body.classList.add("has-player");
         playerStatus.textContent = "";
@@ -344,6 +348,7 @@ function lectureListen(endpoint) {
     });
     function jump(seconds) {
         if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        listening.beforeSeek();
         audio.currentTime = Math.max(0,Math.min(audio.duration,(audio.currentTime || 0) + seconds));
         seeking = false; cleanup.reset(); renderPosition(); savePosition();
     }
@@ -355,7 +360,7 @@ function lectureListen(endpoint) {
     lookup('player-forward').addEventListener('click',() => jump(15));
     lookup('player-previous').addEventListener('click',() => adjacent(-1));
     lookup('player-next').addEventListener('click',() => adjacent(1));
-    if (navigator.mediaSession) for (const [action,handler] of Object.entries({ play:() => { cleanup.start(); audio.play().catch(() => {}); },pause:() => audio.pause(),seekbackward:event => jump(-(event.seekOffset || 15)),seekforward:event => jump(event.seekOffset || 15),seekto:event => { if (Number.isFinite(event.seekTime)) jump(event.seekTime - audio.currentTime); },previoustrack:() => adjacent(-1),nexttrack:() => adjacent(1) })) {
+    if (navigator.mediaSession) for (const [action,handler] of Object.entries({ play:() => { if (active && audio.ended) listening.select(active); cleanup.start(); audio.play().catch(() => {}); },pause:() => audio.pause(),seekbackward:event => jump(-(event.seekOffset || 15)),seekforward:event => jump(event.seekOffset || 15),seekto:event => { if (Number.isFinite(event.seekTime)) jump(event.seekTime - audio.currentTime); },previoustrack:() => adjacent(-1),nexttrack:() => adjacent(1) })) {
         try { navigator.mediaSession.setActionHandler(action,handler); } catch { /* This action is unavailable on some phones. */ }
     }
     seek.addEventListener("input", () => {
@@ -364,7 +369,7 @@ function lectureListen(endpoint) {
     });
     seek.addEventListener("change", () => {
         seeking = false;
-        audio.currentTime = Number(seek.value);
+        listening.beforeSeek(); audio.currentTime = Number(seek.value);
         renderPosition();
         savePosition();
     });
