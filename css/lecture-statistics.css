@@ -5,7 +5,7 @@
 .ls-dates { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin:12px 0; }
 .ls-dates label { flex:1; min-width:120px; }
 .ls-meta { color:#657078; font-size:.85rem; margin:10px 0; }
-.ls-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:20px 0; }
+.ls-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:20px 0; }
 .ls-summary div { display:grid; align-content:start; gap:4px; border:1px solid #deded4; border-radius:12px; background:#fff; padding:15px 12px; }
 .ls-summary strong { font:700 1.9rem/1.1 Georgia,serif; }
 .ls-summary span { font-size:.85rem; color:#657078; }
@@ -28,4 +28,5 @@
 .ls-error { color:#a43731; margin:12px 0; }
 .ls-definitions { margin:20px 0; padding-top:10px; border-top:1px solid #deded4; }
 .ls-definitions p { margin:8px 0; font-size:.88rem; color:#657078; }
+@media(min-width:650px) { .ls-summary { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @media(max-width:400px) { #lecture-statistics { padding:16px 12px; } .ls-summary { gap:6px; } .ls-summary div { padding:12px 8px; } .ls-summary strong { font-size:1.5rem; } .ls-summary span { font-size:.75rem; } .ls-lecture { padding:0 12px; } }

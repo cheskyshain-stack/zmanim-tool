@@ -339,8 +339,13 @@ replaying after the end creates a new play. Seeking, preloading, metadata and fa
 play attempts do not count. Merge overlaps so repeats cannot inflate the percentage;
 playback speed measures media time. Preserve actual background listening and flush on
 pause, leaving and every 15 seconds of playback. Never delay audio for reporting.
-Keep existing live-host, preview, browser and owner/self-account exclusions. No persistent
-listener identifier, name, email or IP belongs in listening records. The verified account
+Keep existing live-host, preview, browser and owner/self-account exclusions. The owner
+requested distinct listeners in addition to plays. Signed-in accounts deduplicate across
+devices; guest listeners use a separate random browser UUID, created in localStorage only
+after eligible actual playback. The verified account service derives a salted, namespaced
+digest from its own account ID or the guest UUID, then strips the guest UUID before
+forwarding. Keep its random salt in private account-service configuration. No raw listener
+UUID, account ID, name, email or IP belongs in listening records. The verified account
 service excludes owner/self accounts again and protects every statistics read, including
 per-play details, from delegated managers. Internal owner/tracking headers are constructed
 by the account service, never accepted as external authorization.
@@ -353,6 +358,17 @@ survives unpublishing and failed Drive refreshes. Only anonymous times/percentag
 in paged play details. Sign-out clears private reports. Deploy lectureStatistics:true before
 the frontend. Verify tests/lecture-listening.mjs, tests/lecture-statistics-service.cjs and
 tests/lecture-statistics-browser.cjs with synthetic records only.
+The separate lecture_listeners table assigns at most one first-known digest/kind to each
+play, with its server receipt time. Snapshot queries join only identities known before
+the selected end/snapshot, so later identification cannot rewrite earlier reports. Count
+distinct listeners per recording and across the whole selected library, never sum the
+per-recording counts into a global total. The metric is an estimate of people: guest and
+signed-in use, another browser or clearing browser data can duplicate a person; shared
+accounts/browsers can combine people. Show that plainly and expose only aggregate counts,
+never digests or identities, even in private per-play details. Keep a separate listener
+tracking start; older players and plays without identity retain their plays/percentages
+and show unavailable or incomplete listener information, with + for a known lower count.
+Deploy lectureListeners:true before publishing this frontend. Preserve owner-only access.
 
 **No em dashes.** Anywhere. Not in the interface, not in comments, not in commit
 messages, not in replies to the user. This was an explicit instruction and the entire

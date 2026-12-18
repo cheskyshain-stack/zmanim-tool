@@ -100,8 +100,9 @@ Verification:
 
 ## Private listening statistics
 
-The owner opens My tools > Lecture statistics. It shows plays, distinct recordings
-played, and average recording percentage played for the selected New York dates.
+The owner opens My tools > Lecture statistics. It shows plays, estimated distinct
+listeners, distinct recordings played and average recording percentage played for
+the selected New York dates. Each recording also shows listeners separately from plays.
 Each recording opens its distribution and paginated anonymous play times with exact
 percentages. It is separate from Manage lectures and is not granted to managers.
 
@@ -111,18 +112,34 @@ another. Percentage measures the union of media sections played within that play
 seeking adds nothing and repeating a section cannot inflate it. At double speed,
 playing half the recording still measures 50%. HTML audio muted/zero volume and
 buffering do not add progress. Background playback still counts when media advances.
-These figures measure playback, not confirmed attention or distinct people.
+These figures measure playback, not confirmed attention.
 
 Cumulative updates arrive about every 15 seconds and at pauses, seeks, tab hiding
 and page departure. Keepalive requests and one bounded retry reduce losses, but an
 abrupt phone/browser shutdown or blocked reporting can leave listening unrecorded.
 Retries and out-of-order arrivals cannot duplicate a play or reduce its progress.
-The play UUID lives only in memory; no persistent listener identifier is created.
-Records contain recording references, progress and server times, without names,
-emails, raw addresses or account identifiers. Owner/self accounts and excluded
-browsers are omitted using the existing exclusion rules.
+The play UUID lives only in memory. The owner also requested a distinct-listener
+count. Eligible actual playback creates a separate random browser UUID in localStorage
+under lakewood-commons-lecture-listener-v1. No identifier is created for mere page
+opening or excluded playback. The account service derives a digest using a private
+random salt and separate account/browser namespaces, then removes the raw browser UUID
+before forwarding the update. Signed-in plays use the verified account ID instead of
+trusting the browser's identity, counting that account once across devices. Guests use
+the browser UUID, so repeat plays and visits on that browser count once in a selected
+date range. A shared account/browser can represent multiple people, while signed-in
+and guest use, another browser or cleared browser data can count a person again.
+The UI labels listeners as estimates and explains these limits.
 
-The existing LectureLibrary binding stores `lecture_plays` and `lecture_samples`.
+Records contain recording references, progress, server times and pseudonymous digests,
+without names, emails, raw addresses, raw browser UUIDs or raw account identifiers.
+Only aggregate listener counts are returned, never digests or identifiable play details.
+Owner/self accounts and excluded browsers retain the existing exclusion rules.
+
+The existing LectureLibrary binding stores `lecture_plays`, `lecture_samples` and the
+separate `lecture_listeners` table. Each play keeps its first assigned digest and kind;
+later sign-in changes cannot reassign that play. The identity receipt time prevents
+later identification from changing earlier held snapshots. Library-wide listeners are
+counted distinctly across all selected recordings, not summed from recording counts.
 The calendar account service accepts `/api/lectures/listening` POST requests and
 validates optional account exclusions, input size, origin and rate limits. It alone
 forwards internal write authority. `/api/lectures/statistics` GET requests require
@@ -137,8 +154,14 @@ Displayed ranges are held until Refresh, and unavailable/untracked history never
 appears as measured zero. Current catalog names replace original names in reports;
 unpublishing, moving and rescanning do not erase listening history. Tracking starts
 with this release and does not reconstruct earlier listening.
+Listener tracking has its own later start marker. Legacy clients and historical plays
+without identity remain in play/percentage totals. Their listener information is
+unavailable or partial, never silently reported as zero; a + marks a known lower count
+when some plays have no listener information. Existing tables and prior tracking start
+markers are preserved during this additive update.
 
 Verify `node --test tests/lecture-listening.mjs`,
 `node tests/lecture-statistics-service.cjs` and
 `node tests/lecture-statistics-browser.cjs`. Pages waits for the service's
-`lectureStatistics:true` capability before releasing the tracker and report.
+`lectureStatistics:true` and `lectureListeners:true` capabilities before releasing the
+tracker and report.
