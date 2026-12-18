@@ -508,6 +508,16 @@ The existing origin restriction and 24KB request limit apply. Five new submissio
 per IP are allowed in 15 minutes. Retries reuse their UUID and are acknowledged
 without storing another comment or consuming the submission limit. The response
 contains only an acknowledgment, never existing comment content.
+An optional current or saved session bearer token is independently verified. A valid
+active account adds a server-owned name/email snapshot to the private stored note,
+displayed separately from manually supplied name/contact details. No account ID,
+password or session token is stored in the note. The public body cannot set account
+metadata, and the acknowledgment and badge summary never return it. Missing, expired,
+revoked or signed-out credentials still allow an unattributed suggestion. No historical
+browser matching, retained sign-out identifier or retroactive account inference is used.
+Retries preserve the first saved identity; deleting a note removes its account snapshot.
+The writing form and sender notifications are unchanged. Deploy siteFeedbackAccounts:true
+before the client; verify tests/site-feedback-accounts-service.cjs with synthetic accounts.
 
 `GET /api/feedback`, `GET /api/feedback/summary`, `PUT /api/feedback/:id` and
 `DELETE /api/feedback/:id` require the existing owner session. The summary returns

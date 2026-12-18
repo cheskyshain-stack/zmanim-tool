@@ -56,6 +56,18 @@ early Info script self-contained and lazy-load account actions from this site's 
 /js/site-account.js, never beside the analytics beacon. The Comments & suggestions
 form opens inside Info, with one required message and optional name/contact details.
 Visitors need no account to send a suggestion.
+On explicit submission, send an existing valid tab or remembered sign-in token without
+pinning the remembered login or changing the public form. The service independently
+verifies that token and snapshots only the account name/email into the new private note.
+Show that separately as Signed-in account in the owner-only inbox, preserving any name
+and contact details typed into the form. Clients cannot submit account metadata, and the
+public acknowledgment and badge summary never include it. Guest, expired, revoked and
+signed-out submissions stay accepted without attribution. Do not infer an account from
+an old browser visit, retain sign-out history for this purpose, or identify older notes
+retroactively. A retry keeps the first saved identity, including an unidentified original;
+deletion removes account metadata too. No sender notice, email or message is added.
+Deploy siteFeedbackAccounts:true before publishing the client. Verify
+tests/site-feedback-accounts-service.cjs and the saved/current-login browser cases.
 Use the existing private service's `/api/feedback`; preserve a failed send for
 retrying with the same UUID, and acknowledge success only after the service does.
 Keep unsent text and the inbox in memory, never browser storage or a public feed.

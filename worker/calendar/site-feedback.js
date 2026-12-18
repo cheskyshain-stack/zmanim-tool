@@ -11,11 +11,12 @@ export function feedbackSubmission(body) {
     name: text(body.name, 80, 'a name of up to 80 characters'), contact: text(body.contact, 160, 'contact details of up to 160 characters') };
 }
 const orderKey = value => 'feedback-order:' + value.createdAt + ':' + value.id;
-export async function saveFeedback(storage, body, at = new Date().toISOString()) {
+export async function saveFeedback(storage, body, at = new Date().toISOString(), account = null) {
   const value = feedbackSubmission(body);
+  const verified = account ? { name: text(account.name,60,'the signed-in account name',true), email: text(account.email,254,'the signed-in account email',true) } : null;
   return storage.transaction(async transaction => {
     if (await transaction.get('feedback:' + value.id) || await transaction.get('feedback-deleted:' + value.id)) return false;
-    const entry = { ...value, createdAt: at, readAt: null };
+    const entry = { ...value, createdAt: at, readAt: null, ...(verified ? { account:verified } : {}) };
     await transaction.put({ ['feedback:' + value.id]: entry, [orderKey(entry)]: value.id });
     return true;
   });
