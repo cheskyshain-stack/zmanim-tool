@@ -3,6 +3,7 @@ import { DRIVE_ID, driveFolderId, readLectureFolder, streamLectureDrive } from '
 import { lectureCover } from './lecture-cover.js';
 import { initializeLectureStatistics, listeningSubmission, recordLectureListening, lectureStatisticsReport } from './lecture-statistics.js';
 import { requestedRange } from '../traffic-calendar.js';
+import { validatedLectureTrim } from '../../js/lecture-trim.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const json = (value, status = 200) => Response.json(value, { status, headers:{ 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer' } });
@@ -103,7 +104,7 @@ export class LectureLibrary extends DurableObject {
       return json(await lectureStatisticsReport(storage,range,await this.albums(config),url.searchParams));
     }
     if (path === '/library' && method === 'GET') {
-      const albums = (await this.albums(config)).filter(a => a.published).map(album => ({ id:album.id, title:album.title, ...(album.coverVersion ? { cover:'/api/lectures/covers/' + album.id + '/' + album.coverVersion } : {}), tracks:album.tracks.filter(t => t.published && !t.missing).map(track => ({ id:track.id, title:track.title, media:'/api/lectures/media/' + album.id + '/' + track.id })) })).filter(a => a.tracks.length);
+      const albums = (await this.albums(config)).filter(a => a.published).map(album => ({ id:album.id, title:album.title, ...(album.coverVersion ? { cover:'/api/lectures/covers/' + album.id + '/' + album.coverVersion } : {}), tracks:album.tracks.filter(t => t.published && !t.missing).map(track => ({ id:track.id, title:track.title, media:'/api/lectures/media/' + album.id + '/' + track.id, ...(track.trim ? {trim:{start:track.trim.start,end:track.trim.end}} : {}),trimRevision:track.trimRevision || 0 })) })).filter(a => a.tracks.length);
       return json({ lectures:[],albums });
     }
     const publicCover = /^\/covers\/([a-f0-9-]{36})\/([a-f0-9]{64})$/.exec(path);
@@ -124,6 +125,23 @@ export class LectureLibrary extends DurableObject {
     }
     if (!path.startsWith('/manage') || !request.headers.get('X-Lecture-Actor')) fail('This lecture page could not be found.',404);
     if (path === '/manage' && method === 'GET') return json({ config, albums:await this.albums(config) });
+    const trimRoute = /^\/manage\/albums\/([a-f0-9-]{36})\/tracks\/([A-Za-z0-9_-]{10,120})\/trim$/.exec(path);
+    if (trimRoute && ['GET','PUT'].includes(method)) {
+      const input = method === 'PUT' ? await this.body(request,1024) : null;
+      const trim = input ? validatedLectureTrim(input) : null;
+      return storage.transaction(async txn => {
+        const album = await txn.get(albumKey(trimRoute[1])), track = album?.tracks.find(track => track.id === trimRoute[2]);
+        if (!track || track.missing) fail('This recording is unavailable.',404);
+        if (input) {
+          if (input.revision !== (track.trimRevision || 0)) fail('This trim changed on another device. Your edit is kept. Reload the saved trim before saving.',409);
+          track.trimRevision = (track.trimRevision || 0)+1;
+          if (trim) track.trim = trim; else delete track.trim;
+          if (new TextEncoder().encode(JSON.stringify(album)).length > 120000) fail('This album is too large.',413);
+          await txn.put(albumKey(album.id),{...album,revision:album.revision+1});
+        }
+        return json({trim:track.trim || null,revision:track.trimRevision || 0});
+      });
+    }
     const body = method === 'GET' ? {} : await this.body(request, method === 'PUT' && /^\/manage\/albums\/[a-f0-9-]{36}$/.test(path) ? 240000 : 120000);
     if (path === '/manage/scan' && method === 'POST') {
       return storage.transaction(async txn => {

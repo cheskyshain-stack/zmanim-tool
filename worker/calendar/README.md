@@ -467,6 +467,16 @@ R&M expands to Rabbi & Mrs in generated wording. The congregation month title no
 longer opens a chooser. Month navigation retains the selected day, clamps shorter
 months and remembers the preferred day when returning to a longer month.
 
+## Lecture trimming
+
+Lecture managers can also trim published playback from the ordinary listening page.
+The protected GET/PUT /api/lectures/manage/albums/:album/tracks/:track/trim routes
+write catalog metadata only, with per-track optimistic revisions, bounds validation
+and a nullable end for the full recording length. Existing Drive sources, bytes,
+sync, account grants and historical statistics are preserved. See
+../../docs/lecture-library.md for the inline editor and playback semantics. The
+lectureTrimming capability must deploy before the client.
+
 ## Private lecture statistics
 
 Lecture listening has a separate owner-only report at `/api/lectures/statistics`
