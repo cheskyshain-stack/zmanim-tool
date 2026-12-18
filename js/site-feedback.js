@@ -1,4 +1,4 @@
-import { calendarConfig, calendarRequest, calendarSession, calendarSessionWasCleared, restoreCalendarSession } from './calendar/api.js';
+import { calendarConfig, calendarRequest, calendarSession, rememberedCalendarSession, calendarSessionWasCleared, restoreCalendarSession } from './calendar/api.js';
 import { escAttr, escText } from './util.js';
 import { keepPosition } from './ui/keep-position.js';
 
@@ -7,7 +7,8 @@ const ownerSession = () => { const session = restoreCalendarSession(); return se
 const signIn = '<p class="site-feedback-note">Sign in with your owner account in <a href="/messages/">Shul Updates</a> to view the inbox.</p>';
 const validEntry = value => value && typeof value.id === 'string' && /^[a-f0-9-]{36}$/.test(value.id)
   && ['message', 'name', 'contact'].every(key => typeof value[key] === 'string') && Number.isFinite(Date.parse(value.createdAt))
-  && (value.readAt === null || Number.isFinite(Date.parse(value.readAt)));
+  && (value.readAt === null || Number.isFinite(Date.parse(value.readAt)))
+  && (value.account === undefined || value.account && typeof value.account.name === 'string' && typeof value.account.email === 'string');
 
 /** Forms stay in memory. Neither suggestions nor the private inbox use browser storage. */
 export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
@@ -44,9 +45,10 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
     if (scroll) scroll.scrollTop = top;
   };
   const commentHtml = message => `<article class="site-feedback-card" data-id="${escAttr(message.id)}">
-    <div class="site-feedback-meta"><strong>${escText(message.name || 'Anonymous')}</strong><span class="site-feedback-badge" data-feedback-badge>${message.readAt ? 'Read' : 'New'}</span></div>
+    <div class="site-feedback-meta"><strong>${escText(message.name || message.account?.name || 'Name not supplied')}</strong><span class="site-feedback-badge" data-feedback-badge>${message.readAt ? 'Read' : 'New'}</span></div>
     <time datetime="${escAttr(message.createdAt)}">${escText(stamp(message.createdAt))} NY</time>
     ${message.contact ? `<p class="site-feedback-contact" dir="auto">${escText(message.contact)}</p>` : ''}
+    ${message.account ? `<div class="site-feedback-account" data-feedback-account><strong>Signed-in account</strong><span dir="auto">${escText(message.account.name)}</span><span dir="auto">${escText(message.account.email)}</span></div>` : ''}
     <p class="site-feedback-message" dir="auto">${escText(message.message)}</p>
     <div class="site-feedback-card-actions"><button type="button" data-feedback-read="${escAttr(message.id)}" data-read="${message.readAt ? 'true' : 'false'}">${message.readAt ? 'Mark unread' : 'Mark read'}</button>
       <button type="button" data-feedback-delete="${escAttr(message.id)}">Delete</button></div>
@@ -163,7 +165,8 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
     try {
       const endpoint = await calendarConfig();
       if (!endpoint) throw new Error('Suggestions are temporarily unavailable. Please try again later.');
-      const response = await fetch(endpoint + '/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: attempt.id, ...content }),
+      const session = calendarSession() || rememberedCalendarSession();
+      const response = await fetch(endpoint + '/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization:'Bearer ' + session.token } : {}) }, body: JSON.stringify({ id: attempt.id, ...content }),
         credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]) });
       const result = await response.json();
       if (!response.ok || result.received !== true) throw new Error(result.error || 'Your note could not be sent. Please try again.');

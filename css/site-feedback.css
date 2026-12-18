@@ -39,6 +39,8 @@
  .site-feedback-badge { flex:none; padding:3px 9px; border-radius:12px; background:#f0e9d6; color:#7d652d; font:600 12px/1.4 Arial,sans-serif; }
  .site-feedback-card time { display:block; margin-top:4px; color:#64707c; font:400 12px/1.5 Arial,sans-serif; }
  .site-feedback-contact { margin:9px 0 0; color:#576674; font-size:13px; }
+ .site-feedback-account { display:grid; gap:3px; margin:12px 0; padding:10px 12px; border-left:3px solid #b39754; background:#faf7f0; color:#576674; font-size:13px; overflow-wrap:anywhere; }
+ .site-feedback-account strong { color:#142b46; font-size:12px; }
  .site-feedback-message { margin:16px 0; white-space:pre-wrap; }
  .site-feedback-card-actions { display:flex; flex-wrap:wrap; gap:8px; }
  .site-feedback-view [data-feedback-delete] { color:#963d3d; }

@@ -121,6 +121,23 @@ const { createMessagesFixture } = require('./shul-messages-service.cjs');
       assert(await page.locator('[data-site-info]').evaluate(el => el === document.activeElement));
       checks.push(stage); await context.close();
     }
+    for (const width of [375,1440]) {
+      stage='verified-account-'+width;
+      const sender=await contextFor(width,viewer);page=await sender.newPage();page.on('pageerror',error=>errors.push(error.message));
+      if(width===1440)await page.addInitScript(session=>sessionStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session)),viewer);
+      let submitted;
+      await page.route(fixture.endpoint+'/api/feedback',async route=>{if(route.request().method()==='POST'){submitted=route.request().postDataJSON();assert.equal(route.request().headers().authorization,'Bearer '+viewer.token,'Send with the existing current or remembered sign-in');}return route.continue();});
+      await page.goto(origin+'/');await info();await page.locator('[data-feedback-form]').waitFor();
+      const pinnedBefore=await page.evaluate(()=>sessionStorage.getItem('lakewood-commons-calendar-session-v1'));
+      await page.locator('[name=message]').fill('Verified sender fixture '+width);await page.locator('[name=name]').fill('Name typed into form');
+      assert.equal(await page.locator('[data-feedback-account]').count(),0,'The sender sees only the writing form');
+      await page.getByRole('button',{name:'Send suggestion',exact:true}).click();await page.getByText('Thank you. Your suggestion has been sent.',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('lakewood-commons-calendar-session-v1')),pinnedBefore,'Submitting does not pin a remembered sign-in');
+      const recorded=(await call('/api/feedback','GET',null,owner.token)).body.messages.find(row=>row.id===submitted.id);assert.deepEqual(recorded.account,{name:viewer.user.name,email:viewer.user.email});assert.equal(recorded.name,'Name typed into form');await sender.close();
+      const admin=await contextFor(width,owner);page=await admin.newPage();page.on('pageerror',error=>errors.push(error.message));const inbox=await openInbox();
+      const card=inbox.locator('.site-feedback-card[data-id="'+submitted.id+'"]');await card.locator('[data-feedback-account]').waitFor();assert.match(await card.locator('[data-feedback-account]').innerText(),/Signed-in account/);assert((await card.locator('[data-feedback-account]').innerText()).includes(viewer.user.email));assert.equal(await card.locator('.site-feedback-meta strong').textContent(),'Name typed into form');await overflow(inbox);await page.screenshot({path:path.join(output,'verified-account-'+width+'.png')});
+      assert.equal((await call('/api/feedback/'+submitted.id,'DELETE',null,owner.token)).status,200);await admin.close();checks.push(stage);
+    }
     stage = 'donate-info';
     {
       const context = await contextFor(375); page = await context.newPage(); page.on('pageerror', error => errors.push(error.message));

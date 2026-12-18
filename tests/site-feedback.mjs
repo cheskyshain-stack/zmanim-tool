@@ -13,7 +13,8 @@ test('deletion removes all note content and retains only an opaque retry marker'
   };
   const body = { id: randomUUID(), message: 'Private note content', name: 'Private sender name', contact: 'private@example.test' };
   const second = { id: randomUUID(), message: 'Unrelated note' };
-  assert(await saveFeedback(storage, body, '2026-12-06T14:00:00.000Z'));
+  const account={name:'Verified member',email:'verified-member@example.test'};
+  assert(await saveFeedback(storage, body, '2026-12-06T14:00:00.000Z',account));
   assert(await saveFeedback(storage, second, '2026-12-06T15:00:00.000Z'));
   const unrelated = [...values].filter(([key]) => key.includes(second.id));
   assert.deepEqual(await deleteFeedback(storage, body.id), { deleted: true });
@@ -21,7 +22,7 @@ test('deletion removes all note content and retains only an opaque retry marker'
   assert.equal(deleted.length, 1);
   assert.equal(deleted[0][0], 'feedback-deleted:' + body.id);
   assert(Number.isFinite(Date.parse(deleted[0][1])));
-  for (const content of [body.message, body.name, body.contact]) assert(!JSON.stringify([...values]).includes(content));
+  for (const content of [body.message, body.name, body.contact,account.name,account.email]) assert(!JSON.stringify([...values]).includes(content));
   assert.deepEqual([...values].filter(([key]) => key.includes(second.id)), unrelated);
   assert.equal(await saveFeedback(storage, body), false, 'A sender retry cannot resurrect deleted content');
   assert.deepEqual(await deleteFeedback(storage, body.id), { deleted: true }, 'Delete retries remain safe');
