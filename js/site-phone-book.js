@@ -1,6 +1,6 @@
 import { calendarConfig, calendarRequest, calendarSession, rememberedCalendarSession, restoreCalendarSession, calendarSessionWasCleared } from './calendar/api.js';
 import { hasAccountPermission } from './account-permissions.js';
-import { PHONE_BOOK_FIELDS, phoneBookFromSheet, phoneBookTelephone, phoneBookPhoneLabel } from './phone-book.js';
+import { PHONE_BOOK_FIELDS, phoneBookTelephone, phoneBookPhoneLabel } from './phone-book.js';
 import { escText, escAttr } from './util.js';
 
 // Passive Info checks never pin a saved account or download the directory.
@@ -84,10 +84,10 @@ export function mountPhoneBook(root, {onBack}) {
       if (file.size > 5*1024*1024) { note.textContent = 'Use a file smaller than 5 MB.'; return; }
       note.textContent = 'Reading entries…';
       try {
-        const {seatsReadSpreadsheetRows} = await import('./seats/import.js');
-        const rows = await seatsReadSpreadsheetRows(file);
+        const {phoneBookReadSpreadsheet} = await import('./phone-book-import.js');
+        const rows = await phoneBookReadSpreadsheet(file);
         if (!active() || reading !== version) return;
-        pending = {rows:phoneBookFromSheet(rows),revision:importRevision}; note.textContent = `${pending.rows.length} ${pending.rows.length === 1 ? 'entry' : 'entries'} ready. Replacing will remove the previous entries.`; save.hidden = false;
+        pending = {rows,revision:importRevision}; note.textContent = `${pending.rows.length} ${pending.rows.length === 1 ? 'entry' : 'entries'} ready. Replacing will remove the previous entries.`; save.hidden = false;
       } catch(error) { if (active() && reading === version) note.textContent = error.message; }
     });
     save.addEventListener('click',async () => {

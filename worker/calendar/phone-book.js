@@ -1,4 +1,4 @@
-import { phoneBookRows, phoneBookMatches, phoneBookSort } from '../../js/phone-book.js';
+import { phoneBookRows, phoneBookMatches, phoneBookNameAddressMatch, phoneBookSort } from '../../js/phone-book.js';
 
 const metaKey = 'phone-book:meta';
 const chunkSize = 10;
@@ -51,6 +51,6 @@ export async function readPhoneBook(storage, params) {
   if (params.has('revision') && params.get('revision') !== String(meta?.revision || 0)) fail('The phone book changed. Search again for the latest entries.',409);
   const rows = [];
   if (meta) for(let i=0;i<meta.chunks;i++) rows.push(...await storage.get('phone-book:rows:' + meta.generation + ':' + i));
-  const found = rows.filter(row => phoneBookMatches(row,query)), offset = Number(rawOffset);
+  const found = rows.filter(row => phoneBookMatches(row,query)).sort((a,b) => Number(!phoneBookNameAddressMatch(a,query)) - Number(!phoneBookNameAddressMatch(b,query)) || phoneBookSort(a,b)), offset = Number(rawOffset);
   return {rows:found.slice(offset,offset+40),total:rows.length,matches:found.length,next:offset+40<found.length ? offset+40 : null,revision:meta?.revision || 0,updatedAt:meta?.updatedAt || null};
 }

@@ -39,6 +39,11 @@ export function phoneBookMatches(row, query) {
   return words.every(word => text.includes(word) || /^\d+$/.test(word) && digits.includes(word));
 }
 
+export function phoneBookNameAddressMatch(row,query) {
+  const text = folded(['lastName','fatherName','motherName','address','addressNumber'].map(key => row[key] || '').join(' '));
+  return folded(query).trim().split(/\s+/).filter(Boolean).every(word => text.includes(word));
+}
+
 export function phoneBookSort(a,b) {
   for (const key of ['lastName','fatherName','motherName','address']) {
     const order = (a[key] || '').localeCompare(b[key] || '', 'en', {numeric:true,sensitivity:'base'});

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { PHONE_BOOK_FIELDS, phoneBookFromSheet, phoneBookRows, phoneBookMatches, phoneBookPhoneLabel, phoneBookTelephone } from '../js/phone-book.js';
 import { accountPermissions, validatedAccountPermissions } from '../js/account-permissions.js';
 import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook } from '../worker/calendar/phone-book.js';
+import { phoneBookReadSpreadsheet } from '../js/phone-book-import.js';
+import { createRequire } from 'node:module';
 
 const entry = {lastName:'Example',fatherName:'David',motherName:'Sarah',phase:'2',address:'293 Coles Way',addressNumber:293,homePhone:7325550100,fatherCell:'732-555-0101',fatherText:'yes',motherCell:'732-555-0102',motherText:'no',fatherEmail:'father@example.test',motherEmail:'mother@example.test'};
 const store = () => {
@@ -38,6 +40,23 @@ test('owner access, independent grant and older clients preserve the phone book 
   assert.equal(validatedAccountPermissions(older,previous).phoneBook,true);
   assert.equal(validatedAccountPermissions(older).phoneBook,false);
   assert.equal(validatedAccountPermissions({...previous,phoneBook:false},previous).phoneBook,false);
+});
+test('numeric address matches appear before incidental phone matches',async () => {
+  const storage=store();
+  await replacePhoneBook(storage,{rows:[{lastName:'A phone match',homePhone:'7322930100'},{lastName:'Z address match',address:'293 Example Street'}],revision:0});
+  const result=await readPhoneBook(storage,new URLSearchParams('q=293'));
+  assert.equal(result.matches,2);assert.equal(result.rows[0].address,'293 Example Street');
+});
+test('spreadsheet upload keeps mailto-only email cells and discards later columns',async () => {
+  const xlsx=createRequire(import.meta.url)('../vendor/xlsx-0.20.3.min.js');
+  const sheet=xlsx.utils.aoa_to_sheet([PHONE_BOOK_FIELDS.map(([,label])=>label),['Linked family']]);
+  sheet.M2={t:'s',v:'',l:{Target:'mailto:linked@example.test'}};sheet.N2={t:'s',v:'Excluded data'};sheet['!ref']='A1:N2';
+  const book=xlsx.utils.book_new();xlsx.utils.book_append_sheet(book,sheet,'Contacts');
+  const previous=globalThis.window;globalThis.window={XLSX:xlsx};
+  try{
+    const file=new File([xlsx.write(book,{type:'buffer',bookType:'xlsx'})],'phone-book.xlsx');
+    const rows=await phoneBookReadSpreadsheet(file);assert.equal(rows.length,1);assert.equal(rows[0].motherEmail,'mailto:linked@example.test');assert.equal(Object.keys(rows[0]).length,13);assert(!JSON.stringify(rows).includes('Excluded data'));
+  }finally{globalThis.window=previous;}
 });
 test('encrypted initial import uses the private recipient, is idempotent and never overwrites an owner replacement',async () => {
   const storage=store(), recipient=await phoneBookRecipient(storage);
