@@ -116,15 +116,18 @@ test('Rabbi and Mrs wording is consistent and saved short entries match original
 const weddingSource = 'Rabbi & Mrs Example Smith on the marriage of their DAUGHTER. Chasuna TONIGHT Fountain Ballroom Chupa 7:30 SCVK 10pm';
 const weddingWording = 'Mazel tov to Rabbi and Mrs. Example Smith on the marriage of their daughter!\n\nThe chasuna will take place tonight at Fountain Ballroom.\n\nChuppah: 7:30 PM\nSimchas Chosson V’Kallah: 10:00 PM';
 
-test('Messages retain exact incoming text while calendar descriptions use professional wording',async()=>{
+test('Messages and calendar descriptions retain exact wording without inferred labels or emphasis',async()=>{
  const {calendarMessageHtml,calendarEventHtml}=await import('../js/ui/calendar-message-wording.js');
  const {escText}=await import('../js/util.js');
  for(const source of [weddingSource,'Mazel Tov!!\n\n  R&M Example Smith\nMTZOY','Shiur TONIGHT 8pm Main Shul','<img src=x onerror=alert(1)> & "quoted"\n\nKeep  two spaces']){
   assert.equal(calendarMessageHtml(source),escText(source));
+  assert.equal(calendarEventHtml(source),escText(source));
   assert.doesNotMatch(calendarMessageHtml(source),/<(?:img|script|strong)\b/);
+  assert.doesNotMatch(calendarEventHtml(source),/<(?:img|script|strong)\b/);
  }
- assert.match(calendarEventHtml(weddingSource),/<strong>Rabbi and Mrs\. Example Smith<\/strong>/);
- assert.match(calendarEventHtml(weddingSource),/<strong>Chuppah:<\/strong> 7:30 PM/);
+ const manual="R' Example Hauer daughter Chavi-Ateres\nGendl 7:30\n\n10 scvk";
+ assert.equal(calendarEventHtml(manual),escText(manual));
+ assert.doesNotMatch(calendarEventHtml(manual),/Chuppah|10:00|Simchas|<strong>/);
  assert.match(calendarEventHtml('<script>alert(1)</script>'),/&lt;script&gt;/);
 });
 
@@ -181,11 +184,11 @@ test('message formatting handles common announcements, preserves unknown instruc
  for(const [source,expected]of fixtures){assert.equal(calendarMessageWording(source),expected);assert.equal(calendarMessageWording(expected),expected);}
 });
 
-test('saved imported entries polish in presentation without modifying hand-edited or original events', async()=>{
+test('saved manual and imported information retains its title, wording and chosen time in presentation', async()=>{
  const {simchaEventPresentation}=await import('../js/calendar/simcha-message.js');
  const source={...simchaFromMessage(message(weddingSource)).event,details:weddingSource,time:'22:00',updatedBy:'simcha-message-import'};
  const before=JSON.stringify(source),view=simchaEventPresentation(source);
- assert.equal(view.details,weddingWording);assert.equal(view.time,'19:30');assert.equal(JSON.stringify(source),before);
+ assert.equal(view,source);assert.equal(view.details,weddingSource);assert.equal(view.time,'22:00');assert.equal(JSON.stringify(source),before);
  const manual={...source,updatedBy:'calendar-owner',details:'My own invitation wording'};
  assert.equal(simchaEventPresentation(manual),manual);
 });

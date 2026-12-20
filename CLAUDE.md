@@ -1822,22 +1822,19 @@ calendar entries. Ambiguous proposals remain owner-only. Message-derived entries
 are labelled From message and do not get edit or reminder controls. They depend on
 the current feed history until the existing backend import is deployed; saved events
 remain durable independently. Do not claim derived entries were saved permanently.
-Calendar congregation details and every message in the Messages feed use the shared
-`calendarMessageWording` formatter. Use a natural mazel-tov opening for identified
-family announcements, Rabbi and Mrs., sentence case, readable venue sentences,
-and separate labelled times. Expand SCVK to Simchas Chosson V’Kallah. The approved
-wedding example has a 7:30 PM Chuppah and 10:00 PM Simchas Chosson V’Kallah; the
-calendar starts at the chuppah and does not use SCVK as an end time. Preserve names,
-initials, addresses, other instructions, and unknown or ambiguous details. Keep
-original posted text and timestamps stored, returned by the raw API, and available
-in Edit. Rendering must escape source HTML and use emphasis only for known names
-and time labels. Existing and older Messages format on display, including edits;
-never mark posts read simply to polish them. Already saved untouched automatic
-simcha entries get the same presentation without browser writes; hand-edited events
-retain their stored wording and fields while congregation details share the same
-display style. Admin-only information stays unchanged. Parser version 3 can update
-untouched imports when scanned, while preserving review decisions, event IDs and
-manual-edit protection. Historical additions use saved normal events.
+Saved calendar information is literal escaped text for members and managers. Keep
+names, abbreviations, capitalization, punctuation, spaces and paragraph breaks as
+saved. Never call calendarMessageWording during display, add inferred bold/labels,
+expand SCVK/R&M, or guess a clock period from free text. Both manually entered and
+legacy imported entries retain their saved title, details and structured time;
+simchaEventPresentation returns the original event for display and Google export.
+The edit form opens the same unmodified information, with private admin details
+remaining separate and restricted. Do not write events while rendering or attempt
+to reconstruct older text already saved differently. Messages also remain literal.
+The separate paused message-import/parser workflow can still generate new proposed
+events from source messages; this display fix must not activate it, calendar
+reminders or Google sync. Verify tests/simcha-messages.mjs,
+tests/calendar-google.mjs and tests/simcha-preview-browser.cjs with synthetic data.
 `tests/calendar-home-preview.cjs` checks the official homepage link, authentication,
 role preservation, congregation controls and announcement behavior.
 Phone day clicks open a details dialog; the event dialog follows the visual viewport
@@ -2863,10 +2860,9 @@ existing app-created calendar. Do not expand OAuth scopes to repair appearance.
 
 Messages display their original incoming wording, spelling, capitalization and
 paragraph breaks as escaped plain text. Never apply calendar wording or inferred
-emphasis to the message feed. Calendar entries use the professional wording and
-labelled milestones separately. Automatic event headings name the occasion and
-known family. Google export applies the same presentation to untouched imports,
-including legacy entries, without rewriting source Messages or hand-edited events.
+emphasis to the message feed. Saved calendar entries also display their original
+information without automatic wording, emphasis or time changes. Google export
+keeps the saved title, details and time for manual and legacy imported entries.
 
 All signed-in calendar roles use the congregation calendar's grid, sizing and
 navigation. Visual layout must stay separate from reader permissions: owners still

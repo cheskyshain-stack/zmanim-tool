@@ -12,15 +12,21 @@ const weddingWording='Mazel tov to Rabbi and Mrs. Example Smith on the marriage 
 messages.push({id:'wedding-wording-example',text:weddingSource,createdAt:'2026-11-20T18:00:00.000Z',revision:1,sequence:3});
 messages.push({id:'general-wording-example',text:'Shiur TONIGHT 8pm Main Shul',createdAt:'2026-11-20T18:10:00.000Z',revision:1,sequence:4});
 storedEvents.push({id:'saved-message-wedding',type:'wedding',title:'Saved wedding',details:weddingSource,date:'2026-11-23',endDate:'2026-11-23',allDay:false,time:'22:00',visibility:'everyone',revision:1,updatedBy:'simcha-message-import'});
+const manualInformation="R' Example Family daughter Chavi-Ateres\nGendl 7:30\n\n10 scvk\nKeep  two spaces, R&M, and <original text>.";
+storedEvents.push({id:'saved-manual-wedding',type:'wedding',title:'Our chosen title',details:manualInformation,adminDetails:'Private original note',date:'2026-11-24',endDate:'2026-11-24',allDay:false,time:'19:30',visibility:'everyone',revision:1,createdBy:user.id,updatedBy:user.id});
 messages.push({id:'unsafe-wording-example',text:'<img src=x onerror=alert(1)> General notice',createdAt:'2026-11-20T18:15:00.000Z',revision:1,sequence:5});
 const originals=JSON.stringify({messages,storedEvents});
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');
  const json=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
+ if(['/fixture-calendar-manager/','/fixture-message-manager/'].includes(url.pathname)){
+  const calendar=url.pathname==='/fixture-calendar-manager/';
+  res.setHeader('Content-Type','text/html');return res.end('<!doctype html><html><body><iframe style="border:0;width:100%;height:95vh" data-home-tool-key="'+(calendar?'calendar':'messages')+'" src="/messages/'+(calendar?'?tab=calendar':'')+'"></iframe></body></html>');
+ }
  if(url.pathname==='/data/calendar.json')return json({endpoint:origin});
  if(url.pathname.startsWith('/api/')){
   if(req.method!=='GET'){writes.push(req.url);if(['/api/announcements/open','/api/announcements/read'].includes(url.pathname))return json({total:5,unread:0,canPost:user.role!=='viewer',canEdit:user.role!=='viewer',canDelete:user.role!=='viewer'});return res.writeHead(405).end();}
-  if(url.pathname==='/api/session')return json({user,eventAudienceDetails:true,reminderPublicKey:'synthetic-reminder-key',reminderSchedules:true,messageAlerts:true});
+  if(url.pathname==='/api/session')return json({user,eventAudienceDetails:true,simchaImport:true,reminderPublicKey:'synthetic-reminder-key',reminderSchedules:true,messageAlerts:true});
   if(url.pathname==='/api/events')return json({events:storedEvents});
   if(url.pathname==='/api/announcements')return json({messages,nextCursor:null,total:5,unread:5,canPost:true});
   if(url.pathname==='/api/announcements/status')return json({total:5,unread:5,canPost:true,canEdit:true,canDelete:true,editCount:0,deletedCount:0});
@@ -41,7 +47,7 @@ const server=http.createServer((req,res)=>{
    await page.clock.setFixedTime(new Date('2026-11-21T18:00:00.000Z'));
    await page.addInitScript(user=>{const session={user,token:'a'.repeat(64),expires:Date.now()+86400000};sessionStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));localStorage.setItem('zmanim-nocount','1');},{...user,role:'viewer'});
    await page.route('**/*',r=>r.request().url().startsWith(origin+'/')||r.request().url().startsWith('data:')?r.continue():r.abort());
-   await page.goto(origin+'/admin/calendar/');
+   await page.goto(origin+'/messages/?tab=calendar');
    await page.locator('[data-cal-day="2026-11-27"]').filter({hasText:'Example family'}).waitFor();
    assert.equal(await page.locator('[data-cal-simcha-review]').count(),0,'Member has no review controls');
    assert.equal(await page.locator('[data-cal-jump]').count(),0,'Reader month heading has no chooser');
@@ -64,30 +70,38 @@ const server=http.createServer((req,res)=>{
    await page.screenshot({path:path.join(out,'event-'+width+'.png')});
    await dialog.locator('[data-cal-close]').click();
    assert.equal(await page.locator('[data-cal-simcha-preview]').count(),0,'No preview toggle');
-   await page.getByRole('button',{name:'Calendar options',exact:true}).click();
+   await page.getByRole('button',{name:'Account options',exact:true}).click();
    assert.equal(await page.getByRole('dialog').getByRole('button',{name:'Phone reminders',exact:true}).count(),0,'Calendar options have no reminder control');
    await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
    await page.reload();
    await page.locator('[data-cal-day="2026-11-27"]').filter({hasText:'Example family'}).waitFor();
    for(const date of ['2026-11-20','2026-11-23']){
-    assert.match(await page.locator(`[data-cal-day="${date}"] .cal-event-chip`).innerText(),/Rabbi and Mrs\. Example Smith/,'Fetched and preview events share the concise family heading');
+    const saved=date==='2026-11-23';
+    assert.match(await page.locator(`[data-cal-day="${date}"] .cal-event-chip`).innerText(),saved ? /Saved wedding/ : /Rabbi and Mrs\. Example Smith/,'Saved headings are never regenerated');
     await page.locator(`[data-cal-day="${date}"]`).click();
     const event=page.getByRole('dialog').locator('.cal-event-card').filter({hasText:'Fountain Ballroom'});
-    await event.waitFor();assert.equal(await event.locator('.cal-event-description').innerText(),weddingWording);
-    assert.deepEqual(await event.locator('.cal-event-description strong').allTextContents(),['Rabbi and Mrs. Example Smith','Chuppah:','Simchas Chosson V’Kallah:']);
-    assert.equal(await event.locator('.cal-event-clock').count(),0,'No duplicate time below the labelled milestones');
+    await event.waitFor();assert.equal(await event.locator('.cal-event-description').textContent(),saved ? weddingSource : weddingWording);
+    assert.equal(await event.locator('.cal-event-description strong').count(),0,'Calendar wording has no inferred emphasis');
+    assert.equal(await event.locator('.cal-event-clock').count(),saved ? 1 : 0,'A saved time is not inferred from its text');
+    if(saved)assert.match(await event.locator('.cal-event-clock').textContent(),/10:00 PM/);
     assert(await page.getByRole('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.screenshot({path:path.join(out,`wedding-${date}-${width}.png`)});
     await page.getByRole('dialog').locator('[data-cal-close]').click();
    }
-   assert(writes.every(route=>['/api/announcements/open','/api/announcements/read'].includes(new URL(route,'http://local').pathname)),'Calendar presentation has no event-write effects');
-   await page.locator('[data-cal-announcements]').click();
+   await page.locator('[data-cal-day="2026-11-24"]').click();
+   const manual=page.getByRole('dialog').locator('.cal-event-card');
+   assert.equal(await manual.locator('.cal-event-description').textContent(),manualInformation,'Member sees exactly the saved information, including spaces, abbreviations and timing');
+   assert.equal(await manual.locator('.cal-event-description strong,.cal-event-description original').count(),0,'Source text stays escaped plain text');
+   assert.doesNotMatch(await manual.textContent(),/Chuppah|Simchas Chosson|Private original note/);
+   await page.getByRole('dialog').locator('[data-cal-close]').click();
+   assert(writes.every(route=>['/api/announcements/open','/api/announcements/read','/api/presence'].includes(new URL(route,'http://local').pathname)),'Calendar presentation has no event-write effects: '+JSON.stringify(writes));
+   await page.locator('[data-updates-tab="messages"]').click();
    const feed=page.locator('.cal-announcement-feed');
    const wedding=feed.locator('[data-announcement-id="wedding-wording-example"]');await wedding.waitFor();
    assert.equal(await wedding.locator(':scope > p').innerText(),weddingSource);
    assert.deepEqual(await wedding.locator(':scope > p strong').allTextContents(),[]);
    assert.equal(await feed.locator('[data-announcement-id="general-wording-example"] > p').innerText(),messages[3].text);
-   assert(await page.getByRole('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert(await feed.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    assert.equal(await feed.locator('img,script').count(),0,'Message HTML stays plain text');
    assert.equal(await feed.locator('[data-announcement-id="unsafe-wording-example"] > p').innerText(),messages[4].text);
    await page.screenshot({path:path.join(out,`messages-${width}.png`)});
@@ -99,16 +113,25 @@ const server=http.createServer((req,res)=>{
   await manager.clock.setFixedTime(new Date('2026-11-21T18:00:00.000Z'));
   await manager.addInitScript(user=>{sessionStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify({user,token:'a'.repeat(64),expires:Date.now()+86400000}));localStorage.setItem('zmanim-nocount','1');},user);
   await manager.route('**/*',route=>route.request().url().startsWith(origin+'/')||route.request().url().startsWith('data:')?route.continue():route.abort());
-  await manager.goto(origin+'/calendar/');await manager.locator('[data-cal-announcements]').click();
-  const sourceCard=manager.locator('[data-announcement-id="wedding-wording-example"]');
+  await manager.goto(origin+'/fixture-calendar-manager/');
+  const calendarFrame=manager.frameLocator('iframe');
+  await calendarFrame.locator('[data-cal-day="2026-11-24"]').click();
+  const manual=calendarFrame.getByRole('dialog').locator('.cal-event-card');
+  assert.deepEqual(await manual.locator('.cal-event-description').allTextContents(),[manualInformation,'Private original note'],'Owner sees the same exact wording and the separate private note');
+  await manual.locator('[data-cal-edit]').click();
+  assert.equal(await calendarFrame.locator('textarea[name=details]').inputValue(),manualInformation,'Editing starts from the exact saved wording');
+  assert.equal(await calendarFrame.locator('textarea[name=adminDetails]').inputValue(),'Private original note');
+  await calendarFrame.getByRole('dialog').locator('[data-cal-close]').click();
+  await manager.goto(origin+'/fixture-message-manager/');
+  const sourceCard=manager.frameLocator('iframe').locator('[data-announcement-id="wedding-wording-example"]');
   await sourceCard.locator('[data-cal-edit-announcement]').click();
   assert.equal(await sourceCard.locator('textarea[name=text]').inputValue(),weddingSource,'Edit retains the exact original wording');
   await sourceCard.locator('[data-cal-cancel-edit]').click();
   assert.equal(await sourceCard.locator(':scope > p').innerText(),weddingSource);
   await manager.close();
   assert.equal(JSON.stringify({messages,storedEvents}),originals,'Original event and announcement records are unchanged');
-  assert(writes.every(route=>['/api/announcements/open','/api/announcements/read'].includes(new URL(route,'http://local').pathname)),'Only deliberate message viewing records reads');
+  assert(writes.every(route=>['/api/announcements/open','/api/announcements/read','/api/presence'].includes(new URL(route,'http://local').pathname)),'Only existing message-read tracking and account presence write: '+JSON.stringify(writes));
   assert.deepEqual(errors,[]);
-  console.log('Professional calendar entries and original Messages passed on phone/desktop, with names, labelled clocks, unchanged originals and normal read tracking. Screenshots: '+out);
+  console.log('Exact saved calendar wording, names, abbreviations, chosen times, private details and edit values passed on phone/desktop; previews and Messages retain their existing behavior. Screenshots: '+out);
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

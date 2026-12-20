@@ -1,6 +1,5 @@
 import { openCalendarGoogle } from './calendar-google.js';
 import { simchaMessagePreview, simchaEventPresentation, simchaFromMessage, simchaRelation } from '../calendar/simcha-message.js';
-import { calendarMessageWording } from '../calendar/message-wording.js';
 import { calendarEventHtml } from './calendar-message-wording.js';
 import { openCalendarSimchaImport } from './calendar-simcha-import.js';
 import { CALENDAR_TYPES, CALENDAR_LEGACY_TYPES, CALENDAR_EVENT_DETAILS_MAX, calendarEventCategory, calendarEventDetails, calendarCongregationDetails, calendarAdminDetails, calendarDetailsFields, calendarEventTime, calendarMonth, calendarDateInMonth, calendarEvent, calendarEventsOn, calendarSerial, calendarISO, calendarStepMonth, calendarReaderMonths } from '../calendar/model.js';
@@ -266,7 +265,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
   const hebrewLabel = date => jewishDateString(calendarSerial(date), false, settings.useGregorianBefore1582);
   function eventCard(event) {
     const type = calendarEventCategory(event), adminsOnly = event.visibility === 'admins', editable = canEdit(event);
-    const shared = calendarMessageWording(calendarCongregationDetails(event)), admin = reader() ? '' : calendarAdminDetails(event);
+    const shared = calendarCongregationDetails(event), admin = reader() ? '' : calendarAdminDetails(event);
     const clock = !event.endTime && /^(?:Chuppah|Shacharis|Time): \d{1,2}:/mu.test(shared) ? '' : calendarEventTime(event);
     return `<article class="cal-event-card cal-type-${type.id}"><div class="cal-event-meta"><span class="cal-tag">${calEscape(type.label)}</span>${event.example ? '<span class="cal-example-tag">Example</span>' : ''}${event.simchaPreview ? '<span class="cal-example-tag">From message</span>' : ''}${adminsOnly ? '<span class="cal-visibility-tag">Admins only</span>' : ''}</div>
       ${shared ? `${admin ? '<h4>Congregation information</h4>' : ''}<p class="cal-event-description" dir="auto">${calendarEventHtml(shared)}</p>` : ''}
