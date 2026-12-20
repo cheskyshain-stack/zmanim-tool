@@ -1,0 +1,26 @@
+name: Update Shul Screen View schedules
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'js/**'
+      - 'data/**'
+      - 'css/**'
+      - 'assets/fonts/**'
+      - 'scripts/**'
+      - 'vendor/**'
+      - '.github/workflows/shul-view-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-screen:
+    if: github.ref == 'refs/heads/main'
+    uses: cheskyshain-stack/zmanim-tool/.github/workflows/shul-view.yml@feature/tv-display
+    with:
+      schedule_ref: ${{ github.sha }}
+    secrets:
+      SHUL_VIEW_DEPLOY_TOKEN: ${{ secrets.SHUL_VIEW_DEPLOY_TOKEN }}
