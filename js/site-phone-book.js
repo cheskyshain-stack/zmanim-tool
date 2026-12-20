@@ -16,10 +16,27 @@ export async function refreshPhoneBookEntry(entry, session) {
   } catch { /* Opening the book still requires fresh server authorization. */ }
 }
 
-function valueHtml(key, value) {
+function textStatus(row,key) {
+  const number = phoneBookTelephone(row[key])?.replace(/\D/g,'');
+  if (!number) return '';
+  const known = new Set(['fatherCell','motherCell'].flatMap(cell => {
+    const same = phoneBookTelephone(row[cell])?.replace(/\D/g,'') === number;
+    const value = String(row[cell === 'fatherCell' ? 'fatherText' : 'motherText'] || '').trim().toLowerCase();
+    return same && ['yes','no'].includes(value) ? [value] : [];
+  }));
+  return known.size === 1 ? [...known][0] : '';
+}
+
+function textIcon(row,key) {
+  const status = textStatus(row,key); if (!status) return '';
+  const label = status === 'yes' ? 'Accepts text messages' : 'Does not accept text messages';
+  return `<span class="phone-book-text-icon" data-phone-text-status="${status}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/>${status === 'yes' ? '<path d="M7 8h10M7 12h6"/>' : '<path d="m2 2 20 20"/>'}</svg></span>`;
+}
+
+function valueHtml(key, value, row) {
   if (['homePhone','fatherCell','motherCell'].includes(key)) {
     const phone = phoneBookTelephone(value);
-    return phone ? `<a href="tel:${escAttr(phone)}">${escText(phoneBookPhoneLabel(value))}</a>` : escText(value);
+    return phone ? `<a class="phone-book-detail-number" href="tel:${escAttr(phone)}">${escText(phoneBookPhoneLabel(value))}${textIcon(row,key)}</a>` : escText(value);
   }
   if (['fatherEmail','motherEmail'].includes(key)) {
     const email = value.replace(/^mailto:/i,'');
@@ -30,17 +47,18 @@ function valueHtml(key, value) {
 
 function rowHtml(row,index,sort,number) {
   const name = phoneBookName(row), address = row.address || 'No address listed', value = row[number] || '', phone = phoneBookTelephone(value);
-  const label = PHONE_BOOK_NUMBERS.find(item => item.key === number).label;
+  const label = PHONE_BOOK_NUMBERS.find(item => item.key === number).label, status = textStatus(row,number);
+  const hint = status ? status === 'yes' ? ', accepts text messages' : ', does not accept text messages' : '';
   return `<article class="phone-book-row" role="listitem" data-phone-contact="${index}">
     <button type="button" class="phone-book-row-open" aria-label="${escAttr('View details for ' + name)}"><span class="phone-book-row-main"><strong>${escText(sort === 'address' ? address : name)}</strong>${sort === 'name' && row.lastName && phoneBookNames(row) ? `<small>${escText(phoneBookNames(row))}</small>` : ''}</span><span class="phone-book-row-context" title="${escAttr(sort === 'address' ? name : address)}">${escText(sort === 'address' ? name : address)}</span></button>
-    ${phone ? `<a class="phone-book-row-number" href="tel:${escAttr(phone)}" aria-label="${escAttr('Call ' + label.toLowerCase() + ' for ' + name + ' at ' + phoneBookPhoneLabel(value))}">${escText(phoneBookPhoneLabel(value))}</a>` : `<span class="phone-book-row-number is-missing">${escText(value || 'Not listed')}</span>`}
+    ${phone ? `<a class="phone-book-row-number" href="tel:${escAttr(phone)}" aria-label="${escAttr('Call ' + label.toLowerCase() + ' for ' + name + ' at ' + phoneBookPhoneLabel(value) + hint)}">${escText(phoneBookPhoneLabel(value))}${textIcon(row,number)}</a>` : `<span class="phone-book-row-number is-missing">${escText(value || 'Not listed')}</span>`}
   </article>`;
 }
 
 function detailHtml(row) {
-  const labels = {fatherName:'Husband',motherName:'Wife',homePhone:'Home phone',fatherCell:'Husband cell',motherCell:'Wife cell',fatherText:'Husband cell accepts texts',motherText:'Wife cell accepts texts',fatherEmail:'Husband email',motherEmail:'Wife email'};
-  const fields = PHONE_BOOK_FIELDS.filter(([key]) => !['lastName','address','addressNumber'].includes(key) && (row[key] || PHONE_BOOK_NUMBERS.some(item => item.key === key)));
-  return `<button type="button" data-phone-list-back>‹ Phone book</button><div class="phone-book-detail-heading"><h3 tabindex="-1">${escText(phoneBookName(row))}</h3>${row.address ? `<p>${escText(row.address)}</p>` : ''}</div><dl class="phone-book-details">${fields.map(([key,label]) => `<div><dt>${escText(labels[key] || label)}</dt><dd>${row[key] ? valueHtml(key,row[key]) : '<span class="phone-book-empty">Not listed</span>'}</dd></div>`).join('')}</dl>`;
+  const labels = {fatherName:'Husband',motherName:'Wife',homePhone:'Home phone',fatherCell:'Husband cell',motherCell:'Wife cell',fatherEmail:'Husband email',motherEmail:'Wife email'};
+  const fields = PHONE_BOOK_FIELDS.filter(([key]) => !['lastName','address','addressNumber','fatherText','motherText'].includes(key) && (row[key] || PHONE_BOOK_NUMBERS.some(item => item.key === key)));
+  return `<button type="button" data-phone-list-back>‹ Phone book</button><div class="phone-book-detail-heading"><h3 tabindex="-1">${escText(phoneBookName(row))}</h3>${row.address ? `<p>${escText(row.address)}</p>` : ''}</div><dl class="phone-book-details">${fields.map(([key,label]) => `<div><dt>${escText(labels[key] || label)}</dt><dd>${row[key] ? valueHtml(key,row[key],row) : '<span class="phone-book-empty">Not listed</span>'}</dd></div>`).join('')}</dl>`;
 }
 
 export function mountPhoneBook(root, {onBack}) {
