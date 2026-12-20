@@ -1,3 +1,4 @@
+const {accountEmailDnsOutbound}=require('./account-email-dns-fixture.cjs');
 // Local Workerd only. Exercise real account permissions, date ordering and history bounds.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{randomBytes,createHash}=require('node:crypto');
 const root=path.resolve(__dirname,'..'),runtime=path.join(root,'worker/calendar');
@@ -18,9 +19,9 @@ const {Miniflare,convertV4MiniflareOptions}=require(require.resolve('miniflare',
  const bundle=await build({entryPoints:[path.join(runtime,'worker.js')],bundle:true,format:'esm',platform:'browser',write:false,external:['cloudflare:workers']});
  const options={name:'announcement-dates-test',modules:true,compatibilityDate:'2026-10-01',isolatedResourcePersistencePath:fs.mkdtempSync(path.join(os.tmpdir(),'announcement-migration-')),bindings:{ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true}}};
  const legacy={id:'legacy-existing-01',sequence:1,text:'Existing announcement before the date index',authorId:'previous-author',createdAt:new Date(Date.now()-20*86400000).toISOString()};
- let backend=new Miniflare(convertV4MiniflareOptions({...options,script:`import {DurableObject} from 'cloudflare:workers';export class CommunityCalendar extends DurableObject{constructor(ctx,env){super(ctx,env);this.ctx=ctx;}async fetch(){const message=${JSON.stringify(legacy)};await this.ctx.storage.put({'announcement:legacy-existing-01':message,'announcement-order:0000000000000001':message.id,'announcement-count':1});return new Response('seeded');}}export default{fetch(request,env){return env.CALENDAR.get(env.CALENDAR.idFromName('lakewood-commons')).fetch(request);}}`}));
+ let backend=new Miniflare(convertV4MiniflareOptions({outboundService:accountEmailDnsOutbound,...options,script:`import {DurableObject} from 'cloudflare:workers';export class CommunityCalendar extends DurableObject{constructor(ctx,env){super(ctx,env);this.ctx=ctx;}async fetch(){const message=${JSON.stringify(legacy)};await this.ctx.storage.put({'announcement:legacy-existing-01':message,'announcement-order:0000000000000001':message.id,'announcement-count':1});return new Response('seeded');}}export default{fetch(request,env){return env.CALENDAR.get(env.CALENDAR.idFromName('lakewood-commons')).fetch(request);}}`}));
  await backend.ready;const seeded=await backend.dispatchFetch('https://fixture.test/');assert.equal(await seeded.text(),'seeded');
- await backend.setOptions(convertV4MiniflareOptions({...options,script:bundle.outputFiles[0].text}));
+ await backend.setOptions(convertV4MiniflareOptions({outboundService:accountEmailDnsOutbound,...options,script:bundle.outputFiles[0].text}));
  try {
   endpoint=(await backend.ready).origin;
   const call=async(route,method='GET',body,token)=>{

@@ -17,6 +17,7 @@ import { audienceActor, messageAudience, statisticsAccountExcluded } from './aud
 import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './print-statistics.js';
 import { feedbackSubmission, saveFeedback, feedbackInbox, feedbackSummary, markFeedback, deleteFeedback } from './site-feedback.js';
 import { recordAccountPresence } from './account-presence.js';
+import { newAccountEmail, requireMailDomain } from './account-email.js';
 import { listeningSubmission } from './lecture-statistics.js';
 import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook, assignExistingPhoneBookPhases, PHONE_BOOK_PHASE_ASSIGNMENT, removeEmailOnlyPhoneBookEntry, PHONE_BOOK_CONTACT_REMOVAL } from './phone-book.js';
 import phoneBookSeed from './phone-book-seed.js';
@@ -640,17 +641,18 @@ export class CommunityCalendar extends DurableObject {
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
     if (path === '/api/phone-book/recipient' && method === 'GET') return json(await phoneBookRecipient(this.ctx.storage));
-    if (path === '/api/info' && method === 'GET') return json({ phoneBook: true, phoneBookBrowse: true, phoneBookContactRemovalVersion: (await this.ctx.storage.get(PHONE_BOOK_CONTACT_REMOVAL))?.version || 0, phoneBookPhaseVersion: (await this.ctx.storage.get(PHONE_BOOK_PHASE_ASSIGNMENT))?.version || 0, phoneBookSeedReady: !phoneBookSeed || !!await this.ctx.storage.get('phone-book:meta'), ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureStatistics: !!this.env.LECTURES, lectureListeners: !!this.env.LECTURES, lectureTrimming: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackAccounts: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ accountEmailChecks: 1, phoneBook: true, phoneBookBrowse: true, phoneBookContactRemovalVersion: (await this.ctx.storage.get(PHONE_BOOK_CONTACT_REMOVAL))?.version || 0, phoneBookPhaseVersion: (await this.ctx.storage.get(PHONE_BOOK_PHASE_ASSIGNMENT))?.version || 0, phoneBookSeedReady: !phoneBookSeed || !!await this.ctx.storage.get('phone-book:meta'), ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureStatistics: !!this.env.LECTURES, lectureListeners: !!this.env.LECTURES, lectureTrimming: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackAccounts: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
       if (!await this.ctx.storage.get('config:owner')) fail('The calendar owner must finish setup before registration opens.', 409);
       await this.limited(request, 'register');
-      const body = await this.body(request), address = email(body.email), displayName = name(body.name);
+      const body = await this.body(request), {address,domain} = newAccountEmail(body.email), displayName = name(body.name);
       const users = [...(await this.ctx.storage.list({ prefix: 'user:' })).values()];
       if (users.some(user => user.email === address)) fail('An account already uses this email. Sign in or contact the calendar admin.', 409);
       if (users.filter(user => user.active && user.role === 'viewer').length >= 2000) fail('Calendar registration is full. Contact the calendar admin.', 409);
       const salt = random(), password = await passwordHash(body.password, salt), id = crypto.randomUUID();
+      await requireMailDomain(domain);
       const viewer = { id, email: address, name: displayName, password, salt, role: 'viewer', active: true, version: 1 };
       await this.ctx.storage.put('user:' + id, viewer);
       return json(await this.session(viewer, 'account-created'), 201);
@@ -660,8 +662,9 @@ export class CommunityCalendar extends DurableObject {
       const body = await this.body(request);
       if (!this.env.BOOTSTRAP_SHA256 || !equal(await hash(String(body.setupToken || '')), this.env.BOOTSTRAP_SHA256)) fail('That setup link is invalid.', 401);
       if (await this.ctx.storage.get('config:owner')) fail('The main admin account is already set up.', 409);
-      const address = email(body.email), displayName = name(body.name), salt = random();
+      const {address,domain} = newAccountEmail(body.email), displayName = name(body.name), salt = random();
       const password = await passwordHash(body.password, salt), id = crypto.randomUUID();
+      await requireMailDomain(domain);
       const owner = { id, email: address, name: displayName, password, salt, role: 'owner', active: true, version: 1 };
       await this.ctx.storage.put({ ['user:' + id]: owner, 'config:owner': id });
       return json(await this.session(owner, 'account-created'), 201);
@@ -752,12 +755,13 @@ export class CommunityCalendar extends DurableObject {
     }
     if (path === '/api/access' && method === 'GET') return json({ users: [...(await this.ctx.storage.list({ prefix: 'user:' })).values()].filter(value => value.active).map(userView) });
     if (path === '/api/access' && method === 'POST') {
-      const body = await this.body(request), address = email(body.email), displayName = name(body.name);
+      const body = await this.body(request), {address,domain} = newAccountEmail(body.email), displayName = name(body.name);
       const users = [...(await this.ctx.storage.list({ prefix: 'user:' })).values()];
       if (users.some(value => value.active && value.email === address)) fail('That email already has calendar access.', 409);
       const permissions = body.permissions === undefined ? undefined : validatedAccountPermissions(body.permissions);
       if (users.filter(value => value.active).length >= 2000) fail('Remove an unused account before adding another.', 409);
       if ((!permissions || permissions.calendar || permissions.messages) && users.filter(value => value.active && value.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
+      await requireMailDomain(domain);
       const editor = { id: crypto.randomUUID(), email: address, name: displayName, role: permissions && !permissions.calendar && !permissions.messages ? 'viewer' : 'editor', ...(permissions ? { permissions } : {}), active: true, version: 1, password: null };
       const token = random();
       await this.ctx.storage.put({ ['user:' + editor.id]: editor, ['invite:' + await hash(token)]: { userId: editor.id, version: editor.version, expires: Date.now() + 7 * 86400000 } });

@@ -1,12 +1,13 @@
+const {accountEmailDnsResponse}=require('./account-email-dns-fixture.cjs');
 // Isolated Workerd data only. Verify a pause never replaces accounts or removes data.
 const path=require('node:path'),assert=require('node:assert/strict'),{randomBytes,createHash,generateKeyPairSync}=require('node:crypto');
 const runtime=path.resolve(__dirname,'../worker/calendar');
 const {build}=require(require.resolve('esbuild',{paths:[runtime]}));
 const {Miniflare,convertV4MiniflareOptions}=require(require.resolve('miniflare',{paths:[runtime]}));
-async function createMessagesFixture(origin){
+async function createMessagesFixture(origin,{dnsLookup}={}){
  const setupToken=randomBytes(32).toString('hex');
  const bundle=await build({entryPoints:[path.join(runtime,'worker.js')],bundle:true,format:'esm',platform:'browser',write:false,external:['cloudflare:workers']});
- const base={name:'shul-messages-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{CALENDAR_REMINDER_VAPID:JSON.stringify(generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey.export({format:'jwk'})),ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true},LECTURES:{className:'LectureLibrary',useSQLite:true}}};
+ const base={outboundService:request=>{const response=accountEmailDnsResponse(request,dnsLookup);if(!response)throw Error('Unexpected outbound request in an isolated account fixture.');return response;},name:'shul-messages-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{CALENDAR_REMINDER_VAPID:JSON.stringify(generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey.export({format:'jwk'})),ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true},LECTURES:{className:'LectureLibrary',useSQLite:true}}};
  const backend=new Miniflare(convertV4MiniflareOptions(base));await backend.ready;
  const call=async(route,method='GET',body,token)=>{
   const response=await backend.dispatchFetch((await backend.ready).origin+route,{method,headers:{Origin:origin,...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});

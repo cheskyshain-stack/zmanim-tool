@@ -1,3 +1,4 @@
+const {accountEmailDnsOutbound}=require('./account-email-dns-fixture.cjs');
 // Isolated Workerd and browser checks. No real email, account or post is used.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
 const assert = require('node:assert/strict'), { createHash, randomBytes } = require('node:crypto');
@@ -29,7 +30,7 @@ const input = (id, text, change = {}) => ({ mailbox: 'ads@neileich.org', message
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + server.address().port, setupToken = randomBytes(32).toString('hex');
     const bundle = await build({ entryPoints: [path.join(runtime, 'worker.js')], bundle: true, format: 'esm', platform: 'browser', write: false, external: ['cloudflare:workers'] });
-    backend = new Miniflare(convertV4MiniflareOptions({ name: 'lc-text-test', modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-10-01',
+    backend = new Miniflare(convertV4MiniflareOptions({outboundService:accountEmailDnsOutbound, name: 'lc-text-test', modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-10-01',
       bindings: { ALLOWED_ORIGIN: origin, BOOTSTRAP_SHA256: createHash('sha256').update(setupToken).digest('hex') }, durableObjects: { CALENDAR: { className: 'CommunityCalendar', useSQLite: true } } }));
     endpoint = (await backend.ready).origin;
     const call = async (route, method = 'GET', body, token, customOrigin = origin, inboxKey) => {

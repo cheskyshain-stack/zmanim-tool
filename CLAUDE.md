@@ -212,6 +212,17 @@ People returns to the same list position, search and focused name. Keep the invi
 form behind Invite a person, and history/connections in the collapsed section below
 the list. Pending invitations stay labelled and editable. New invitations start with reading access. Members find
 only their assigned tools on My tools. Keep private invitation delivery manual.
+New registrations, owner-created invitations and initial owner setup use free email
+syntax and mail-domain checks in worker/calendar/account-email.js. Query only the domain
+through Cloudflare DNS-over-HTTPS. Accept valid MX records or standard A/AAAA fallback
+when MX is absent; reject nonexistent domains and explicit null MX. Temporary DNS
+failures return a retry message without creating an account or labelling the address
+invalid. Existing sign-ins, current sessions, invitation claims and password resets
+never depend on DNS and retain their established address handling. These checks do
+not verify an individual mailbox, send emails or set a verified-account flag. Keep the
+small cache in memory, keyed only by domain, with bounded TTL and 256-entry maximum.
+Tests use synthetic DNS via outboundService, never a production bypass. Validate with
+tests/account-email.mjs, tests/account-email-service.cjs and the mobile signup fixture.
 Do not show the sentence about names, email and successful sign-in times being
 visible to the administrator. Keep the underlying account records and history.
 Enforce every calendar/message write on the server from the current stored switches.

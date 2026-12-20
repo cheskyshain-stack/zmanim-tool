@@ -1,3 +1,4 @@
+const {accountEmailDnsOutbound}=require('./account-email-dns-fixture.cjs');
 // Synthetic local records only. No production calendar writes.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict'),{randomBytes,createHash}=require('node:crypto');
 const root=path.resolve(__dirname,'..'),runtime=path.join(root,'worker/calendar');
@@ -20,7 +21,7 @@ const {Miniflare,convertV4MiniflareOptions}=require(require.resolve('miniflare',
  }
  const bootstrap=randomBytes(32).toString('hex');
  const bundle=await build({entryPoints:[path.join(runtime,'worker.js')],bundle:true,format:'esm',platform:'browser',write:false,external:['cloudflare:workers']});
- const backend=new Miniflare(convertV4MiniflareOptions({name:'message-feeds-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(bootstrap).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true}}}));
+ const backend=new Miniflare(convertV4MiniflareOptions({outboundService:accountEmailDnsOutbound,name:'message-feeds-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(bootstrap).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true}}}));
  try{
   endpoint=(await backend.ready).origin;
   async function call(route,method='GET',body,token,source=origin){
