@@ -1,7 +1,7 @@
-# Proposed Asara B'Teves 10:30 Maariv location
+# Approved Asara B'Teves 10:30 Maariv location
 
-Status: prepared for review only. The user has not approved implementing this change
-on the live website. Do not merge or deploy this branch without that approval.
+Status: the user approved publishing the prepared change on December 20, 2026:
+"You can make a live the 1030 meeting downstairs."
 
 For weekday Asara B'Teves 5787 (December 20, 2026) and future years:
 
@@ -12,12 +12,11 @@ For weekday Asara B'Teves 5787 (December 20, 2026) and future years:
 
 Preserve historical Asara schedules before 5787, all Friday rules, Shiva Asar B'Tammuz
 and other days' 10:30 Maariv locations. The shared fast-day builder has a default-off
-lateMaarivDownstairs option, enabled only by the proposed Asara rule from 5787 onward.
+lateMaarivDownstairs option, enabled only by the Asara rule from 5787 onward.
 
-Verification: tests/asara-bteves.mjs checks the proposed underline and room across
+Verification: tests/asara-bteves.mjs checks the underline and room across
 future years, older reference schedules, shared weekly output and copyable text.
 tests/shiva-asar-tammuz.mjs protects the other fast day's existing main-room Maariv.
 
-If approved, update the standing instruction in CLAUDE.md to the new location and
-remove its pending-proposal warning before merging. Until then, main and the live
-website retain 10:30 Maariv in the main Bais Medrash.
+The standing instruction in CLAUDE.md records the approved location. This document
+retains the scope and approval history of the original review draft.

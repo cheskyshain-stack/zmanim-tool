@@ -137,7 +137,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs';
-          const probes=[['/','site-feedback.js'],['/messages/','site-feedback.js'],['/messages/','ui/calendar-announcements.js'],['/messages/','ui/calendar-view.js'],['/messages/','ui/calendar-message-wording.js'],['/donate/','luach.js'],['/lectures/','lectures-app.js'],['/lectures/','lecture-tracking.js'],['/lectures/','lecture-trim-editor.js'],['/lectures/','lecture-trim.js'],['/lectures/statistics/','lecture-statistics-app.js'],['/tools/','home-tools.js']];
+          const probes=[['/','site-feedback.js'],['/messages/','site-feedback.js'],['/messages/','ui/calendar-announcements.js'],['/messages/','ui/calendar-view.js'],['/messages/','ui/calendar-message-wording.js'],['/donate/','luach.js'],['/schedules/','posters/asarabteves.js'],['/week/','posters/asarabteves.js'],['/lectures/','lectures-app.js'],['/lectures/','lecture-tracking.js'],['/lectures/','lecture-trim-editor.js'],['/lectures/','lecture-trim.js'],['/lectures/statistics/','lecture-statistics-app.js'],['/tools/','home-tools.js']];
           const expected=probes.map(([path,file])=>({path,version:fs.readFileSync('dist'+path+'index.html','utf8').match(new RegExp('js/'+file.replaceAll('.','\\.')+'\\?v=[a-f0-9]{8}'))?.[0]}));
           if(expected.some(row=>!row.version))throw Error('The built lecture and tools versions are missing.');
           for(let attempt=0;attempt<24;attempt++){
