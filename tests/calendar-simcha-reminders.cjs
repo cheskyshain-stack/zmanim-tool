@@ -1,3 +1,4 @@
+const {accountEmailDnsResponse}=require('./account-email-dns-fixture.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createECDH, createHash, generateKeyPairSync, randomBytes } = require('node:crypto');
@@ -81,6 +82,7 @@ test('real Worker protects enrollment and lets a manager set, retain, and clear 
     bindings: { ALLOWED_ORIGIN: host, BOOTSTRAP_SHA256: createHash('sha256').update(setupToken).digest('hex'), CALENDAR_REMINDER_VAPID: vapid },
     durableObjects: { CALENDAR: { className: 'CommunityCalendar', useSQLite: true } },
     outboundService: async request => {
+      const dns=accountEmailDnsResponse(request);if(dns)return dns;
       assert.equal(new URL(request.url).hostname, 'fcm.googleapis.com');
       assert.equal(request.headers.get('content-encoding'), 'aes128gcm');
       const topic = request.headers.get('topic');

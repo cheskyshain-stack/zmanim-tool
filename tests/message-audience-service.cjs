@@ -1,3 +1,4 @@
+const {accountEmailDnsOutbound}=require('./account-email-dns-fixture.cjs');
 // Only isolated, synthetic accounts. No deployed service or real messages are used.
 const path = require('node:path'), assert = require('node:assert/strict');
 const { randomBytes, createHash } = require('node:crypto');
@@ -8,7 +9,7 @@ const { Miniflare, convertV4MiniflareOptions } = require(require.resolve('minifl
   const origin = 'http://127.0.0.1:8998', setupToken = randomBytes(32).toString('hex');
   const digest = value => createHash('sha256').update(value).digest('hex');
   const bundle = await build({ entryPoints: [path.join(runtime, 'worker.js')], bundle: true, format: 'esm', platform: 'browser', write: false, external: ['cloudflare:workers'] });
-  const backend = new Miniflare(convertV4MiniflareOptions({ name: 'audience-local', modules: true, script: bundle.outputFiles[0].text,
+  const backend = new Miniflare(convertV4MiniflareOptions({outboundService:accountEmailDnsOutbound, name: 'audience-local', modules: true, script: bundle.outputFiles[0].text,
     compatibilityDate: '2026-10-01', bindings: { ALLOWED_ORIGIN: origin, CALENDAR_EVENTS_ENABLED: 'false',
       BOOTSTRAP_SHA256: digest(setupToken), STATISTICS_EXCLUDED_EMAIL_HASHES: JSON.stringify([digest('syntheticself@gmail.com')]) },
     durableObjects: { CALENDAR: { className: 'CommunityCalendar', useSQLite: true } } }));

@@ -1,3 +1,4 @@
+const {accountEmailDnsOutbound}=require('./account-email-dns-fixture.cjs');
 // Real isolated service permissions. OAuth network exchange is tested separately with synthetic responses.
 const path=require('node:path'),assert=require('node:assert/strict'),{createHash,randomBytes}=require('node:crypto');
 const runtime=path.resolve(__dirname,'../worker/calendar');
@@ -6,7 +7,7 @@ const {Miniflare,convertV4MiniflareOptions}=require(require.resolve('miniflare',
 (async()=>{
  const origin='http://127.0.0.1:8999',setupToken=randomBytes(32).toString('hex');
  const bundle=await build({entryPoints:[path.join(runtime,'worker.js')],bundle:true,format:'esm',platform:'browser',write:false,external:['cloudflare:workers']});
- const backend=new Miniflare(convertV4MiniflareOptions({name:'google-calendar-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true}}}));
+ const backend=new Miniflare(convertV4MiniflareOptions({outboundService:accountEmailDnsOutbound,name:'google-calendar-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true}}}));
  try{
   const endpoint=(await backend.ready).origin;
   async function call(route,method='GET',body,token,requestOrigin=origin){

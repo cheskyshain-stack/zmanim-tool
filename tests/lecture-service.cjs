@@ -1,3 +1,4 @@
+const {accountEmailDnsResponse}=require('./account-email-dns-fixture.cjs');
 // Isolated catalogs, synthetic accounts and audio only. No production requests or writes.
 const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),{randomBytes,createHash}=require('node:crypto');
 const runtime=path.resolve(__dirname,'../worker/calendar');
@@ -12,6 +13,7 @@ async function createLectureFixture(origin='https://lectures.example.test',optio
  const folders=new Map([[ROOT,{title:'Root recordings',entries:[{id:ONE,title:'1 First lecture.wav'},{id:CHILD,title:'A second album',folder:true}]}],[CHILD,{title:'A second album',entries:[{id:TWO,title:'2 Second lecture.wav'}]}]]),audio=audioFile(),requests=[];
  const bundle=await build({entryPoints:[path.join(runtime,'worker.js')],bundle:true,format:'esm',platform:'browser',write:false,external:['cloudflare:workers']});
  const backend=new Miniflare(convertV4MiniflareOptions({name:'lecture-service-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex'),CALENDAR_REMINDERS_ENABLED:'false',CALENDAR_MESSAGE_IMPORT_ENABLED:'false',GOOGLE_CALENDAR_ENABLED:'false',LECTURE_DRIVE_ROOT:'https://drive.google.com/drive/folders/'+ROOT},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true},LECTURES:{className:'LectureLibrary',useSQLite:true}},outboundService:async request=>{
+  const dns=accountEmailDnsResponse(request);if(dns)return dns;
   const url=new URL(request.url);requests.push({url:request.url,range:request.headers.get('Range')});
   if(url.hostname==='drive.google.com'&&url.pathname==='/embeddedfolderview'){
    const folder=folders.get(url.searchParams.get('id'));return new WorkerResponse(folder?folderHTML(folder.title,folder.entries):'Not found',{status:folder?200:404,headers:{'Content-Type':'text/html'}});

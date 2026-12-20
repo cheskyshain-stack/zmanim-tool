@@ -1,3 +1,4 @@
+const {accountEmailDnsOutbound}=require('./account-email-dns-fixture.cjs');
 // Isolated accounts and synthetic announcements. Never use a production endpoint.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{createHash,randomBytes}=require('node:crypto');
 const root=path.resolve(__dirname,'..'),runtime=path.join(root,'worker/calendar');
@@ -6,7 +7,7 @@ const {Miniflare,convertV4MiniflareOptions}=require(require.resolve('miniflare',
 (async()=>{
  const origin='http://127.0.0.1:8999',setupToken=randomBytes(32).toString('hex');
  const bundle=await build({entryPoints:[path.join(runtime,'worker.js')],bundle:true,format:'esm',platform:'browser',write:false,external:['cloudflare:workers']});
- const backend=new Miniflare(convertV4MiniflareOptions({name:'simcha-import-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true}}}));
+ const backend=new Miniflare(convertV4MiniflareOptions({outboundService:accountEmailDnsOutbound,name:'simcha-import-test',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-01',bindings:{ALLOWED_ORIGIN:origin,BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true}}}));
  try{
   const endpoint=(await backend.ready).origin;
   const call=async(route,method='GET',body,token,key)=>{

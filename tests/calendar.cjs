@@ -1,3 +1,4 @@
+const {accountEmailDnsOutbound}=require('./account-email-dns-fixture.cjs');
 // Build first, then npm ci --prefix worker/calendar. No real account or event is used.
 const {calendarOptions,calendarAdd,calendarAccess,calendarView,calendarJump}=require('./calendar-browser-controls.cjs');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
@@ -142,7 +143,7 @@ const editorPassword = 'Synthetic calendar editor password 2026';
     // A real isolated Workerd instance verifies the prepared shared accounts.
     const setupToken = randomBytes(32).toString('hex');
     const bundle = await build({ entryPoints: [path.join(runtime, 'worker.js')], bundle: true, format: 'esm', platform: 'browser', write: false, external: ['cloudflare:workers'] });
-    backend = new Miniflare(convertV4MiniflareOptions({ name: 'calendar-test', modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-10-01',
+    backend = new Miniflare(convertV4MiniflareOptions({outboundService:accountEmailDnsOutbound, name: 'calendar-test', modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-10-01',
       bindings: { ALLOWED_ORIGIN: origin, BOOTSTRAP_SHA256: createHash('sha256').update(setupToken).digest('hex') },
       durableObjects: { CALENDAR: { className: 'CommunityCalendar', useSQLite: true } } }));
     endpoint = (await backend.ready).origin;
