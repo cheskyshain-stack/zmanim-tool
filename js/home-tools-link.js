@@ -9,7 +9,7 @@ export function homeToolsLinkHint() {
   };
   const user = (read('sessionStorage') || read('localStorage'))?.user;
   if (!user || !['owner','editor','viewer'].includes(user.role)) return false;
-  return user.role === 'owner' || (user.permissions ? Object.values(user.permissions).some(value => value === true) : user.role === 'editor');
+  return user.role === 'owner' || (user.permissions ? Object.entries(user.permissions).some(([key,value]) => key !== 'phoneBook' && value === true) : user.role === 'editor');
 }
 
 // Embedded separately from the public clock, before the full application modules run.

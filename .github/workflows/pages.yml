@@ -71,7 +71,7 @@ jobs:
         run: node --test tests/schedule-feed.mjs tests/asara-bteves.mjs tests/shacharis-handouts.mjs tests/chanukah-early-mincha.mjs tests/chanukah-sunday-mincha.mjs tests/chanukah-mincha-groups.mjs tests/tal-umatar.mjs
 
       - name: Verify calendar addresses and private account links
-        run: node --test tests/calendar-address.mjs tests/admin-analytics.mjs tests/home-opening.mjs tests/admin-home.mjs tests/donation-preview.mjs tests/tv-schedule-contract.mjs
+        run: node --test tests/calendar-address.mjs tests/admin-analytics.mjs tests/home-opening.mjs tests/admin-home.mjs tests/donation-preview.mjs tests/tv-schedule-contract.mjs tests/phone-book.mjs
 
       - name: Wait for the compatible lecture service
         run: |
@@ -82,7 +82,7 @@ jobs:
             try{
               const response=await fetch(endpoint+'/api/info?lecture-release='+Date.now(),{headers:{Origin:'https://baismedrashoflakewoodcommons.org'},cache:'no-store',signal:AbortSignal.timeout(10000)});
               const info=response.ok?await response.json():null;
-              if(info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true){console.log('Lecture storage, covers, statistics and account service are ready.');process.exit(0);}
+              if(info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true){console.log('Phone book, lecture storage, statistics and account service are ready.');process.exit(0);}
             }catch{}
             await new Promise(resolve=>setTimeout(resolve,5000));
           }
@@ -137,7 +137,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs';
-          const probes=[['/','site-feedback.js'],['/messages/','site-feedback.js'],['/messages/','ui/calendar-announcements.js'],['/messages/','ui/calendar-view.js'],['/messages/','ui/calendar-message-wording.js'],['/donate/','luach.js'],['/schedules/','posters/asarabteves.js'],['/week/','posters/asarabteves.js'],['/lectures/','lectures-app.js'],['/lectures/','lecture-tracking.js'],['/lectures/','lecture-trim-editor.js'],['/lectures/','lecture-trim.js'],['/lectures/statistics/','lecture-statistics-app.js'],['/tools/','home-tools.js']];
+          const probes=[['/','site-phone-book.js'],['/','site-info.js'],['/messages/','account-permissions.js'],['/','site-feedback.js'],['/messages/','site-feedback.js'],['/messages/','ui/calendar-announcements.js'],['/messages/','ui/calendar-view.js'],['/messages/','ui/calendar-message-wording.js'],['/donate/','luach.js'],['/schedules/','posters/asarabteves.js'],['/week/','posters/asarabteves.js'],['/lectures/','lectures-app.js'],['/lectures/','lecture-tracking.js'],['/lectures/','lecture-trim-editor.js'],['/lectures/','lecture-trim.js'],['/lectures/statistics/','lecture-statistics-app.js'],['/tools/','home-tools.js']];
           const expected=probes.map(([path,file])=>({path,version:fs.readFileSync('dist'+path+'index.html','utf8').match(new RegExp('js/'+file.replaceAll('.','\\.')+'\\?v=[a-f0-9]{8}'))?.[0]}));
           if(expected.some(row=>!row.version))throw Error('The built lecture and tools versions are missing.');
           for(let attempt=0;attempt<24;attempt++){

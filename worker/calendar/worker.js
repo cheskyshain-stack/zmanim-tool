@@ -18,6 +18,8 @@ import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './
 import { feedbackSubmission, saveFeedback, feedbackInbox, feedbackSummary, markFeedback, deleteFeedback } from './site-feedback.js';
 import { recordAccountPresence } from './account-presence.js';
 import { listeningSubmission } from './lecture-statistics.js';
+import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook } from './phone-book.js';
+import phoneBookSeed from './phone-book-seed.js';
 export { LectureLibrary } from './lectures.js';
 
 const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
@@ -78,6 +80,8 @@ export class CommunityCalendar extends DurableObject {
     if (!Array.isArray(this.statisticsExtraHashes)) this.statisticsExtraHashes = [];
     this.reminderKeys = reminderKeys(env.CALENDAR_REMINDER_VAPID);
     ctx.blockConcurrencyWhile(async () => {
+      // A failed initial import must not interrupt the existing calendar or accounts.
+      try { await seedPhoneBook(ctx.storage,phoneBookSeed); } catch { this.phoneBookSeedFailed = true; }
       if (env.CALENDAR_MESSAGE_IMPORT_ENABLED === 'false') await removeMessageEvents(ctx.storage);
       if (!await ctx.storage.get('config:activity-start')) await ctx.storage.put('config:activity-start', new Date().toISOString());
       if (!await ctx.storage.get('config:audience-start')) await ctx.storage.put('config:audience-start', new Date().toISOString());
@@ -633,7 +637,8 @@ export class CommunityCalendar extends DurableObject {
       await recordPrintRequest(this.ctx.storage, body);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (path === '/api/info' && method === 'GET') return json({ ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureStatistics: !!this.env.LECTURES, lectureListeners: !!this.env.LECTURES, lectureTrimming: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackAccounts: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/phone-book/recipient' && method === 'GET') return json(await phoneBookRecipient(this.ctx.storage));
+    if (path === '/api/info' && method === 'GET') return json({ phoneBook: true, phoneBookSeedReady: !phoneBookSeed || !!await this.ctx.storage.get('phone-book:meta'), ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureStatistics: !!this.env.LECTURES, lectureListeners: !!this.env.LECTURES, lectureTrimming: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackAccounts: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -679,6 +684,15 @@ export class CommunityCalendar extends DurableObject {
       return json(await this.session(next, 'invitation-claimed'));
     }
     const user = await this.signedIn(request, path === '/api/feedback' || path.startsWith('/api/feedback/') || path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/lectures/statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
+    if (path === '/api/phone-book') {
+      if (!hasAccountPermission(user,'phoneBook')) fail('Your account does not have access to the phone book.',403);
+      if (method === 'GET') return json(await readPhoneBook(this.ctx.storage,url.searchParams));
+      if (method === 'PUT') {
+        if (user.role !== 'owner') fail('Only the shul administrator can replace the phone book.',403);
+        return json(await replacePhoneBook(this.ctx.storage,await this.body(request,1500000)));
+      }
+      fail('Use a phone book search or replacement.',405);
+    }
     if (path === '/api/lectures/statistics' && method === 'GET') {
       if (!this.env.LECTURES) fail('Lecture statistics are being set up.',503);
       const forwarded = new URL(request.url);
