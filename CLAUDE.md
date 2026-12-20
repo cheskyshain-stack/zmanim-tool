@@ -78,10 +78,15 @@ Search orders exact name/address matches first, then word prefixes, substrings a
 nearby name/street spellings, including adjacent swapped letters. Require every query
 term to match and do not approximate numeric address or telephone digits. Use the
 chosen Name/Address order to break equal relevance scores.
-The phone book has an All phases dropdown with Phases 1 through 17 and No phase.
+The phone book has an All phases dropdown with only Phases 1 through 6 and No phase.
 Combine it with search, both sorting modes and the selected phone number in memory;
 returning from contact details preserves the phase choice. The exact Coles Way house
-ranges live in js/phone-book-phases.js. A single durable migration, after initial
+ranges live in js/phone-book-phases.js. The original 17-range classification is saved
+separately as ח in PHONE_BOOK_CHES for future use. Do not display archived 7 through 17
+as active phases in the dropdown or contact details. Keep all contacts in All phases;
+records without an active Phase 1 through 6 are also available under No phase. Preserve
+their stored historical classification and all other information. No regrouped house
+ranges have been supplied. A single historical durable migration, after initial
 seeding, applies them only to existing matching addresses, updating only phase values.
 Leave omitted house-number gaps, other streets and all other fields unchanged. Read
 the full address rather than the legacy address-number field. The atomic receipt and

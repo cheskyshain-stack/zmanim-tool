@@ -1,5 +1,5 @@
 import { phoneBookRows, phoneBookMatches, phoneBookNameAddressMatch, phoneBookSort } from '../../js/phone-book.js';
-import { colesWayPhase } from '../../js/phone-book-phases.js';
+import { colesWayChes } from '../../js/phone-book-phases.js';
 
 const metaKey = 'phone-book:meta';
 const chunkSize = 10;
@@ -47,7 +47,7 @@ export async function replacePhoneBook(storage, input) {
   return {total:next.total,revision:next.revision,updatedAt:next.updatedAt};
 }
 
-// One authorized assignment to records already present. Never create or normalize contacts.
+// Historical 17-range assignment, now archived as ח. Existing completion stays valid.
 export async function assignExistingPhoneBookPhases(storage) {
   const complete = await storage.get(PHONE_BOOK_PHASE_ASSIGNMENT);
   if (complete) return complete;
@@ -58,7 +58,7 @@ export async function assignExistingPhoneBookPhases(storage) {
     if (!Array.isArray(rows)) throw Error('The stored phone book is incomplete.');
     examined += rows.length; let changed = false;
     const next = rows.map(row => {
-      const phase = colesWayPhase(row.address);
+      const phase = colesWayChes(row.address);
       if (phase === null || row.phase === phase) return row;
       changed = true; updated++; return {...row,phase};
     });
