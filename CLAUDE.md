@@ -1066,6 +1066,11 @@ opening rules. The remaining list is 1:15 Ezras Nashim, 1:35 downstairs, 1:50 ma
 3:30 downstairs, and a final main minyan at least 40 minutes before true sunset,
 rounded down to the earlier five-minute mark. Maariv is 35 minutes after sunset in
 the main Bais Medrash, 50 minutes after downstairs, and 10:30 in the main Bais Medrash.
+Pending proposal on draft/asara-1030-downstairs only: move the 10:30 weekday Asara
+Maariv downstairs from 5787 onward, with an underline and shared location/text updates.
+Earlier years and Shiva Asar B'Tammuz retain their existing locations. This proposal
+is awaiting explicit user approval; do not merge or publish it until approved.
+See docs/proposals/asara-1030-downstairs.md.
 Round the displayed Asara sunset up to the later whole minute on weekdays and Friday.
 On weekday Asara posters, put sunset directly below the Maariv heading and above
 its minyan times, in the public handout and the admin's original, compact and detailed

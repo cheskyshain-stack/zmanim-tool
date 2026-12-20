@@ -32,11 +32,11 @@ function asaraCell(trace) {
 export function buildAsaraBTevesPoster(year, settings) {
   if (!year) return null;
   return buildFastDayPoster(year, settings, asaraBTevesSerial(year), ASARA_TEXT,
-    { firstMincha: year >= 5787 ? '1:00' : '12:45' });
+    { firstMincha: year >= 5787 ? '1:00' : '12:45', lateMaarivDownstairs: year >= 5787 });
 }
 
 /** The same fast-day timing rules, evaluated on the chosen fast's actual date. */
-export function buildFastDayPoster(year, settings, serial, labels, { firstMincha = '12:45' } = {}) {
+export function buildFastDayPoster(year, settings, serial, labels, { firstMincha = '12:45', lateMaarivDownstairs = false } = {}) {
   if (!year) return null;
   const date = dateFromSerial(serial);
   const friday = excelWeekday(serial) === 6;
@@ -73,7 +73,7 @@ export function buildFastDayPoster(year, settings, serial, labels, { firstMincha
       .ceil('never start before the full thirty-five minutes have elapsed')),
     asaraCell(rawShkia.plus(50, 'the downstairs Maariv is fifty minutes after sunset')
       .ceil('never start before the full fifty minutes have elapsed').underline()),
-    asaraCell(fixedTime('10:30')),
+    asaraCell(lateMaarivDownstairs ? fixedTime('10:30').underline() : fixedTime('10:30')),
   ];
   const candles = friday ? candleLightingParts(date, settings).times[0] : null;
   const sets = [
