@@ -3,6 +3,16 @@ name: Deploy Shul View
 on:
   push:
     branches: [feature/tv-display]
+  workflow_call:
+    inputs:
+      schedule_ref:
+        description: Exact main commit whose shared schedule code is being released
+        type: string
+        required: false
+        default: main
+    secrets:
+      SHUL_VIEW_DEPLOY_TOKEN:
+        required: true
 
 permissions:
   contents: read
@@ -21,14 +31,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: feature/tv-display
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.schedule_ref || 'main' }}
+          path: .schedule-source
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - name: Install pinned dependencies
         run: npm ci --no-audit --no-fund
+      - name: Use the current congregation schedule code
+        run: node scripts/sync-congregation-source.mjs ../.schedule-source
       - name: Verify the congregation schedule source
-        run: node --test tests/congregation-source.test.mjs tests/notice-rotation.test.mjs tests/notice-recurrence.test.mjs tests/candle-lighting.test.mjs tests/next-minyan.test.mjs tests/hebrew-sponsorship.test.mjs tests/dedication-model.test.mjs tests/auth.test.mjs tests/shul-account.test.mjs tests/public-route.test.mjs
+        run: node --test tests/schedule-source-sync.test.mjs tests/congregation-source.test.mjs tests/notice-rotation.test.mjs tests/notice-recurrence.test.mjs tests/candle-lighting.test.mjs tests/next-minyan.test.mjs tests/hebrew-sponsorship.test.mjs tests/dedication-model.test.mjs tests/auth.test.mjs tests/shul-account.test.mjs tests/public-route.test.mjs
       - name: Build the TV assets
         run: npm run build
       - name: Deploy the existing Shul View Worker
@@ -46,7 +64,18 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import { setTimeout as wait } from 'node:timers/promises';
+          import fs from 'node:fs';
           const origin = 'https://baismedrashoflakewoodcommons.org';
+          const expected=JSON.parse(fs.readFileSync('dist/display-assets/schedule-version.json','utf8'));
+          let versionReady=false;
+          for(let attempt=0;attempt<12;attempt++){
+            const response=await fetch(origin+'/display-assets/schedule-version.json?release='+expected.revision,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+            const value=response.ok?await response.json():null;
+            if(value?.revision===expected.revision&&value?.sourceCommit===expected.sourceCommit){versionReady=true;break;}
+            await wait(3000);
+          }
+          if(!versionReady)throw Error('The TV is not serving the expected congregation schedule revision.');
+          console.log('TV schedule source verified: '+expected.sourceCommit+'; revision '+expected.revision);
           const controls = await fetch(origin + '/tv/controls/', { signal: AbortSignal.timeout(10000) });
           if (!controls.ok || !(await controls.text()).includes('data-shul-account')) throw new Error('The shared-login TV controls are unavailable.');
           const privateControls = await fetch(origin + '/tv/controls/api/admin/me', { signal: AbortSignal.timeout(10000) });

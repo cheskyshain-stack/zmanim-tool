@@ -1,9 +1,10 @@
 import {validateAppearance} from '../public/display-assets/appearance.js';
 import {addDays,localStamp} from '../public/display-assets/time.js';
+import {SCHEDULE_REVISION} from './schedule-revision.js';
 
 // Both runtimes can calculate from the same public settings carried in the seed.
 // Bump when the seed schema or calculation contract changes.
-export const OFFLINE_ENGINE='shul-calendar-v11';
+export const OFFLINE_ENGINE='shul-calendar-v12:'+SCHEDULE_REVISION;
 const fields={
   announcement:['message','contact','phone','category','displayGroup','sectionPosition','placement','priority','behavior','duration','recurrence'],
   dedication:['sponsor','anonymous','dedicationType','dedicationName','dedicationText','message','sponsorshipDate','timing','duration','hebrewLabel','contentMode'],

@@ -2019,3 +2019,11 @@ to require /api/tools/tv and receive management capabilities only after that che
 A viewing token never authorizes an admin read or write. Existing managers retain
 viewing through the central helper. Deploy the new central endpoint before this TV
 Worker. Shared-account controls link back to the full /tools/ page on the main site.
+
+TV releases must build with the current main-branch schedule dependencies. The
+reusable shul-view workflow checks out the exact approved main revision supplied by
+the main caller, preserving tv/ and its private database/access configuration.
+Run the source synchronization before tests/build/deploy; never deploy the old
+schedule copy carried on the TV branch. The engine identifier includes the build
+revision so open older screens fall back to current authenticated server data.
+Check schedule-version.json after deployment and keep all display data protected.
