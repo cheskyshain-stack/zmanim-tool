@@ -47,7 +47,7 @@ export async function replacePhoneBook(storage, input) {
   return {total:next.total,revision:next.revision,updatedAt:next.updatedAt};
 }
 
-// Historical 17-range assignment, now archived as ח. Existing completion stays valid.
+// Historical 17-range assignment, displayed as ח. Existing completion stays valid.
 export async function assignExistingPhoneBookPhases(storage) {
   const complete = await storage.get(PHONE_BOOK_PHASE_ASSIGNMENT);
   if (complete) return complete;

@@ -6,7 +6,7 @@ import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook, ass
 import { phoneBookReadSpreadsheet } from '../js/phone-book-import.js';
 import { createRequire } from 'node:module';
 import { phoneBookListRows, phoneBookSearchScore } from '../js/phone-book-list.js';
-import { PHONE_BOOK_PHASES, PHONE_BOOK_CHES, colesWayChes, colesWayPhase } from '../js/phone-book-phases.js';
+import { PHONE_BOOK_CHES, colesWayChes, phoneBookChesLabel } from '../js/phone-book-phases.js';
 
 const entry = {lastName:'Example',fatherName:'David',motherName:'Sarah',phase:'2',address:'293 Coles Way',addressNumber:293,homePhone:7325550100,fatherCell:'732-555-0101',fatherText:'yes',motherCell:'732-555-0102',motherText:'no',fatherEmail:'father@example.test',motherEmail:'mother@example.test'};
 const store = () => {
@@ -35,10 +35,10 @@ test('email-only cleanup does not guess between duplicates or change data when t
   const other=store();await replacePhoneBook(other,{rows:[entry],revision:0});const oldMeta=await other.get('phone-book:meta');
   assert.equal((await removeEmailOnlyPhoneBookEntry(other,digest)).removed,0);assert.deepEqual(await other.get('phone-book:meta'),oldMeta);
 });
-test('six active phases are separate from the preserved 17-range ח classification',() => {
+test('all 17 ח classifications include their exact supplied house-number ranges',() => {
   const ranges=[[1,21],[22,43],[46,67],[68,89],[90,148],[149,170],[175,194],[195,204],[215,246],[247,262],[263,278],[279,298],[299,316],[317,346],[348,374],[375,390],[391,412]];
-  assert.deepEqual(PHONE_BOOK_PHASES.map(item=>item.phase),['1','2','3','4','5','6']);assert.equal(PHONE_BOOK_CHES.length,17);
-  assert.equal(colesWayPhase('170 Coles Way'),'6');assert.equal(colesWayPhase('175 Coles Way'),null);assert.equal(colesWayPhase('293 Coles Way'),null);
+  assert.equal(PHONE_BOOK_CHES.length,17);
+  assert.deepEqual(PHONE_BOOK_CHES.map(item=>phoneBookChesLabel(item).replace(/[\u2066-\u2069]/g,'')),ranges.map(([from,to],index)=>`ח ${index+1} · ${from}–${to}`));
   for(const [index,[from,to]] of ranges.entries()) for(const house of [from,to]) assert.equal(colesWayChes(house+' Coles Way'),String(index+1),String(house));
   for(const house of [0,44,45,171,172,173,174,205,214,347,413]) assert.equal(colesWayChes(house+' Coles Way'),null,String(house));
   for(const address of ['293 Other Street','293 North Coles Way','293 Coles Way Extension','293 Coles Waynes','293-295 Coles Way','']) assert.equal(colesWayChes(address),null,address);
@@ -59,18 +59,18 @@ test('phase assignment changes only existing matched phase values, preserves eve
   const unchanged=store();await replacePhoneBook(unchanged,{rows:[{...entry,phase:'12'}],revision:0});const unchangedMeta=await unchanged.get('phone-book:meta');
   assert.equal((await assignExistingPhoneBookPhases(unchanged)).updated,0);assert.deepEqual(await unchanged.get('phone-book:meta'),unchangedMeta,'Already-correct phases do not change the revision or timestamp');
 });
-test('phase filtering combines with closest-match search, sorting and stable detail indices',() => {
-  const rows=[{lastName:'Zebra',address:'293 Coles Way',phase:'6'},{lastName:'Alpha',address:'294 Coles Way',phase:'6'},{lastName:'Other',address:'1 Coles Way',phase:'1'},{lastName:'Unassigned',phase:''}];
-  assert.deepEqual(phoneBookListRows(rows,{phase:'6'}).map(item=>item.index),[1,0]);
-  assert.deepEqual(phoneBookListRows(rows,{phase:'6',sort:'address'}).map(item=>item.index),[0,1]);
-  assert.deepEqual(phoneBookListRows(rows,{phase:'6',query:'293'}).map(item=>item.index),[0]);
-  assert.equal(phoneBookListRows(rows,{phase:'1',query:'293'}).length,0);
-  assert.deepEqual(phoneBookListRows(rows,{phase:'1'}).map(item=>item.index),[2],'Phase 1 never includes Phase 6');
-  assert.deepEqual(phoneBookListRows(rows,{phase:'unassigned'}).map(item=>item.index),[3]);
-  const archived={lastName:'Archived',address:'391 Coles Way',phase:'17'};
-  assert.equal(phoneBookListRows([archived],{phase:'17'}).length,0);
-  assert.equal(phoneBookListRows([archived],{phase:'unassigned'}).length,1);
-  assert.equal(archived.phase,'17','Historical classification stays saved');
+test('ח filtering combines all 17 saved classifications with search, sorting and stable details',() => {
+  const rows=[{lastName:'Zebra',address:'293 Coles Way',phase:'12'},{lastName:'Alpha',address:'294 Coles Way',phase:'12'},{lastName:'Other',address:'1 Coles Way',phase:'1'},{lastName:'Unassigned',phase:''}];
+  assert.deepEqual(phoneBookListRows(rows,{ches:'12'}).map(item=>item.index),[1,0]);
+  assert.deepEqual(phoneBookListRows(rows,{ches:'12',sort:'address'}).map(item=>item.index),[0,1]);
+  assert.deepEqual(phoneBookListRows(rows,{ches:'12',query:'293'}).map(item=>item.index),[0]);
+  assert.equal(phoneBookListRows(rows,{ches:'1',query:'293'}).length,0);
+  assert.deepEqual(phoneBookListRows(rows,{ches:'1'}).map(item=>item.index),[2],'ח 1 never includes ח 12');
+  assert.deepEqual(phoneBookListRows(rows,{ches:'unassigned'}).map(item=>item.index),[3]);
+  const lastRange={lastName:'Last range',address:'391 Coles Way',phase:'17'};
+  assert.equal(phoneBookListRows([lastRange],{ches:'17'}).length,1);
+  assert.equal(phoneBookListRows([lastRange],{ches:'unassigned'}).length,0);
+  assert.equal(lastRange.phase,'17','Stored classification stays unchanged');
   assert.equal(phoneBookListRows(rows).length,4);
 });
 test('imports A through M, ignores later columns and blank rows, preserves every requested field',() => {

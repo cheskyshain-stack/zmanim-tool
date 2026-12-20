@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const {createAccountFixture,empty}=require('./account-permissions-service.cjs');
 const key='lakewood-commons-calendar-session-v1';
 (async()=>{
- const root=path.resolve(__dirname,'../dist'),output='/workspace/artifacts/six-phone-book-phases/browser';fs.mkdirSync(output,{recursive:true});
+ const root=path.resolve(__dirname,'../dist'),output='/workspace/artifacts/ches-phone-book-ranges/browser';fs.mkdirSync(output,{recursive:true});
  let fixture,browser;
  const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
@@ -53,15 +53,17 @@ const key='lakewood-commons-calendar-session-v1';
    assert((await first.boundingBox()).height<=61,'Contact spacing stays compact');
    const before=reads.length;
    {
-    const phase=page.locator('[data-phone-phase]'), phaseSearch=page.locator('[data-phone-search]');
-    assert.deepEqual(await phase.locator('option').allTextContents(),['All phases','Phase 1','Phase 2','Phase 3','Phase 4','Phase 5','Phase 6','No phase']);
-    await phase.selectOption('1');assert.equal(await page.locator('.phone-book-row').count(),15);
+    const ches=page.locator('[data-phone-ches]'), phaseSearch=page.locator('[data-phone-search]');
+    const expectedRanges=[[1,21],[22,43],[46,67],[68,89],[90,148],[149,170],[175,194],[195,204],[215,246],[247,262],[263,278],[279,298],[299,316],[317,346],[348,374],[375,390],[391,412]];
+    assert.deepEqual((await ches.locator('option').allTextContents()).map(text=>text.replace(/[\u2066-\u2069]/g,'')),['All ח',...expectedRanges.map(([from,to],index)=>`ח ${index+1} · ${from}–${to}`),'No ח']);
+    await ches.selectOption('1');assert.equal(await page.locator('.phone-book-row').count(),15);
     await phaseSearch.fill('Example 08');assert.equal(await page.locator('.phone-book-row').count(),1);
     await page.locator('.phone-book-row button').click();await page.locator('.phone-book-details').waitFor();await page.locator('[data-phone-list-back]').click();
-    assert.equal(await phase.inputValue(),'1');assert.equal(await phaseSearch.inputValue(),'Example 08');
-    await phaseSearch.fill('');await phase.selectOption('6');assert.equal(await page.locator('.phone-book-row').count(),13);
-    await phase.selectOption('unassigned');assert.equal(await page.locator('.phone-book-row').count(),2);assert.deepEqual(await page.locator('.phone-book-row-main strong').allTextContents(),['Example 43','Example 44']);await page.locator('.phone-book-row button').first().click();assert(!(await page.locator('[data-phone-detail]').innerText()).includes('Phase'),'Archived 17 is not presented as an active phase');await page.locator('[data-phone-list-back]').click();
-    await phase.selectOption('');assert.equal(await page.locator('.phone-book-row').count(),45);
+    assert.equal(await ches.inputValue(),'1');assert.equal(await phaseSearch.inputValue(),'Example 08');
+    await phaseSearch.fill('');await ches.selectOption('6');assert.equal(await page.locator('.phone-book-row').count(),13);
+    await ches.selectOption('17');assert.equal(await page.locator('.phone-book-row').count(),1);await page.locator('.luach-info-dialog').screenshot({path:path.join(output,'ches-17-'+width+'.png')});await page.locator('.phone-book-row button').click();assert((await page.locator('[data-phone-detail]').innerText()).includes('17 · 391–412'),'Details include the last range');assert((await page.locator('.phone-book-details dt').allTextContents()).includes('ח'));assert(!(await page.locator('[data-phone-detail]').innerText()).includes('Phase'));await page.locator('[data-phone-list-back]').click();assert.equal(await ches.inputValue(),'17');
+    await ches.selectOption('unassigned');assert.equal(await page.locator('.phone-book-row').count(),1);assert.equal(await page.locator('.phone-book-row-main strong').innerText(),'Example 44');
+    await ches.selectOption('');assert.equal(await page.locator('.phone-book-row').count(),45);
     assert.equal(reads.length,before,'Phase filtering and combined search never refetch contacts');
    }
 
@@ -82,7 +84,7 @@ const key='lakewood-commons-calendar-session-v1';
    assert.equal(await page.locator('.phone-book-details a[href^="mailto:"]').count(),2);
    assert.equal(await page.locator('.phone-book-details [data-phone-text-status="yes"]').count(),1);assert.equal(await page.locator('.phone-book-details [data-phone-text-status="no"]').count(),1);
    assert(!/\b(?:yes|no)\b/i.test(await page.locator('.phone-book-details').innerText()),'Texting status uses icons instead of Yes/No rows');
-   for(const label of ['Husband','Wife','Home phone','Husband cell','Wife cell','Phase'])assert((await page.locator('[data-phone-detail]').innerText()).includes(label),label);
+   for(const label of ['Husband','Wife','Home phone','Husband cell','Wife cell','ח'])assert((await page.locator('[data-phone-detail]').innerText()).includes(label),label);
    assert(!(await page.locator('[data-phone-detail]').innerText()).includes('Address Number'));
    await page.locator('[data-phone-list-back]').click();assert.equal(await content.evaluate(node=>node.scrollTop),beforeDetailTop,'Returning restores the list scroll position');
    assert(await visibleRow.locator('button').evaluate(node=>node===document.activeElement),'Returning restores the selected row focus');
@@ -102,7 +104,7 @@ const key='lakewood-commons-calendar-session-v1';
    assert.equal(await search.inputValue(),'293');assert.equal(await page.locator('[data-phone-sort="address"]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('[data-phone-number="fatherCell"]').getAttribute('aria-pressed'),'true');
    assert.equal(reads.length,before,'Search, details and return use the same private snapshot');
    const overflow=await page.locator('.luach-info-dialog').evaluate(node=>node.scrollWidth>node.clientWidth+1);assert.equal(overflow,false);
-   assert.equal(await page.locator('.phone-book-topline').evaluate(node=>node.scrollWidth>node.clientWidth+1),false,'Phase dropdown fits on narrow phones');
+   assert.equal(await page.locator('.phone-book-topline').evaluate(node=>node.scrollWidth>node.clientWidth+1),false,'ח dropdown fits on narrow phones');
    const controlsOverflow=await page.locator('.phone-book-controls').evaluate(node=>node.scrollWidth>node.clientWidth+1);assert.equal(controlsOverflow,false,'Both toggle groups fit the phone width');
    await search.fill('Nobody here');await page.getByText('No matches. Try another name or address.').waitFor();assert.equal(await page.locator('.phone-book-row').count(),0);
    await search.fill('Sarah 293');await page.locator('.phone-book-row').waitFor();

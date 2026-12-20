@@ -2,7 +2,7 @@ import { calendarConfig, calendarRequest, calendarSession, rememberedCalendarSes
 import { hasAccountPermission } from './account-permissions.js';
 import { PHONE_BOOK_FIELDS, phoneBookTelephone, phoneBookPhoneLabel } from './phone-book.js';
 import { PHONE_BOOK_NUMBERS, phoneBookName, phoneBookNames, phoneBookListRows } from './phone-book-list.js';
-import { PHONE_BOOK_PHASES, activePhoneBookPhase } from './phone-book-phases.js';
+import { PHONE_BOOK_CHES, phoneBookChes, phoneBookChesLabel } from './phone-book-phases.js';
 import { escText, escAttr } from './util.js';
 
 // Passive Info checks never pin a saved account or download the directory.
@@ -57,23 +57,24 @@ function rowHtml(row,index,sort,number) {
 }
 
 function detailHtml(row) {
-  const labels = {fatherName:'Husband',motherName:'Wife',homePhone:'Home phone',fatherCell:'Husband cell',motherCell:'Wife cell',fatherEmail:'Husband email',motherEmail:'Wife email'};
-  const fields = PHONE_BOOK_FIELDS.filter(([key]) => !['lastName','address','addressNumber','fatherText','motherText'].includes(key) && (key !== 'phase' || activePhoneBookPhase(row)) && (row[key] || PHONE_BOOK_NUMBERS.some(item => item.key === key)));
-  return `<button type="button" data-phone-list-back>‹ Phone book</button><div class="phone-book-detail-heading"><h3 tabindex="-1">${escText(phoneBookName(row))}</h3>${row.address ? `<p>${escText(row.address)}</p>` : ''}</div><dl class="phone-book-details">${fields.map(([key,label]) => `<div><dt>${escText(labels[key] || label)}</dt><dd>${row[key] ? valueHtml(key,row[key],row) : '<span class="phone-book-empty">Not listed</span>'}</dd></div>`).join('')}</dl>`;
+  const labels = {fatherName:'Husband',motherName:'Wife',phase:'ח',homePhone:'Home phone',fatherCell:'Husband cell',motherCell:'Wife cell',fatherEmail:'Husband email',motherEmail:'Wife email'};
+  const range = phoneBookChes(row);
+  const fields = PHONE_BOOK_FIELDS.filter(([key]) => !['lastName','address','addressNumber','fatherText','motherText'].includes(key) && (key !== 'phase' || range) && (row[key] || PHONE_BOOK_NUMBERS.some(item => item.key === key)));
+  return `<button type="button" data-phone-list-back>‹ Phone book</button><div class="phone-book-detail-heading"><h3 tabindex="-1">${escText(phoneBookName(row))}</h3>${row.address ? `<p>${escText(row.address)}</p>` : ''}</div><dl class="phone-book-details">${fields.map(([key,label]) => `<div><dt>${escText(labels[key] || label)}</dt><dd>${key === 'phase' ? `<bdi dir="ltr">${range.ches} · ${range.from}–${range.to}</bdi>` : row[key] ? valueHtml(key,row[key],row) : '<span class="phone-book-empty">Not listed</span>'}</dd></div>`).join('')}</dl>`;
 }
 
 export function mountPhoneBook(root, {onBack}) {
   root.classList.add('site-phone-book');
-  root.innerHTML = `<section data-phone-list><div class="phone-book-heading"><div class="phone-book-topline"><button type="button" data-phone-back>‹ Info</button><label class="phone-book-phase"><span class="luach-sr">Filter by phase</span><select data-phone-phase aria-label="Filter by phase"><option value="">All phases</option>${PHONE_BOOK_PHASES.map(({phase}) => `<option value="${phase}">Phase ${phase}</option>`).join('')}<option value="unassigned">No phase</option></select></label><p class="phone-book-status" role="status" aria-live="polite">Loading…</p></div><h3 class="luach-sr" tabindex="-1">Phone book</h3><label><span class="luach-sr">Search phone book by name or address</span><input type="search" data-phone-search maxlength="100" autocomplete="off" placeholder="Search name or address"></label><div class="phone-book-controls"><div class="phone-book-toggle" role="group" aria-label="List by"><button type="button" data-phone-sort="name" aria-pressed="true">Name</button><button type="button" data-phone-sort="address" aria-pressed="false">Address</button></div><div class="phone-book-toggle" role="group" aria-label="Phone number">${PHONE_BOOK_NUMBERS.map(({key,label},index) => `<button type="button" data-phone-number="${key}" aria-pressed="${index === 0}">${label}</button>`).join('')}</div></div></div><div class="phone-book-results" role="list" aria-label="Phone book contacts"></div><div data-phone-admin></div></section><section data-phone-detail hidden></section>`;
+  root.innerHTML = `<section data-phone-list><div class="phone-book-heading"><div class="phone-book-topline"><button type="button" data-phone-back>‹ Info</button><label class="phone-book-ches"><span class="luach-sr">Filter by ח</span><select data-phone-ches aria-label="Filter by ח" dir="ltr"><option value="">All &#x2067;ח&#x2069;</option>${PHONE_BOOK_CHES.map(range => `<option value="${range.ches}">${phoneBookChesLabel(range)}</option>`).join('')}<option value="unassigned">No &#x2067;ח&#x2069;</option></select></label><p class="phone-book-status" role="status" aria-live="polite">Loading…</p></div><h3 class="luach-sr" tabindex="-1">Phone book</h3><label><span class="luach-sr">Search phone book by name or address</span><input type="search" data-phone-search maxlength="100" autocomplete="off" placeholder="Search name or address"></label><div class="phone-book-controls"><div class="phone-book-toggle" role="group" aria-label="List by"><button type="button" data-phone-sort="name" aria-pressed="true">Name</button><button type="button" data-phone-sort="address" aria-pressed="false">Address</button></div><div class="phone-book-toggle" role="group" aria-label="Phone number">${PHONE_BOOK_NUMBERS.map(({key,label},index) => `<button type="button" data-phone-number="${key}" aria-pressed="${index === 0}">${label}</button>`).join('')}</div></div></div><div class="phone-book-results" role="list" aria-label="Phone book contacts"></div><div data-phone-admin></div></section><section data-phone-detail hidden></section>`;
   const account = restoreCalendarSession(), token = account?.token;
-  const results = root.querySelector('.phone-book-results'), status = root.querySelector('.phone-book-status'), search = root.querySelector('[data-phone-search]'), phase = root.querySelector('[data-phone-phase]');
+  const results = root.querySelector('.phone-book-results'), status = root.querySelector('.phone-book-status'), search = root.querySelector('[data-phone-search]'), ches = root.querySelector('[data-phone-ches]');
   const admin = root.querySelector('[data-phone-admin]'), list = root.querySelector('[data-phone-list]'), detail = root.querySelector('[data-phone-detail]'), scroll = root.closest('.luach-info-content');
   const dialog = root.closest('.luach-info-dialog'), title = dialog?.querySelector('#luach-info-title'), oldTitle = title?.textContent;
   dialog?.classList.add('is-phone-book'); if (title) title.textContent = 'Phone book';
   root.querySelector('[data-phone-back]').focus({preventScroll:true});
   let stopped = false, request = null, timer = null, revision = 0, owner = false, loading = false, records = [], loaded = false, sort = 'name', number = 'homePhone', detailIndex = null, listScroll = 0;
   const active = () => !stopped && calendarSession()?.token === token && !!token;
-  const controls = disabled => { search.disabled = disabled; phase.disabled = disabled; root.querySelectorAll('[data-phone-sort],[data-phone-number]').forEach(button => { button.disabled = disabled; }); };
+  const controls = disabled => { search.disabled = disabled; ches.disabled = disabled; root.querySelectorAll('[data-phone-sort],[data-phone-number]').forEach(button => { button.disabled = disabled; }); };
   function closeDetail(focus=true) {
     detail.replaceChildren(); detail.hidden = true; list.hidden = false;
     if (scroll) scroll.scrollTop = listScroll;
@@ -93,7 +94,7 @@ export function mountPhoneBook(root, {onBack}) {
   };
   function paint(reset=false) {
     if (!active() || !loaded) return;
-    const rows = phoneBookListRows(records,{sort,query:search.value,phase:phase.value});
+    const rows = phoneBookListRows(records,{sort,query:search.value,ches:ches.value});
     results.innerHTML = rows.map(({row,index}) => rowHtml(row,index,sort,number)).join('');
     status.textContent = records.length ? rows.length ? `${rows.length} ${rows.length === 1 ? 'contact' : 'contacts'}` : 'No matches' : 'The phone book is being prepared.';
     if (records.length && !rows.length) results.innerHTML = '<p class="phone-book-no-results">No matches. Try another name or address.</p>';
@@ -146,7 +147,7 @@ export function mountPhoneBook(root, {onBack}) {
       try {
         await calendarRequest('/api/phone-book',{method:'PUT',body:pending});
         if (!active()) return;
-        pending = null; save.hidden = true; input.value = ''; search.value = ''; phase.value = ''; await load(); note.textContent = 'Phone book updated.';
+        pending = null; save.hidden = true; input.value = ''; search.value = ''; ches.value = ''; await load(); note.textContent = 'Phone book updated.';
       } catch(error) { if ([401,403].includes(error.status)) failure(error); else if (active()) note.textContent = error.message; }
       finally { save.disabled = false; input.disabled = false; }
     });
@@ -168,7 +169,7 @@ export function mountPhoneBook(root, {onBack}) {
   };
   root.querySelector('[data-phone-back]').addEventListener('click',onBack);
   search.addEventListener('input',() => paint(true));
-  phase.addEventListener('change',() => paint(true));
+  ches.addEventListener('change',() => paint(true));
   const click = event => {
     if (stopped) return;
     const sortButton = event.target.closest('[data-phone-sort]'), numberButton = event.target.closest('[data-phone-number]');

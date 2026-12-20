@@ -78,15 +78,15 @@ Search orders exact name/address matches first, then word prefixes, substrings a
 nearby name/street spellings, including adjacent swapped letters. Require every query
 term to match and do not approximate numeric address or telephone digits. Use the
 chosen Name/Address order to break equal relevance scores.
-The phone book has an All phases dropdown with only Phases 1 through 6 and No phase.
-Combine it with search, both sorting modes and the selected phone number in memory;
-returning from contact details preserves the phase choice. The exact Coles Way house
-ranges live in js/phone-book-phases.js. The original 17-range classification is saved
-separately as ח in PHONE_BOOK_CHES for future use. Do not display archived 7 through 17
-as active phases in the dropdown or contact details. Keep all contacts in All phases;
-records without an active Phase 1 through 6 are also available under No phase. Preserve
-their stored historical classification and all other information. No regrouped house
-ranges have been supplied. A single historical durable migration, after initial
+The phone book uses all 17 Coles Way ranges as ח. The dropdown has All ח, each numbered
+ח with its inclusive house-number range (for example ח 1 · 1–21), and No ח. Contact
+details show ח and the same range. Preserve the legacy phase storage/import field
+while presenting it as ח. The six-phase scheme is not used. Combine the ח filter
+with search, both sorting modes and phone selection in memory; returning from details
+preserves the choice. Use plain-text bidi isolates in native options so Hebrew labels
+and numeric ranges keep their order. Rules live in PHONE_BOOK_CHES in
+js/phone-book-phases.js. Contact records and saved classifications stay unchanged.
+A single historical durable migration, after initial
 seeding, applies them only to existing matching addresses, updating only phase values.
 Leave omitted house-number gaps, other streets and all other fields unchanged. Read
 the full address rather than the legacy address-number field. The atomic receipt and
