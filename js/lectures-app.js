@@ -35,9 +35,17 @@ function lectureListen(endpoint) {
     let trackButtons = new Map();
     let lastStored = 0;
     let seeking = false;
-    let trimEditor, endTimer = null, clipEnded = false, editResumeAt = 0;
+    let trimEditor, endTimer = null, clipEnded = false, editResumeAt = 0, playbackRequested = false, startFromBeginning = false;
     const bounds = () => lecturePlaybackWindow(trimEditor?.editing() ? trimEditor.previewTrim() : active?.trim,audio.duration);
     const timeline = () => trimEditor?.editing() ? lecturePlaybackWindow(null,audio.duration) : bounds();
+    function pausePlayback() { playbackRequested = false; audio.pause(); }
+    function continueAlbum() {
+        const range = bounds();
+        if (!playbackRequested || trimEditor?.editing() || !active || !range.valid || audio.currentTime < range.end-0.02) return;
+        playbackRequested = false; clipEnded = true; savePosition();
+        const album = albums.find(album => album.id === active.albumId), index = album?.tracks.findIndex(track => track.id === active.id) ?? -1;
+        if (index >= 0 && album.tracks[index+1]) play(album.tracks[index+1],true);
+    }
     function seekTo(position) {
         listening.beforeSeek();
         const range = bounds();
@@ -55,7 +63,7 @@ function lectureListen(endpoint) {
         if (remaining <= 0.01) {
             clipEnded = true; audio.pause();
             if (audio.currentTime > range.end) audio.currentTime = range.end;
-            renderPosition(); renderPlayback(); savePosition(); return;
+            renderPosition(); renderPlayback(); savePosition(); continueAlbum(); return;
         }
         endTimer = setTimeout(scheduleEnd,Math.max(10,Math.min(1000,remaining*1000/(audio.playbackRate || 1))));
     }
@@ -63,8 +71,8 @@ function lectureListen(endpoint) {
         const trim = lecture.trim;
         return !raw && trim && (trim.start || trim.end !== null) ? lecture.media+'#t='+trim.start+(trim.end===null ? '' : ','+trim.end) : lecture.media;
     }
-    function selectLecture(lecture, raw = false) {
-        savePosition(); audio.pause(); listening.select(lecture); active = lecture;
+    function selectLecture(lecture, raw = false, restart = false) {
+        savePosition(); pausePlayback(); listening.select(lecture); active = lecture; startFromBeginning = restart;
         lastStored = 0; seeking = false; clipEnded = false;
         preference('lecture-flow-last-album-track-'+lecture.albumId,lecture.id);
         lookup('player-title').textContent = lecture.title; lookup('player-album').textContent = lecture.album;
@@ -78,11 +86,11 @@ function lectureListen(endpoint) {
         onAccess:() => { if (loaded) draw(); },
         begin:track => {
             editResumeAt = active?.id===track.id ? audio.currentTime || 0 : 0;
-            listening.setEnabled(false); audio.pause(); selectLecture(track,true);
+            listening.setEnabled(false); pausePlayback(); selectLecture(track,true);
             fullPlayer.classList.add('is-trimming'); if (!fullPlayer.open) fullPlayer.showModal(); fullPlayer.scrollTop = 0;
         },
         finish:() => {
-            audio.pause(); fullPlayer.classList.remove('is-trimming');
+            pausePlayback(); fullPlayer.classList.remove('is-trimming');
             if (active) { preference('lecture-flow-position-'+active.id,0); clipEnded=false; audio.src=sourceFor(active); cleanup.reset(); listening.setEnabled(true); listening.select(active); }
             renderPosition(); renderPlayback();
         },
@@ -198,11 +206,11 @@ function lectureListen(endpoint) {
         }
     }
 
-    function play(lecture) {
+    function play(lecture, restart = false) {
         if (active?.id !== lecture.id) {
             if (!trimEditor.close()) return;
-            selectLecture(lecture);
-        } else if (!audio.paused && !audio.ended && !clipEnded) { audio.pause(); return; }
+            selectLecture(lecture,false,restart);
+        } else if (!audio.paused && !audio.ended && !clipEnded) { pausePlayback(); return; }
         else if (audio.error) audio.load();
         const range = bounds();
         if (audio.readyState && !range.valid) {playerStatus.textContent='The saved trim does not fit this recording. Please adjust it.';return;}
@@ -210,8 +218,8 @@ function lectureListen(endpoint) {
             listening.select(lecture); if (range.valid) seekTo(range.start); clipEnded=false;
         } else if (range.valid && audio.currentTime < range.start) seekTo(range.start);
         player.hidden=false; document.body.classList.add('has-player'); playerStatus.textContent='';
-        cleanup.start(); audio.play().catch(error => {
-            if (active?.id===lecture.id && error.name!=='AbortError') {playerStatus.textContent='Tap Play in the player to continue.';renderPlayback();}
+        playbackRequested = true; cleanup.start(); audio.play().catch(error => {
+            if (active?.id===lecture.id && error.name!=='AbortError') {playbackRequested=false;playerStatus.textContent='Tap Play in the player to continue.';renderPlayback();}
         });
         renderPlayback(); scheduleEnd();
     }
@@ -403,7 +411,7 @@ function lectureListen(endpoint) {
     lookup('player-forward').addEventListener('click',() => jump(15));
     lookup('player-previous').addEventListener('click',() => adjacent(-1));
     lookup('player-next').addEventListener('click',() => adjacent(1));
-    if (navigator.mediaSession) for (const [action,handler] of Object.entries({ play:() => { if (active && audio.paused) play(active); },pause:() => audio.pause(),seekbackward:event => jump(-(event.seekOffset || 15)),seekforward:event => jump(event.seekOffset || 15),seekto:event => { if (Number.isFinite(event.seekTime)) jump(timeline().start+event.seekTime-audio.currentTime); },previoustrack:() => adjacent(-1),nexttrack:() => adjacent(1) })) {
+    if (navigator.mediaSession) for (const [action,handler] of Object.entries({ play:() => { if (active && audio.paused) play(active); },pause:pausePlayback,seekbackward:event => jump(-(event.seekOffset || 15)),seekforward:event => jump(event.seekOffset || 15),seekto:event => { if (Number.isFinite(event.seekTime)) jump(timeline().start+event.seekTime-audio.currentTime); },previoustrack:() => adjacent(-1),nexttrack:() => adjacent(1) })) {
         try { navigator.mediaSession.setActionHandler(action,handler); } catch { /* This action is unavailable on some phones. */ }
     }
     seek.addEventListener("input", () => {
@@ -446,8 +454,8 @@ function lectureListen(endpoint) {
     });
     audio.addEventListener("loadedmetadata", () => {
         audio.playbackRate = Number(speed.value) || 1;
-        const range=bounds(), saved=trimEditor.editing() ? editResumeAt : Number(preference('lecture-flow-position-'+active?.id));
-        if (!range.valid) {audio.pause();playerStatus.textContent='The saved trim does not fit this recording. Please adjust it.';return;}
+        const range=bounds(), saved=trimEditor.editing() ? editResumeAt : startFromBeginning ? 0 : Number(preference('lecture-flow-position-'+active?.id));
+        if (!range.valid) {pausePlayback();playerStatus.textContent='The saved trim does not fit this recording. Please adjust it.';return;}
         audio.currentTime = saved>=range.start && saved<range.end-1 ? saved : range.start;
         renderPosition(); scheduleEnd();
     });
@@ -467,9 +475,11 @@ function lectureListen(endpoint) {
             const range=bounds();if (!trimEditor.editing() && range.valid && audio.currentTime>=range.end-0.02) clipEnded=true;
             scheduleEnd(); savePosition();
             renderPlayback();
+            if (event !== 'seeked') continueAlbum();
         });
     }
     audio.addEventListener("error", () => {
+        playbackRequested = false;
         playerStatus.textContent = "This lecture could not be played. Tap Play to try again.";
         renderPlayback();
     });
