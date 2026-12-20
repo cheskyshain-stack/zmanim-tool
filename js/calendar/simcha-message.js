@@ -1,4 +1,4 @@
-import { calendarEvent, calendarEventCategory, calendarSerial, calendarEventDetails, CALENDAR_EVENT_DETAILS_MAX } from './model.js';
+import { calendarEvent, calendarEventCategory, calendarSerial, CALENDAR_EVENT_DETAILS_MAX } from './model.js';
 import { calendarMessageWording, calendarEventHeading, simchaSourceWording, simchaWeddingMilestones, simchaWeddingTime } from './message-wording.js';
 export function simchaEventWording(value) { return calendarMessageWording(value); }
 import { calendarAnnouncementDate } from './announcement-model.js';
@@ -110,13 +110,9 @@ export function simchaFromMessage(message) {
   return { ...result, event: calendarEvent(fields) };
 }
 
-/** Presentation only: never replace an editor's wording or write back from the browser. */
+/** Display and export use saved information, including an imported event's chosen time. */
 export function simchaEventPresentation(event) {
-  if (!event.simchaPreview && event.updatedBy !== 'simcha-message-import') return event;
-  const source = calendarEventDetails(event), wording = simchaEventWording(source);
-  if (!wording || wording.length > CALENDAR_EVENT_DETAILS_MAX) return event;
-  const time = event.type === 'wedding' ? simchaWeddingTime(source) || event.time : event.time;
-  return { ...event, details: wording, title: calendarEventHeading(wording, calendarEventCategory(event).label), time, allDay: !time && !event.endTime };
+  return event;
 }
 
 // Compare people rather than treating every simcha of one type as a duplicate.

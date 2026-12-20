@@ -467,6 +467,12 @@ R&M expands to Rabbi & Mrs in generated wording. The congregation month title no
 longer opens a chooser. Month navigation retains the selected day, clamps shorter
 months and remembers the preferred day when returning to a longer month.
 
+Saved calendar events now display and export exactly the stored title, details and
+chosen time. Rendering does not polish text, expand abbreviations, infer time labels
+or add emphasis, for either manual or legacy imported events. Edit values and private
+admin information remain unchanged. This does not activate the paused message import,
+calendar reminders or Google integration, or rewrite existing saved records.
+
 ## Lecture trimming
 
 Lecture managers can also trim published playback from the ordinary listening page.
