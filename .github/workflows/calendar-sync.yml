@@ -7,6 +7,7 @@ on:
       - 'worker/calendar/**'
       - 'js/account-permissions.js'
       - 'js/phone-book.js'
+      - 'js/phone-book-phases.js'
       - 'tests/phone-book*'
       - 'tests/account-permissions*'
       - 'tests/account-presence-service.cjs'
@@ -117,7 +118,7 @@ jobs:
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
             const info=response.ok?await response.clone().json():null;
-            if(info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
+            if(info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -140,6 +141,7 @@ jobs:
           assert.equal(info.lectureTrimming,true);
           assert.equal(info.phoneBook,true);
           assert.equal(info.phoneBookBrowse,true);
+          assert.equal(info.phoneBookPhaseVersion,1);
           assert.equal(info.phoneBookSeedReady,true);
           const recipient=await fetch(endpoint+'/api/phone-book/recipient',{headers});
           assert.equal(recipient.status,200);
