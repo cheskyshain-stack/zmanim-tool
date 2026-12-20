@@ -98,6 +98,20 @@ Verification:
 - Existing independent account permissions, tools navigation, homepage loading and
   release checks cover the surrounding site. All tests use synthetic local records.
 
+## Continuous album playback
+
+Regular playback continues to the next published recording in the playing album at
+the natural end or the saved trim end. Each next recording starts at its beginning
+or saved trim start, rather than an old resume point. Browsing a different album or
+filtering the visible list does not change this order. The last recording stops;
+there is no wraparound or automatic switch into another album.
+
+Manual pause, seeking while paused, errors and trim previews do not advance the
+album. The same audio element, full player and compact bar update for each next
+recording, with a separate listening play and the correct trimmed duration. If the
+browser blocks autoplay, the next recording remains selected for a Play retry.
+Verify tests/lecture-autoplay-browser.cjs using isolated audio and accounts.
+
 ## Trimming from the listening page
 
 After a verified owner or account with Manage lectures access opens /lectures/, each

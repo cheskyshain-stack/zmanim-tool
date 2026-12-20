@@ -325,8 +325,20 @@ The congregation's fourth card is Shiurim, `/lectures/`. It uses the supplied Le
 Flow listening design, persistent positions, album browsing and RNNoise speech cleanup.
 The compact bottom bar opens a full player and has no seek slider. Seeking, ±15 seconds,
 previous/next, speed and cleanup are in that expanded player. Keep its play/pause
-button independent. Manage lectures belongs in My tools with its own `lectures`
-account switch, enforced on every management and draft-media request. Keep the ordinary
+button independent.
+
+Normal playback automatically continues in the current published album's order at
+both natural and saved trim endings. Start the next lecture at its saved trim start,
+ignoring an old bookmark for this automatic transition. Use the playing album even
+while browsing/searching elsewhere; skip unpublished tracks and stop at the last
+recording without wrapping or entering another album. Manual pause/paused seeking,
+audio errors and trim authoring/preview endings never advance. Keep the same audio
+element, refresh all player titles/controls and start a separate listening play for
+the next recording. If the browser blocks automatic playback, leave that recording
+selected for an explicit Play retry. Verify tests/lecture-autoplay-browser.cjs.
+
+Manage lectures belongs in My tools with its own `lectures` account switch, enforced
+on every management and draft-media request. Keep the ordinary
 library public and published-only. The fresh LectureLibrary Durable Object and its
 alarm are separate from calendar data and message/reminder delivery. The supplied Drive
 folder imports initially as drafts. Check Drive every 15 minutes: new folders remain
