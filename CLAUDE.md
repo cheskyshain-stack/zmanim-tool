@@ -66,8 +66,12 @@ use the full address. The main view is a compact continuous list, with Name/Addr
 sorting at the top left and Home/Husband/Wife number selection at the top right.
 The selected name/address is on the left, the other in small text above the selected
 phone number on the right. Missing numbers say Not listed without substituting a
-different person's number. Selecting a row opens all its information and all three
-numbers. Returning preserves the list's search, controls and scroll position. Load
+different person's number. Keep rows compact at about 60px, retaining a 44px call
+target. Represent known text-message support beside numbers with a message icon or a crossed-out message icon,
+with accessible labels and hover titles. Do not show separate Yes/No text-status rows.
+Unknown or contradictory status has no icon. A home number can use the recorded status
+of a matching cell number; do not infer support from a different number. Selecting a
+row opens all its information and all three numbers. Returning preserves the list's search, controls and scroll position. Load
 the authorized snapshot once with a bounded limit so searching and both controls
 work immediately in memory. Do not add Show more pagination or store contacts locally.
 Search orders exact name/address matches first, then word prefixes, substrings and
