@@ -102,8 +102,8 @@ test('5787 sunset and fast-day Maariv never announce an earlier minute', () => {
   assert.doesNotMatch(asaraBTevesText(p), /12:45/);
   assert.equal(block(p, 'shkia').note.text, '4:35');
   assert.equal(times(p, 'mincha').at(-1).text, '3:50', 'Mincha keeps its earlier deadline from the true sunset');
-  assert.deepEqual(times(p, 'maariv').map(t => [t.text, t.underlined]), [['5:10', false], ['5:25', true], ['10:30', false]]);
-  assert.match(asaraBTevesText(p), /Shkia 4:35\nMariv 5:10m, 5:25d, 10:30m/);
+  assert.deepEqual(times(p, 'maariv').map(t => [t.text, t.underlined]), [['5:10', false], ['5:25', true], ['10:30', true]]);
+  assert.match(asaraBTevesText(p), /Shkia 4:35\nMariv 5:10m, 5:25d, 10:30d/);
   assert.deepEqual(p.minyanim.filter(e => e.name === 'מעריב').map(e => e.mins), [17 * 60 + 10, 17 * 60 + 25, 22 * 60 + 30]);
   const shkia = block(p, 'shkia').note.trace;
   assert.equal(shkia.steps.at(-1).way, 'up');
@@ -139,6 +139,10 @@ test('every year obeys its own sunset rules and the seasonal morning schedule', 
       assert(gap >= 40 - 1e-7 && gap < 45);
       assert.equal(Math.round(last.trace.value * 1440) % 5, 0);
       const evening = times(p, 'maariv');
+      assert.equal(evening.at(-1).text, '10:30');
+      assert.equal(evening.at(-1).underlined, year >= 5787, 'The proposed room change applies from 5787 onward');
+      assert.equal(p.minyanim.find(event => event.name === 'מעריב' && event.mins === 22 * 60 + 30).place,
+        year >= 5787 ? 'למטה' : '', 'Poster marks and shared room assignments stay consistent');
       for (const [i, offset] of [35, 50].entries()) {
         const gap = (evening[i].trace.value - p.shkia) * 1440;
         assert(gap >= offset - 1e-7 && gap < offset + 1, 'Fast-day Maariv waits for the entire offset');

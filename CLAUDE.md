@@ -1065,7 +1065,12 @@ the former 12:45. Preserve pre-5787 schedules and the shared summer fast's exist
 opening rules. The remaining list is 1:15 Ezras Nashim, 1:35 downstairs, 1:50 main,
 3:30 downstairs, and a final main minyan at least 40 minutes before true sunset,
 rounded down to the earlier five-minute mark. Maariv is 35 minutes after sunset in
-the main Bais Medrash, 50 minutes after downstairs, and 10:30 in the main Bais Medrash.
+the main Bais Medrash and 50 minutes after downstairs. From 5787 onward, weekday
+Asara's 10:30 Maariv is downstairs: underline it on public/admin posters, use the
+downstairs room in weekly/next-minyan data and 10:30d in copied fast-day text.
+Earlier Asara years and Shiva Asar B'Tammuz retain 10:30 in the main Bais Medrash.
+The shared fast-day builder defaults lateMaarivDownstairs to false so this Asara
+exception cannot change other fasts. See docs/proposals/asara-1030-downstairs.md.
 Round the displayed Asara sunset up to the later whole minute on weekdays and Friday.
 On weekday Asara posters, put sunset directly below the Maariv heading and above
 its minyan times, in the public handout and the admin's original, compact and detailed
