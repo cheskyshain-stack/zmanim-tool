@@ -82,7 +82,7 @@ jobs:
             try{
               const response=await fetch(endpoint+'/api/info?lecture-release='+Date.now(),{headers:{Origin:'https://baismedrashoflakewoodcommons.org'},cache:'no-store',signal:AbortSignal.timeout(10000)});
               const info=response.ok?await response.json():null;
-              if(info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true){console.log('Phone book, lecture storage, statistics and account service are ready.');process.exit(0);}
+              if(info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true){console.log('Phone book, lecture storage, statistics and account service are ready.');process.exit(0);}
             }catch{}
             await new Promise(resolve=>setTimeout(resolve,5000));
           }

@@ -5,6 +5,7 @@ import { accountPermissions, validatedAccountPermissions } from '../js/account-p
 import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook } from '../worker/calendar/phone-book.js';
 import { phoneBookReadSpreadsheet } from '../js/phone-book-import.js';
 import { createRequire } from 'node:module';
+import { phoneBookListRows, phoneBookSearchScore } from '../js/phone-book-list.js';
 
 const entry = {lastName:'Example',fatherName:'David',motherName:'Sarah',phase:'2',address:'293 Coles Way',addressNumber:293,homePhone:7325550100,fatherCell:'732-555-0101',fatherText:'yes',motherCell:'732-555-0102',motherText:'no',fatherEmail:'father@example.test',motherEmail:'mother@example.test'};
 const store = () => {
@@ -46,6 +47,23 @@ test('numeric address matches appear before incidental phone matches',async () =
   await replacePhoneBook(storage,{rows:[{lastName:'A phone match',homePhone:'7322930100'},{lastName:'Z address match',address:'293 Example Street'}],revision:0});
   const result=await readPhoneBook(storage,new URLSearchParams('q=293'));
   assert.equal(result.matches,2);assert.equal(result.rows[0].address,'293 Example Street');
+});
+test('continuous list sorts by name or numeric address and retains source indices for details',() => {
+  const rows=[{lastName:'Zebra',address:'2 Example Street'},{lastName:'Alpha',address:'10 Example Street'},{motherEmail:'unnamed@example.test'},{lastName:'Beta',address:'293 Example Street'}];
+  const byName=phoneBookListRows(rows);assert.deepEqual(byName.map(item=>item.index),[1,3,0,2]);
+  const byAddress=phoneBookListRows(rows,{sort:'address'});assert.deepEqual(byAddress.map(item=>item.index),[0,1,3,2]);
+  const match=phoneBookListRows(rows,{sort:'address',query:'293'});assert.equal(match.length,1);assert.equal(match[0].index,3);
+});
+test('search ranks exact, word-prefix, substring and similar spellings from closest to least close',() => {
+  const rows=[{lastName:'Gotlieb'},{lastName:'XGottlieb'},{lastName:'Gottliebson'},{lastName:'Gottlieb'}];
+  assert.deepEqual(phoneBookListRows(rows,{query:'Gottlieb'}).map(item=>item.index),[3,2,1,0]);
+  assert.notEqual(phoneBookSearchScore({lastName:'Gottlieb'},'Gottleib'),null,'A swapped pair of letters is a spelling match');
+  assert.equal(phoneBookSearchScore({lastName:'Unrelated'},'Gottlieb'),null);
+  assert(phoneBookSearchScore({address:'293 Coles Way'},'293 Coles Way') < phoneBookSearchScore({lastName:'Coles',fatherName:'Way',address:'293 Other Street'},'293 Coles Way'),'The exact full address wins over words scattered across fields');
+  const addresses=[{address:'1293 Example Street'},{address:'2930 Example Street'},{address:'293 Example Street'},{address:'283 Example Street'}];
+  assert.deepEqual(phoneBookListRows(addresses,{query:'293'}).map(item=>item.index),[2,1,0],'Numeric addresses rank by closeness without guessing other house numbers');
+  assert.notEqual(phoneBookSearchScore({lastName:'Gottlieb',address:'293 Example Street'},'Gottleib 293'),null);
+  assert.equal(phoneBookSearchScore({lastName:'Gottlieb',address:'283 Example Street'},'Gottleib 293'),null,'Every search term must match');
 });
 test('spreadsheet upload keeps mailto-only email cells and discards later columns',async () => {
   const xlsx=createRequire(import.meta.url)('../vendor/xlsx-0.20.3.min.js');
