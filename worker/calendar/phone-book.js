@@ -45,12 +45,13 @@ export async function replacePhoneBook(storage, input) {
 }
 
 export async function readPhoneBook(storage, params) {
-  const query = params.get('q') || '', rawOffset = params.get('offset') || '0';
+  const query = params.get('q') || '', rawOffset = params.get('offset') || '0', rawLimit = params.get('limit') || '40';
   if (query.length > 100 || !/^\d{1,5}$/.test(rawOffset) || Number(rawOffset) > 2000) fail('Try a shorter search.');
+  if (!/^\d{1,4}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 2000) fail('Choose up to 2,000 phone book entries.');
   const meta = await storage.get(metaKey);
   if (params.has('revision') && params.get('revision') !== String(meta?.revision || 0)) fail('The phone book changed. Search again for the latest entries.',409);
   const rows = [];
   if (meta) for(let i=0;i<meta.chunks;i++) rows.push(...await storage.get('phone-book:rows:' + meta.generation + ':' + i));
-  const found = rows.filter(row => phoneBookMatches(row,query)).sort((a,b) => Number(!phoneBookNameAddressMatch(a,query)) - Number(!phoneBookNameAddressMatch(b,query)) || phoneBookSort(a,b)), offset = Number(rawOffset);
-  return {rows:found.slice(offset,offset+40),total:rows.length,matches:found.length,next:offset+40<found.length ? offset+40 : null,revision:meta?.revision || 0,updatedAt:meta?.updatedAt || null};
+  const found = rows.filter(row => phoneBookMatches(row,query)).sort((a,b) => Number(!phoneBookNameAddressMatch(a,query)) - Number(!phoneBookNameAddressMatch(b,query)) || phoneBookSort(a,b)), offset = Number(rawOffset), limit = Number(rawLimit);
+  return {rows:found.slice(offset,offset+limit),total:rows.length,matches:found.length,next:offset+limit<found.length ? offset+limit : null,revision:meta?.revision || 0,updatedAt:meta?.updatedAt || null};
 }

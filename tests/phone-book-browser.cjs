@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const {createAccountFixture,empty}=require('./account-permissions-service.cjs');
 const key='lakewood-commons-calendar-session-v1';
 (async()=>{
- const root=path.resolve(__dirname,'../dist'),output='/workspace/artifacts/private-phone-book/browser';fs.mkdirSync(output,{recursive:true});
+ const root=path.resolve(__dirname,'../dist'),output='/workspace/artifacts/compact-phone-book/browser';fs.mkdirSync(output,{recursive:true});
  let fixture,browser;
  const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
@@ -16,7 +16,8 @@ const key='lakewood-commons-calendar-session-v1';
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port,errors=[];
  try{
   fixture=await createAccountFixture(origin);fixture.endpoint=(await fixture.backend.ready).origin;
-  const entries=Array.from({length:45},(_,i)=>({lastName:'Example '+String(i).padStart(2,'0'),fatherName:'David',motherName:'Sarah',address:(293+i)+' Sample Street',addressNumber:String(293+i),homePhone:'7325550100',fatherCell:'732-555-0101',fatherText:'yes',motherCell:'732-555-0102',motherText:'no',fatherEmail:'father@example.test',motherEmail:'mother@example.test',phase:'2'}));
+  const entries=Array.from({length:45},(_,i)=>({lastName:'Example '+String(i).padStart(2,'0'),fatherName:'David',motherName:'Sarah',address:(337-i)+' Sample Street',addressNumber:String(337-i),homePhone:'7325550100',fatherCell:'732-555-0101',fatherText:'yes',motherCell:'732-555-0102',motherText:'no',fatherEmail:'father@example.test',motherEmail:'mother@example.test',phase:'2'}));
+  entries[3].motherCell='';
   assert.equal((await fixture.call('/api/phone-book','PUT',{rows:entries,revision:0},fixture.owner.token)).status,200);
   const reader=await fixture.invite('DirectoryReader',{phoneBook:true});
   browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
@@ -30,41 +31,75 @@ const key='lakewood-commons-calendar-session-v1';
    return {context,page};
   }
   async function openInfo(page){await page.locator('[data-site-info]').click();}
-  async function openBook(page){await openInfo(page);await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-card').first().waitFor();}
+  async function openBook(page){await openInfo(page);await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-row').first().waitFor();}
   for(const width of [320,375,1440]){
    const {context,page}=await setup(width,fixture.owner),reads=[];
    page.on('request',request=>{if(/\/api\/phone-book(?:\?|$)/.test(request.url()))reads.push(request.url());});
    await openInfo(page);assert.deepEqual(reads,[],'Info does not download private contact data');
    // The full home remains passive even when checking whether to show a directory entry.
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),key),null);
-   await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-card').first().waitFor();
-   assert.equal(await page.locator('.phone-book-card').count(),40);
-   await page.locator('[data-phone-more]').click();await page.waitForFunction(()=>document.querySelectorAll('.phone-book-card').length===45);
-   const search=page.locator('[data-phone-search]');await search.fill('293');await page.waitForFunction(()=>document.querySelectorAll('.phone-book-card').length===1);
-   assert((await page.locator('.phone-book-card').innerText()).includes('293 Sample Street'));
-   assert.equal(await page.locator('.phone-book-card a[href="tel:+17325550100"]').count(),1);
-   assert.equal(await page.locator('.phone-book-card a[href^="mailto:"]').count(),2);
-   for(const label of ['Phase','Address Number','House Number','Father Cell','Father cell accepts texts','Mother Cell','Mother cell accepts texts','Email Address Father','Email Address Mother'])assert((await page.locator('.phone-book-card').innerText()).includes(label),label);
+   await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-row').first().waitFor();
+   assert.equal(await page.locator('.phone-book-row').count(),45,'All contacts scroll continuously');
+   assert.equal(await page.locator('[data-phone-more]').count(),0);
+   assert.equal(await page.locator('.phone-book-details').count(),0,'Full details stay out of the scrolling list');
+   const first=page.locator('.phone-book-row').first();
+   assert((await first.locator('.phone-book-row-main').innerText()).includes('Example 00'));
+   assert.equal(await first.locator('a').getAttribute('href'),'tel:+17325550100');
+   const before=reads.length;
+   await page.locator('[data-phone-number="fatherCell"]').click();assert.equal(await first.locator('a').getAttribute('href'),'tel:+17325550101');
+   await page.locator('[data-phone-number="motherCell"]').click();assert.equal(await first.locator('a').getAttribute('href'),'tel:+17325550102');assert.equal(await page.locator('.phone-book-row').nth(3).locator('.is-missing').innerText(),'Not listed');assert.equal(await page.locator('.phone-book-row').nth(3).locator('a').count(),0,'An absent wife number is never replaced by a home or husband number');
+   await page.locator('[data-phone-sort="address"]').click();
+   assert.equal(await first.locator('.phone-book-row-main strong').innerText(),'293 Sample Street');
+   assert.equal(await first.locator('.phone-book-row-context').innerText(),'Example 44');
+   await page.locator('[data-phone-sort="name"]').click();
+   assert((await first.locator('.phone-book-row-main').innerText()).includes('Example 00'));
+   assert.equal(reads.length,before,'Sorting and phone choices never refetch contacts');
+   const content=page.locator('.luach-info-content');await content.evaluate(node=>node.scrollTop=350);
+   const savedTop=await content.evaluate(node=>node.scrollTop);
+   await page.locator('[data-phone-number="homePhone"]').click();assert.equal(await content.evaluate(node=>node.scrollTop),savedTop,'Changing number keeps scroll');
+   const visibleRow=page.locator('.phone-book-row').nth(8);await visibleRow.scrollIntoViewIfNeeded();const beforeDetailTop=await content.evaluate(node=>node.scrollTop);await visibleRow.locator('button').click();
+   await page.locator('.phone-book-details').waitFor();
+   assert.equal(await page.locator('.phone-book-details a[href^="tel:"]').count(),3,'Details show all three numbers');
+   assert.equal(await page.locator('.phone-book-details a[href^="mailto:"]').count(),2);
+   for(const label of ['Husband','Wife','Home phone','Husband cell','Wife cell','Phase'])assert((await page.locator('[data-phone-detail]').innerText()).includes(label),label);
+   assert(!(await page.locator('[data-phone-detail]').innerText()).includes('Address Number'));
+   await page.locator('[data-phone-list-back]').click();assert.equal(await content.evaluate(node=>node.scrollTop),beforeDetailTop,'Returning restores the list scroll position');
+   assert(await visibleRow.locator('button').evaluate(node=>node===document.activeElement),'Returning restores the selected row focus');
+   await content.evaluate(node=>node.scrollTop=0);
+   await page.locator('.luach-info-dialog').screenshot({path:path.join(output,'phone-book-name-'+width+'.png')});
+   await page.locator('[data-phone-sort="address"]').click();
+   await page.locator('[data-phone-number="fatherCell"]').click();
+   await page.locator('.luach-info-dialog').screenshot({path:path.join(output,'phone-book-address-'+width+'.png')});
+   const search=page.locator('[data-phone-search]');await search.fill('293');await page.waitForFunction(()=>document.querySelectorAll('.phone-book-row').length===1);
+   assert((await page.locator('.phone-book-row').innerText()).includes('293 Sample Street'));
+   assert.equal(await page.locator('.phone-book-row a').getAttribute('href'),'tel:+17325550101');
+   await page.locator('.phone-book-row a').evaluate(node=>node.addEventListener('click',event=>event.preventDefault()));await page.locator('.phone-book-row a').click();
+   assert(!await page.locator('[data-phone-detail]').isVisible(),'Calling does not open full details');
+   await page.locator('.phone-book-row button').click();
+   await page.locator('.luach-info-dialog').screenshot({path:path.join(output,'phone-book-detail-'+width+'.png')});
+   await page.locator('[data-phone-list-back]').click();
+   assert.equal(await search.inputValue(),'293');assert.equal(await page.locator('[data-phone-sort="address"]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('[data-phone-number="fatherCell"]').getAttribute('aria-pressed'),'true');
+   assert.equal(reads.length,before,'Search, details and return use the same private snapshot');
    const overflow=await page.locator('.luach-info-dialog').evaluate(node=>node.scrollWidth>node.clientWidth+1);assert.equal(overflow,false);
-   await page.locator('.luach-info-dialog').screenshot({path:path.join(output,'phone-book-'+width+'.png')});
-   await search.fill('Nobody here');await page.getByText('No matches. Try another name or address.').waitFor();assert.equal(await page.locator('.phone-book-card').count(),0);
-   await search.fill('Sarah 293');await page.locator('.phone-book-card').waitFor();
-   await page.locator('[data-phone-back]').click();assert(await page.locator('[data-site-phone-book]').isVisible());assert.equal(await page.locator('.phone-book-card').count(),0,'Back clears private DOM');
+   const controlsOverflow=await page.locator('.phone-book-controls').evaluate(node=>node.scrollWidth>node.clientWidth+1);assert.equal(controlsOverflow,false,'Both toggle groups fit the phone width');
+   await search.fill('Nobody here');await page.getByText('No matches. Try another name or address.').waitFor();assert.equal(await page.locator('.phone-book-row').count(),0);
+   await search.fill('Sarah 293');await page.locator('.phone-book-row').waitFor();
+   await page.locator('[data-phone-back]').click();assert.equal(await page.locator('#luach-info-title').innerText(),'Info');assert(!(await page.locator('.luach-info-dialog').getAttribute('class')).includes('is-phone-book'));assert(await page.locator('[data-site-phone-book]').isVisible());assert.equal(await page.locator('.phone-book-row').count(),0,'Back clears private DOM');
    await page.keyboard.press('Escape');assert(await page.locator('[data-site-info]').evaluate(node=>node===document.activeElement));await context.close();
   }
   {
    const {context,page}=await setup(375,reader);assert(!await page.locator('[data-home-tools]').isVisible(),'A directory-only account has no extra tools row');
-   await openBook(page);assert.equal(await page.locator('[data-phone-admin]').innerText(),'');
+   await openBook(page);assert.equal(await page.locator('[data-phone-admin]').innerText(),'');await page.locator('.phone-book-row button').first().click();await page.locator('.phone-book-details').waitFor();
    await fixture.grant(reader,empty);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-   await page.getByText('Your account no longer has access to the phone book.').waitFor();assert.equal(await page.locator('.phone-book-card').count(),0);
+   await page.getByText('Your account no longer has access to the phone book.').waitFor();assert.equal(await page.locator('.phone-book-row').count(),0);assert.equal(await page.locator('.phone-book-details').count(),0,'Revocation also removes open full details');
    await page.locator('[data-phone-back]').click();await page.locator('.site-phone-book-entry').waitFor({state:'hidden'});await context.close();
   }
   {
    const {context,page}=await setup(375,fixture.viewer);await openInfo(page);assert(!await page.locator('[data-site-phone-book]').isVisible());
    await fixture.grant(fixture.viewer,{phoneBook:true});await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('[data-site-phone-book]').waitFor({state:'visible'});
-   await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-card').first().waitFor();
+   await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-row').first().waitFor();
    await fixture.call('/api/session','DELETE',null,fixture.viewer.token);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-   await page.getByText('Your session has ended. Sign in again.').waitFor();assert.equal(await page.locator('.phone-book-card').count(),0);await context.close();
+   await page.getByText('Your session has ended. Sign in again.').waitFor();assert.equal(await page.locator('.phone-book-row').count(),0);await context.close();
   }
   {
    const {context,page}=await setup(375,fixture.owner);await openBook(page);await page.getByText('Update phone book',{exact:true}).click();
@@ -74,12 +109,23 @@ const key='lakewood-commons-calendar-session-v1';
    await page.getByText('1 entry ready. Replacing will remove the previous entries.').waitFor();
    assert.equal((await fixture.call('/api/phone-book','GET',null,fixture.owner.token)).body.total,45,'Choosing a file does not save');
    await page.locator('[data-phone-save]').click();await page.getByText('Phone book updated.',{exact:true}).waitFor();
-   assert.equal(await page.locator('.phone-book-card').count(),1);assert((await page.locator('.phone-book-card').innerText()).includes('New Family'));assert(!(await page.locator('.phone-book-card').innerText()).includes('Do not import'));
+   assert.equal(await page.locator('.phone-book-row').count(),1);assert((await page.locator('.phone-book-row').innerText()).includes('New Family'));assert(!(await page.locator('.phone-book-row').innerText()).includes('Do not import'));
+   await context.close();
+  }
+  {
+   const latest=(await fixture.call('/api/phone-book','GET',null,fixture.owner.token)).body.revision;
+   const ranked=[{lastName:'Gotlieb',address:'1293 Sample Street'},{lastName:'XGottlieb',address:'2930 Sample Street'},{lastName:'Gottliebson',address:'900 Sample Street'},{lastName:'Gottlieb',address:'293 Sample Street'}];
+   assert.equal((await fixture.call('/api/phone-book','PUT',{rows:ranked,revision:latest},fixture.owner.token)).status,200);
+   const {context,page}=await setup(375,fixture.owner);await openBook(page);const search=page.locator('[data-phone-search]');
+   await search.fill('Gottlieb');
+   assert.deepEqual(await page.locator('.phone-book-row-main strong').allTextContents(),['Gottlieb','Gottliebson','XGottlieb','Gotlieb'],'Closest matches appear before partial and spelling matches');
+   await search.fill('Gottleib 293');assert.equal(await page.locator('.phone-book-row-main strong').first().innerText(),'Gottlieb');assert(!(await page.locator('.phone-book-results').innerText()).includes('900 Sample Street'),'Every term must match');
+   await search.fill('293');assert.equal(await page.locator('.phone-book-row-main strong').first().innerText(),'Gottlieb');
    await context.close();
   }
   {
    const {context,page}=await setup(375,null);await openInfo(page);assert(!await page.locator('[data-site-phone-book]').isVisible());assert(await page.getByRole('heading',{name:'Useful contacts'}).isVisible());await context.close();
   }
-  assert.deepEqual(errors,[]);console.log('PASS Info phone book at 320/375/1440px: passive entry, search 293, all A:M fields, call/email, paging, return/close, owner replacement preview, grant/revoke, expired session, guest isolation and no directory-only tools.');
+  assert.deepEqual(errors,[]);console.log('PASS Info phone book at 320/375/1440px: passive entry, continuous rows, name/address sort, three number choices, instant local search, full details, all numbers, call/email, return/close, owner replacement preview, grant/revoke, expired session, guest isolation and no directory-only tools.');
  }finally{await browser?.close();await fixture?.dispose();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

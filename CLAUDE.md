@@ -60,7 +60,20 @@ Info also has a separate private Phone book for the owner and accounts explicitl
 `phoneBook` in People & access. This is reading access and must not show My tools by
 itself. Keep Useful contacts public and unchanged. Phone book searches match partial
 names, addresses and phone digits, including an address fragment such as `293`. Show
-all supplied columns A:M, with labeled home/cell/text/email fields and tap-to-call links.
+all supplied columns A:M in contact details, with labeled home/cell/text/email fields
+and tap-to-call links. Omit the redundant Address Number field from the interface;
+use the full address. The main view is a compact continuous list, with Name/Address
+sorting at the top left and Home/Husband/Wife number selection at the top right.
+The selected name/address is on the left, the other in small text above the selected
+phone number on the right. Missing numbers say Not listed without substituting a
+different person's number. Selecting a row opens all its information and all three
+numbers. Returning preserves the list's search, controls and scroll position. Load
+the authorized snapshot once with a bounded limit so searching and both controls
+work immediately in memory. Do not add Show more pagination or store contacts locally.
+Search orders exact name/address matches first, then word prefixes, substrings and
+nearby name/street spellings, including adjacent swapped letters. Require every query
+term to match and do not approximate numeric address or telephone digits. Use the
+chosen Name/Address order to break equal relevance scores.
 Only the owner can replace entries, with an explicit preview and revision check.
 Server-side session and grant checks protect every search, page and replacement. Use
 no-store responses; never put records in browser storage, bundles or public data files.

@@ -14,6 +14,9 @@ async function verify(){
   assert.equal((await call('/api/phone-book','GET',null,'a'.repeat(64))).status,401);
   const imported=await call('/api/phone-book','PUT',{rows,revision:0},owner.token);assert.equal(imported.status,200);assert.equal(imported.body.total,85);
   const reader=await f.invite('PhoneReader',{phoneBook:true}), manager=await f.invite('CalendarManager',{calendar:true});
+  assert.equal((await call('/api/phone-book?limit=2000','GET',null,reader.token)).body.rows.length,85,'The continuous list loads its authorized snapshot in one request');
+  for(const limit of ['0','-1','2001','1.5','1e3'])assert.equal((await call('/api/phone-book?limit='+limit,'GET',null,reader.token)).status,400,'Invalid page limit');
+  assert.equal((await call('/api/phone-book?limit=2000','GET',null,viewer.token)).status,403,'A full snapshot still requires a directory grant');
   assert.equal((await call('/api/phone-book','GET',null,manager.token)).status,403,'Calendar management does not include directory');
   assert.equal((await call('/api/access','GET',null,reader.token)).status,403,'Directory does not include account management');
   assert.equal((await call('/api/announcements','POST',{id:'blocked-directory-test',text:'No posting'},reader.token)).status,403);
