@@ -1,7 +1,9 @@
 import { phoneBookRows, phoneBookMatches, phoneBookNameAddressMatch, phoneBookSort } from '../../js/phone-book.js';
+import { colesWayPhase } from '../../js/phone-book-phases.js';
 
 const metaKey = 'phone-book:meta';
 const chunkSize = 10;
+export const PHONE_BOOK_PHASE_ASSIGNMENT = 'phone-book:coles-way-phases-v1';
 const bytes = value => Uint8Array.from(atob(value),char => char.charCodeAt(0));
 const base64 = value => btoa(String.fromCharCode(...new Uint8Array(value)));
 const fail = (message,status=400) => { throw Object.assign(new Error(message),{status}); };
@@ -42,6 +44,33 @@ export async function replacePhoneBook(storage, input) {
     if (old) for(let i=0;i<old.chunks;i++) await tx.delete('phone-book:rows:' + old.generation + ':' + i);
   });
   return {total:next.total,revision:next.revision,updatedAt:next.updatedAt};
+}
+
+// One authorized assignment to records already present. Never create or normalize contacts.
+export async function assignExistingPhoneBookPhases(storage) {
+  const complete = await storage.get(PHONE_BOOK_PHASE_ASSIGNMENT);
+  if (complete) return complete;
+  const meta = await storage.get(metaKey); if (!meta) return null;
+  const changes = []; let examined = 0, updated = 0;
+  for(let i=0;i<meta.chunks;i++) {
+    const key = 'phone-book:rows:' + meta.generation + ':' + i, rows = await storage.get(key);
+    if (!Array.isArray(rows)) throw Error('The stored phone book is incomplete.');
+    examined += rows.length; let changed = false;
+    const next = rows.map(row => {
+      const phase = colesWayPhase(row.address);
+      if (phase === null || row.phase === phase) return row;
+      changed = true; updated++; return {...row,phase};
+    });
+    if (changed) changes.push([key,next]);
+  }
+  if (examined !== meta.total) throw Error('The stored phone book is incomplete.');
+  const receipt = {version:1,updated,at:new Date().toISOString()};
+  await storage.transaction(async tx => {
+    for(const [key,rows] of changes) await tx.put(key,rows);
+    if (updated) await tx.put(metaKey,{...meta,revision:meta.revision+1,updatedAt:receipt.at});
+    await tx.put(PHONE_BOOK_PHASE_ASSIGNMENT,receipt);
+  });
+  return receipt;
 }
 
 export async function readPhoneBook(storage, params) {

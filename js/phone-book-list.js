@@ -1,4 +1,5 @@
 import { phoneBookSort } from './phone-book.js';
+import { phoneBookPhaseMatches } from './phone-book-phases.js';
 
 export const PHONE_BOOK_NUMBERS = [
   {key:'homePhone',label:'Home'}, {key:'fatherCell',label:'Husband'}, {key:'motherCell',label:'Wife'},
@@ -55,8 +56,8 @@ export function phoneBookSearchScore(row,query) {
   return 1 + total / terms.length;
 }
 
-export function phoneBookListRows(records,{sort='name',query=''}={}) {
-  return records.map((row,index) => ({row,index,score:phoneBookSearchScore(row,query)})).filter(item => item.score !== null).sort((a,b) => {
+export function phoneBookListRows(records,{sort='name',query='',phase=''}={}) {
+  return records.map((row,index) => ({row,index})).filter(({row}) => phoneBookPhaseMatches(row,phase)).map(item => ({...item,score:phoneBookSearchScore(item.row,query)})).filter(item => item.score !== null).sort((a,b) => {
     const match = a.score - b.score;
     if (match) return match;
     if (sort === 'address') {

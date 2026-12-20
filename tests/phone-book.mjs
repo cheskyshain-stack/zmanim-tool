@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PHONE_BOOK_FIELDS, phoneBookFromSheet, phoneBookRows, phoneBookMatches, phoneBookPhoneLabel, phoneBookTelephone } from '../js/phone-book.js';
 import { accountPermissions, validatedAccountPermissions } from '../js/account-permissions.js';
-import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook } from '../worker/calendar/phone-book.js';
+import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook, assignExistingPhoneBookPhases, PHONE_BOOK_PHASE_ASSIGNMENT } from '../worker/calendar/phone-book.js';
 import { phoneBookReadSpreadsheet } from '../js/phone-book-import.js';
 import { createRequire } from 'node:module';
 import { phoneBookListRows, phoneBookSearchScore } from '../js/phone-book-list.js';
+import { PHONE_BOOK_PHASES, colesWayPhase } from '../js/phone-book-phases.js';
 
 const entry = {lastName:'Example',fatherName:'David',motherName:'Sarah',phase:'2',address:'293 Coles Way',addressNumber:293,homePhone:7325550100,fatherCell:'732-555-0101',fatherText:'yes',motherCell:'732-555-0102',motherText:'no',fatherEmail:'father@example.test',motherEmail:'mother@example.test'};
 const store = () => {
@@ -13,6 +14,39 @@ const store = () => {
   const storage = {async get(k){return structuredClone(map.get(k));},async put(k,v){map.set(k,structuredClone(v));},async delete(k){map.delete(k);},async transaction(f){return f(storage);}};
   return storage;
 };
+test('Coles Way phases use all 17 specified ranges and leave gaps and other streets alone',() => {
+  const ranges=[[1,21],[22,43],[46,67],[68,89],[90,148],[149,170],[175,194],[195,204],[215,246],[247,262],[263,278],[279,298],[299,316],[317,346],[348,374],[375,390],[391,412]];
+  assert.equal(PHONE_BOOK_PHASES.length,17);
+  for(const [index,[from,to]] of ranges.entries()) for(const house of [from,to]) assert.equal(colesWayPhase(house+' Coles Way'),String(index+1),String(house));
+  for(const house of [0,44,45,171,172,173,174,205,214,347,413]) assert.equal(colesWayPhase(house+' Coles Way'),null,String(house));
+  for(const address of ['293 Other Street','293 North Coles Way','293 Coles Way Extension','293 Coles Waynes','293-295 Coles Way','']) assert.equal(colesWayPhase(address),null,address);
+  for(const address of [' 293 COLES Way ','293 Coles Way Apt 2','293 Coles Way #2','293 Coles Way, Lakewood NJ','293 Coles Way.']) assert.equal(colesWayPhase(address),'12',address);
+});
+test('phase assignment changes only existing matched phase values, preserves every other field and runs once',async () => {
+  const storage=store();assert.equal(await assignExistingPhoneBookPhases(storage),null);assert.equal(await storage.get(PHONE_BOOK_PHASE_ASSIGNMENT),undefined);
+  const rows=[{...entry,lastName:'Matched',phase:'old',addressNumber:'999'},{...entry,lastName:'Gap',address:'44 Coles Way',phase:'keep gap'},{...entry,lastName:'Other',address:'293 Other Street',phase:'keep other'},{...entry,lastName:'Missing',address:'',phase:'keep missing'},{...entry,lastName:'Correct',address:'22 Coles Way',phase:'2'}];
+  await replacePhoneBook(storage,{rows,revision:0});
+  const before=await readPhoneBook(storage,new URLSearchParams()), oldMeta=await storage.get('phone-book:meta');
+  const receipt=await assignExistingPhoneBookPhases(storage);assert.equal(receipt.updated,1);assert.equal(receipt.version,1);
+  const after=await readPhoneBook(storage,new URLSearchParams());assert.equal(after.total,before.total);assert.equal(after.revision,before.revision+1);
+  assert.deepEqual(after.rows,before.rows.map(row=>row.lastName==='Matched'?{...row,phase:'12'}:row),'No contact, field or row order is changed except the matched phase');
+  assert.equal((await storage.get('phone-book:meta')).generation,oldMeta.generation);
+  assert.deepEqual(await assignExistingPhoneBookPhases(storage),receipt);assert.deepEqual(await readPhoneBook(storage,new URLSearchParams()),after);
+  await replacePhoneBook(storage,{rows:[{...entry,phase:'manual'}],revision:after.revision});
+  await assignExistingPhoneBookPhases(storage);assert.equal((await readPhoneBook(storage,new URLSearchParams())).rows[0].phase,'manual','Later owner replacements are not overwritten');
+  const unchanged=store();await replacePhoneBook(unchanged,{rows:[{...entry,phase:'12'}],revision:0});const unchangedMeta=await unchanged.get('phone-book:meta');
+  assert.equal((await assignExistingPhoneBookPhases(unchanged)).updated,0);assert.deepEqual(await unchanged.get('phone-book:meta'),unchangedMeta,'Already-correct phases do not change the revision or timestamp');
+});
+test('phase filtering combines with closest-match search, sorting and stable detail indices',() => {
+  const rows=[{lastName:'Zebra',address:'293 Coles Way',phase:'12'},{lastName:'Alpha',address:'294 Coles Way',phase:'12'},{lastName:'Other',address:'1 Coles Way',phase:'1'},{lastName:'Unassigned',phase:''}];
+  assert.deepEqual(phoneBookListRows(rows,{phase:'12'}).map(item=>item.index),[1,0]);
+  assert.deepEqual(phoneBookListRows(rows,{phase:'12',sort:'address'}).map(item=>item.index),[0,1]);
+  assert.deepEqual(phoneBookListRows(rows,{phase:'12',query:'293'}).map(item=>item.index),[0]);
+  assert.equal(phoneBookListRows(rows,{phase:'1',query:'293'}).length,0);
+  assert.deepEqual(phoneBookListRows(rows,{phase:'1'}).map(item=>item.index),[2],'Phase 1 never includes Phase 12');
+  assert.deepEqual(phoneBookListRows(rows,{phase:'unassigned'}).map(item=>item.index),[3]);
+  assert.equal(phoneBookListRows(rows).length,4);
+});
 test('imports A through M, ignores later columns and blank rows, preserves every requested field',() => {
   const header = PHONE_BOOK_FIELDS.map(([,label]) => label);
   const row = PHONE_BOOK_FIELDS.map(([key]) => entry[key]);

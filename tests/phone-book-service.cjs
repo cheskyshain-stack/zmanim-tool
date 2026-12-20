@@ -39,6 +39,18 @@ async function verify(){
   assert.equal((await call('/api/phone-book','GET',null,reader.token)).status,200,'An older client preserves the directory grant');
   await f.grant(reader,empty);assert.equal((await call('/api/phone-book','GET',null,reader.token)).status,403,'Revocation applies to an existing session immediately');
   const raw=await f.backend.dispatchFetch((await f.backend.ready).origin+'/api/phone-book',{headers:{Origin:'http://127.0.0.1:8996',Authorization:'Bearer '+owner.token}});assert.equal(raw.headers.get('Cache-Control'),'no-store');
+  const beforeMigration=[{...rows[0],lastName:'Coles21',address:'21 Coles Way',phase:'old'},{...rows[0],lastName:'Coles22',address:'22 Coles Way',phase:'old',addressNumber:'999'},{...rows[0],lastName:'Gap',address:'44 Coles Way',phase:'keep gap'},{...rows[0],lastName:'Other',address:'22 Other Street',phase:'keep other'}];
+  assert.equal((await call('/api/phone-book','PUT',{rows:beforeMigration,revision:2},owner.token)).status,200);
+  await f.configure({CALENDAR_MESSAGE_IMPORT_ENABLED:'false',CALENDAR_REMINDERS_ENABLED:'false',GOOGLE_CALENDAR_ENABLED:'false',PHONE_BOOK_PHASE_TEST:'first'});
+  assert.equal((await call('/api/info')).body.phoneBookPhaseVersion,1,'The deployed service confirms completion without exposing contacts');
+  const assigned=(await call('/api/phone-book?limit=2000','GET',null,owner.token)).body;
+  assert.equal(assigned.total,4,'No addresses are created');assert.equal(assigned.revision,4);
+  for(const before of beforeMigration){const actual=assigned.rows.find(row=>row.lastName===before.lastName);assert.deepEqual(actual,{...before,phase:before.lastName==='Coles21'?'1':before.lastName==='Coles22'?'2':before.phase},'Only phase values for eligible existing Coles Way addresses change');}
+  assert.equal((await call('/api/phone-book','GET',null,reader.token)).status,403,'Migration does not grant access');
+  assert.equal((await call('/api/session','GET',null,owner.token)).status,200,'Migration preserves the current login');
+  assert.equal((await call('/api/phone-book','PUT',{rows:[{...beforeMigration[0],phase:'manual later edit'}],revision:4},owner.token)).status,200);
+  await f.configure({CALENDAR_MESSAGE_IMPORT_ENABLED:'false',CALENDAR_REMINDERS_ENABLED:'false',GOOGLE_CALENDAR_ENABLED:'false',PHONE_BOOK_PHASE_TEST:'second'});
+  assert.equal((await call('/api/phone-book','GET',null,owner.token)).body.rows[0].phase,'manual later edit','Restart never reapplies the assignment');
   await call('/api/session','DELETE',null,owner.token);assert.equal((await call('/api/phone-book','GET',null,owner.token)).status,401);
   console.log('PASS private phone book: owner import, columns A:M, independent grant, name/address fragments, paging, conflicts, no-store, same-session revocation and sign-out.');
  }finally{await f.dispose();}

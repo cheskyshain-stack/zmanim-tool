@@ -78,6 +78,15 @@ Search orders exact name/address matches first, then word prefixes, substrings a
 nearby name/street spellings, including adjacent swapped letters. Require every query
 term to match and do not approximate numeric address or telephone digits. Use the
 chosen Name/Address order to break equal relevance scores.
+The phone book has an All phases dropdown with Phases 1 through 17 and No phase.
+Combine it with search, both sorting modes and the selected phone number in memory;
+returning from contact details preserves the phase choice. The exact Coles Way house
+ranges live in js/phone-book-phases.js. A single durable migration, after initial
+seeding, applies them only to existing matching addresses, updating only phase values.
+Leave omitted house-number gaps, other streets and all other fields unchanged. Read
+the full address rather than the legacy address-number field. The atomic receipt and
+revision update prevent reapplying it to later owner edits or replacements. Public
+readiness exposes only the completed migration version, never names or addresses.
 Only the owner can replace entries, with an explicit preview and revision check.
 Server-side session and grant checks protect every search, page and replacement. Use
 no-store responses; never put records in browser storage, bundles or public data files.
