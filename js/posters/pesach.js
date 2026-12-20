@@ -623,7 +623,7 @@ export function buildPesachPoster(year, settings) {
     // the afteryk entry in ui/posters-view.js). Either fixed shape works; folding the new
     // block's days in here unchecked repeats the same bug a third time.
     span: { from: bedikaOn, to: day(PS_ACHRON) },
-    blocks: blocks.map(({ at, ...b }) => b),
+    blocks: blocks.map(({ at, ...b }) => ({ ...b, serial: at })),
     minyanim: M.out,
     zmanim: M.zmanim,
     legend: [

@@ -2772,6 +2772,11 @@ function sofZmanTfilaGRA(date, settings) {
   return fromStartOfDay(sunriseElev(date, settings), solarNoon(date, settings), sunsetElev(date, settings), 1 / 3, 1 / 1.5, settings.useAstronomicalChatzos);
 }
 
+// Fourth proportional hour of the same MGA day used for Shema.
+function sofZmanTfilaMGA72(date, settings) {
+  return fromStartOfDay(alos72(date, settings), solarNoon(date, settings), tzais72(date, settings), 1 / 3, 1 / 1.5, settings.useAstronomicalChatzos);
+}
+
 // ==== chanukah-mincha.js ====
 /** The new downstairs minyan begins with Chanukah 5787. Keep older schedules intact.
  * Friday includes the first candle's afternoon when 25 Kislev falls on Shabbos. */
@@ -7209,7 +7214,7 @@ function buildPesachPoster(year, settings) {
     // the afteryk entry in ui/posters-view.js). Either fixed shape works; folding the new
     // block's days in here unchecked repeats the same bug a third time.
     span: { from: bedikaOn, to: day(PS_ACHRON) },
-    blocks: blocks.map(({ at, ...b }) => b),
+    blocks: blocks.map(({ at, ...b }) => ({ ...b, serial: at })),
     minyanim: M.out,
     zmanim: M.zmanim,
     legend: [
@@ -9885,7 +9890,11 @@ function minyanimForDay(serial, state, settings) {
      for which days are taken over. */
   const special = specialMinyanim(serial, settings);
   if (special.length) return special;
+  return chartMinyanimForDay(serial, state, settings);
+}
 
+/** The chart's own services, including a chosen Friday/Shabbos column subset. */
+function chartMinyanimForDay(serial, state, settings, { onlyColumns = null, includeFridayMorning = true } = {}) {
   const dow = excelWeekday(serial);
   const found = entryForDay(serial, state);
   if (!found) return [];
@@ -9903,6 +9912,7 @@ function minyanimForDay(serial, state, settings) {
     // there its column I is a פלג מנחה rather than the ערב שבת one.
     const cells = columns === KAYITZ_COLUMNS ? SEASON_CELLS.kayitz : SEASON_CELLS.choref;
     for (const column of columns) {
+      if (onlyColumns && !onlyColumns.includes(column.key)) continue;
       const cell = cells[column.key];
       if (!cell || cell.day !== dow) continue;
       const name = nameFromHeader(column.header);
@@ -9925,7 +9935,7 @@ function minyanimForDay(serial, state, settings) {
     // Adding it is not an assumption about the schedule. שחרית is one fixed list, the same
     // every weekday, which is exactly why the chart prints it once as a merged cell rather
     // than working it out day by day.
-    if (dow === FRIDAY) {
+    if (dow === FRIDAY && includeFridayMorning) {
       const name = nameFromHeader(WEEKDAY_COLUMNS.find((c) => c.key === 'E').header);
       // Through the סליחות season the morning is the sheet's, not the chart's: see below.
       const morning = specialShacharis(serial, settings);
@@ -22359,14 +22369,7 @@ function onePageRows(r) {
  *  right to left, so the first block is at the top right, which is where a Hebrew page starts.
  *
  *  Nothing is dropped to make it fit: see fitOnePage, which sets the type instead. */
-function renderOnePagePoster(built, settings, { halfLetter = false, asaraShacharis = 'compact' } = {}) {
-  if (built.items?.length === 1 && built.items[0].key === 'talumatar') {
-    return renderTalUmatarPoster(built.items[0].poster, settings, { modern: true });
-  }
-  if (halfLetter && built.items?.length === 1 && HALF_PAGE_POSTERS.has(built.items[0].key)) {
-    const item = built.items[0];
-    return renderHalfSchedulePoster(item.poster, item.key, settings, { asaraShacharis });
-  }
+function onePageSections(built) {
   /* עשי"ת as a block of its own, after the last of the two days it runs between.
    *
    * On the סליחות sheet it is a line among the rest, being a stretch of ordinary mornings
@@ -22422,6 +22425,47 @@ function renderOnePagePoster(built, settings, { halfLetter = false, asaraShachar
     // what is said at those mornings, which is the same word the סליחות sheet is titled with.
     if (moved.length && index === aseresAfter) pushMoved();
   }
+  return sections;
+}
+
+/** Only fields printed on a schedule page belong in a display projection. */
+function publicSections(sections) {
+  const publicTime = time => ({text:String(time.text ?? ''),underlined:Boolean(time.underlined),mark:String(time.mark ?? ''),...(time.name ? {name:String(time.name)} : {})});
+  const publicRow = row => {
+    const result = {label:String(row.label ?? ''),times:(row.times || []).map(publicTime)};
+    for (const name of ['note','sub','sep']) if (row[name] != null) result[name] = String(row[name]);
+    for (const name of ['wrap','ltrLabel','keepUp']) if (row[name]) result[name] = true;
+    if (row.extra) result.extra = {label:String(row.extra.label ?? ''),times:(row.extra.times || []).map(publicTime)};
+    return result;
+  };
+  return sections.map(section => ({title:String(section.title ?? ''),rows:section.rows.map(publicRow)}));
+}
+
+/** The same dated poster sections used by the private shul screen. */
+function publicPosterSections(sourceKey, poster) {
+  const key = ({rh:'roshhashana',yk:'yomkippur',gedalia:'tzomgedalia'})[sourceKey] || sourceKey;
+  const cut = ONEPAGE_SECTIONS[key];
+  return cut && poster ? publicSections(cut(poster)) : [];
+}
+
+function publicOccasionSheet(state, settings, year, group = POSTER_GROUP_DEFAULT) {
+  const built = buildEveryPoster(state, settings, year, {combined:false,group}).poster;
+  if (!built) return null;
+  return {title:String(built.title || ONEPAGE_TEXT.title),year:Number(built.hebrewYear),
+    span:{from:Number(built.span.from),to:Number(built.span.to)},sections:publicSections(onePageSections(built))};
+}
+
+function renderOnePagePoster(built, settings, { halfLetter = false, asaraShacharis = 'compact' } = {}) {
+  if (built.items?.length === 1 && built.items[0].key === 'talumatar') {
+    return renderTalUmatarPoster(built.items[0].poster, settings, { modern: true });
+  }
+  if (halfLetter && built.items?.length === 1 && HALF_PAGE_POSTERS.has(built.items[0].key)) {
+    const item = built.items[0];
+    return renderHalfSchedulePoster(item.poster, item.key, settings, { asaraShacharis });
+  }
+  const sections = onePageSections(built);
+  const own = built.own === true && Array.isArray(built.sections);
+  const items = own ? [] : built.items;
   /* One key at the foot for the whole sheet, gathered off the sheets it is made of.
      Not simply the distinct lines: a poster naming both marks writes "*בעזרת נשים
      **באולם השמחות" and one using only the first writes "*בעזרת נשים", which are two
@@ -28494,7 +28538,7 @@ function renderWebsitePreview(container) {
 }
 
 // ==== namespace shims for `import * as X` ====
-const Z = { sunrise, sunset, sunriseElev, sunsetElev, solarNoon, dstLocal, minchaGedola, minchaGedola30MinAfterChatzos, minchaGedolaLechumra, minchaGedolaMGA16_1, minchaKetana, samuchLeminchaKetana, plagHamincha, plagHaminchaCustom, sofZmanShmaGRA, sofZmanShmaMGA72, sofZmanTfilaGRA, alos16_1, misheyakir10_2, tzais50, tzais60, tzais72, tzaisGeonim8_5, tzais16_1, alos72 };
+const Z = { sunrise, sunset, sunriseElev, sunsetElev, solarNoon, dstLocal, minchaGedola, minchaGedola30MinAfterChatzos, minchaGedolaLechumra, minchaGedolaMGA16_1, minchaKetana, samuchLeminchaKetana, plagHamincha, plagHaminchaCustom, sofZmanShmaGRA, sofZmanShmaMGA72, sofZmanTfilaGRA, sofZmanTfilaMGA72, alos16_1, misheyakir10_2, tzais50, tzais60, tzais72, tzaisGeonim8_5, tzais16_1, alos72 };
 
 // ==== app.js ====
 import './account-presence.js';
