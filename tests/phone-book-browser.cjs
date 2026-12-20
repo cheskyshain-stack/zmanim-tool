@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const {createAccountFixture,empty}=require('./account-permissions-service.cjs');
 const key='lakewood-commons-calendar-session-v1';
 (async()=>{
- const root=path.resolve(__dirname,'../dist'),output='/workspace/artifacts/phone-book-phases/browser';fs.mkdirSync(output,{recursive:true});
+ const root=path.resolve(__dirname,'../dist'),output='/workspace/artifacts/six-phone-book-phases/browser';fs.mkdirSync(output,{recursive:true});
  let fixture,browser;
  const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
@@ -17,7 +17,7 @@ const key='lakewood-commons-calendar-session-v1';
  try{
   fixture=await createAccountFixture(origin);fixture.endpoint=(await fixture.backend.ready).origin;
   const entries=Array.from({length:45},(_,i)=>({lastName:'Example '+String(i).padStart(2,'0'),fatherName:'David',motherName:'Sarah',address:(337-i)+' Sample Street',addressNumber:String(337-i),homePhone:'7325550100',fatherCell:'732-555-0101',fatherText:'yes',motherCell:'732-555-0102',motherText:'no',fatherEmail:'father@example.test',motherEmail:'mother@example.test',phase:'2'}));
-  entries.forEach((row,index)=>{row.phase=index<15?'1':index<30?'2':index<44?'17':'';});
+  entries.forEach((row,index)=>{row.phase=index<15?'1':index<30?'2':index<43?'6':index===43?'17':'';});
   entries[1].fatherText='';entries[2].motherText='';
   entries[3].motherCell='';entries[4].homePhone=entries[4].fatherCell;
   entries[5].motherCell=entries[5].fatherCell;
@@ -54,13 +54,13 @@ const key='lakewood-commons-calendar-session-v1';
    const before=reads.length;
    {
     const phase=page.locator('[data-phone-phase]'), phaseSearch=page.locator('[data-phone-search]');
-    assert.equal(await phase.locator('option').count(),19);
+    assert.deepEqual(await phase.locator('option').allTextContents(),['All phases','Phase 1','Phase 2','Phase 3','Phase 4','Phase 5','Phase 6','No phase']);
     await phase.selectOption('1');assert.equal(await page.locator('.phone-book-row').count(),15);
     await phaseSearch.fill('Example 08');assert.equal(await page.locator('.phone-book-row').count(),1);
     await page.locator('.phone-book-row button').click();await page.locator('.phone-book-details').waitFor();await page.locator('[data-phone-list-back]').click();
     assert.equal(await phase.inputValue(),'1');assert.equal(await phaseSearch.inputValue(),'Example 08');
-    await phaseSearch.fill('');await phase.selectOption('17');assert.equal(await page.locator('.phone-book-row').count(),14);
-    await phase.selectOption('unassigned');assert.equal(await page.locator('.phone-book-row').count(),1);assert.equal(await page.locator('.phone-book-row-main strong').innerText(),'Example 44');
+    await phaseSearch.fill('');await phase.selectOption('6');assert.equal(await page.locator('.phone-book-row').count(),13);
+    await phase.selectOption('unassigned');assert.equal(await page.locator('.phone-book-row').count(),2);assert.deepEqual(await page.locator('.phone-book-row-main strong').allTextContents(),['Example 43','Example 44']);await page.locator('.phone-book-row button').first().click();assert(!(await page.locator('[data-phone-detail]').innerText()).includes('Phase'),'Archived 17 is not presented as an active phase');await page.locator('[data-phone-list-back]').click();
     await phase.selectOption('');assert.equal(await page.locator('.phone-book-row').count(),45);
     assert.equal(reads.length,before,'Phase filtering and combined search never refetch contacts');
    }

@@ -2,7 +2,7 @@ import { calendarConfig, calendarRequest, calendarSession, rememberedCalendarSes
 import { hasAccountPermission } from './account-permissions.js';
 import { PHONE_BOOK_FIELDS, phoneBookTelephone, phoneBookPhoneLabel } from './phone-book.js';
 import { PHONE_BOOK_NUMBERS, phoneBookName, phoneBookNames, phoneBookListRows } from './phone-book-list.js';
-import { PHONE_BOOK_PHASES } from './phone-book-phases.js';
+import { PHONE_BOOK_PHASES, activePhoneBookPhase } from './phone-book-phases.js';
 import { escText, escAttr } from './util.js';
 
 // Passive Info checks never pin a saved account or download the directory.
@@ -58,7 +58,7 @@ function rowHtml(row,index,sort,number) {
 
 function detailHtml(row) {
   const labels = {fatherName:'Husband',motherName:'Wife',homePhone:'Home phone',fatherCell:'Husband cell',motherCell:'Wife cell',fatherEmail:'Husband email',motherEmail:'Wife email'};
-  const fields = PHONE_BOOK_FIELDS.filter(([key]) => !['lastName','address','addressNumber','fatherText','motherText'].includes(key) && (row[key] || PHONE_BOOK_NUMBERS.some(item => item.key === key)));
+  const fields = PHONE_BOOK_FIELDS.filter(([key]) => !['lastName','address','addressNumber','fatherText','motherText'].includes(key) && (key !== 'phase' || activePhoneBookPhase(row)) && (row[key] || PHONE_BOOK_NUMBERS.some(item => item.key === key)));
   return `<button type="button" data-phone-list-back>‹ Phone book</button><div class="phone-book-detail-heading"><h3 tabindex="-1">${escText(phoneBookName(row))}</h3>${row.address ? `<p>${escText(row.address)}</p>` : ''}</div><dl class="phone-book-details">${fields.map(([key,label]) => `<div><dt>${escText(labels[key] || label)}</dt><dd>${row[key] ? valueHtml(key,row[key],row) : '<span class="phone-book-empty">Not listed</span>'}</dd></div>`).join('')}</dl>`;
 }
 
