@@ -2214,14 +2214,7 @@ function onePageRows(r) {
  *  right to left, so the first block is at the top right, which is where a Hebrew page starts.
  *
  *  Nothing is dropped to make it fit: see fitOnePage, which sets the type instead. */
-function renderOnePagePoster(built, settings, { halfLetter = false, asaraShacharis = 'compact' } = {}) {
-  if (built.items?.length === 1 && built.items[0].key === 'talumatar') {
-    return renderTalUmatarPoster(built.items[0].poster, settings, { modern: true });
-  }
-  if (halfLetter && built.items?.length === 1 && HALF_PAGE_POSTERS.has(built.items[0].key)) {
-    const item = built.items[0];
-    return renderHalfSchedulePoster(item.poster, item.key, settings, { asaraShacharis });
-  }
+function onePageSections(built) {
   /* עשי"ת as a block of its own, after the last of the two days it runs between.
    *
    * On the סליחות sheet it is a line among the rest, being a stretch of ordinary mornings
@@ -2277,6 +2270,47 @@ function renderOnePagePoster(built, settings, { halfLetter = false, asaraShachar
     // what is said at those mornings, which is the same word the סליחות sheet is titled with.
     if (moved.length && index === aseresAfter) pushMoved();
   }
+  return sections;
+}
+
+/** Only fields printed on a schedule page belong in a display projection. */
+function publicSections(sections) {
+  const publicTime = time => ({text:String(time.text ?? ''),underlined:Boolean(time.underlined),mark:String(time.mark ?? ''),...(time.name ? {name:String(time.name)} : {})});
+  const publicRow = row => {
+    const result = {label:String(row.label ?? ''),times:(row.times || []).map(publicTime)};
+    for (const name of ['note','sub','sep']) if (row[name] != null) result[name] = String(row[name]);
+    for (const name of ['wrap','ltrLabel','keepUp']) if (row[name]) result[name] = true;
+    if (row.extra) result.extra = {label:String(row.extra.label ?? ''),times:(row.extra.times || []).map(publicTime)};
+    return result;
+  };
+  return sections.map(section => ({title:String(section.title ?? ''),rows:section.rows.map(publicRow)}));
+}
+
+/** The same dated poster sections used by the private shul screen. */
+export function publicPosterSections(sourceKey, poster) {
+  const key = ({rh:'roshhashana',yk:'yomkippur',gedalia:'tzomgedalia'})[sourceKey] || sourceKey;
+  const cut = ONEPAGE_SECTIONS[key];
+  return cut && poster ? publicSections(cut(poster)) : [];
+}
+
+export function publicOccasionSheet(state, settings, year, group = POSTER_GROUP_DEFAULT) {
+  const built = buildEveryPoster(state, settings, year, {combined:false,group}).poster;
+  if (!built) return null;
+  return {title:String(built.title || ONEPAGE_TEXT.title),year:Number(built.hebrewYear),
+    span:{from:Number(built.span.from),to:Number(built.span.to)},sections:publicSections(onePageSections(built))};
+}
+
+export function renderOnePagePoster(built, settings, { halfLetter = false, asaraShacharis = 'compact' } = {}) {
+  if (built.items?.length === 1 && built.items[0].key === 'talumatar') {
+    return renderTalUmatarPoster(built.items[0].poster, settings, { modern: true });
+  }
+  if (halfLetter && built.items?.length === 1 && HALF_PAGE_POSTERS.has(built.items[0].key)) {
+    const item = built.items[0];
+    return renderHalfSchedulePoster(item.poster, item.key, settings, { asaraShacharis });
+  }
+  const sections = onePageSections(built);
+  const own = built.own === true && Array.isArray(built.sections);
+  const items = own ? [] : built.items;
   /* One key at the foot for the whole sheet, gathered off the sheets it is made of.
      Not simply the distinct lines: a poster naming both marks writes "*בעזרת נשים
      **באולם השמחות" and one using only the first writes "*בעזרת נשים", which are two

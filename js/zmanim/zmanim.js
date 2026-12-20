@@ -112,3 +112,8 @@ export function sofZmanShmaMGA72(date, settings) {
 export function sofZmanTfilaGRA(date, settings) {
   return fromStartOfDay(sunriseElev(date, settings), solarNoon(date, settings), sunsetElev(date, settings), 1 / 3, 1 / 1.5, settings.useAstronomicalChatzos);
 }
+
+// Fourth proportional hour of the same MGA day used for Shema.
+export function sofZmanTfilaMGA72(date, settings) {
+  return fromStartOfDay(alos72(date, settings), solarNoon(date, settings), tzais72(date, settings), 1 / 3, 1 / 1.5, settings.useAstronomicalChatzos);
+}
