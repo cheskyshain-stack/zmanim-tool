@@ -9,6 +9,7 @@ const ACCOUNT_PERMISSIONS = [
   { key: 'yahrzeits', label: 'Yahrzeit Calendar', description: 'Manage members and their yahrzeit dates.' },
   { key: 'tvView', label: 'View shul screen', description: 'See the shared shul screen.' },
   { key: 'tv', label: 'Manage shul screen', description: 'Edit and control the shul screen. Includes viewing.' },
+  { key: 'phoneBook', label: 'View phone book', description: 'Search names, addresses and contact details in Info.' },
 ];
 
 function accountPermissions(user) {
@@ -30,9 +31,9 @@ function validatedAccountPermissions(value, previous = {}) {
   const keys = ACCOUNT_PERMISSIONS.map(item => item.key);
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).some(key => !keys.includes(key))
-    || keys.some(key => ['tvView','lectures'].includes(key) && value[key] === undefined ? false : typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });
+    || keys.some(key => ['tvView','lectures','phoneBook'].includes(key) && value[key] === undefined ? false : typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });
   const previousView = previous.tv && !value.tv ? false : previous.tvView;
-  return Object.fromEntries(keys.map(key => [key, key === 'tvView' ? value.tv === true || (value.tvView ?? previousView ?? false) : key === 'lectures' ? value.lectures ?? previous.lectures ?? false : value[key]]));
+  return Object.fromEntries(keys.map(key => [key, key === 'tvView' ? value.tv === true || (value.tvView ?? previousView ?? false) : ['lectures','phoneBook'].includes(key) ? value[key] ?? previous[key] ?? false : value[key]]));
 }
 
 // ==== calendar/api.js ====

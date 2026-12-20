@@ -48,6 +48,7 @@ export const siteInfoDialogHtml = (s, legal = '') => `<dialog id="luach-info-dia
       <div class="luach-info-account"><button type="button" data-site-account>Sign in</button><p data-site-account-status role="status" hidden></p></div>
     </div>
     <div class="site-feedback-entry"><button type="button" data-site-feedback>Comments &amp; suggestions <span aria-hidden="true">›</span></button><p data-site-feedback-error role="status" hidden></p></div>
+    <div class="site-phone-book-entry" hidden><button type="button" data-site-phone-book>Phone book <span aria-hidden="true">›</span></button><p data-phone-book-error role="status" hidden></p></div>
     ${usefulContactsHtml()}
     <details class="luach-info-about"><summary>About &amp; privacy</summary>
       ${legal}
@@ -55,6 +56,7 @@ export const siteInfoDialogHtml = (s, legal = '') => `<dialog id="luach-info-dia
     </details>
     </div>
     <section data-site-feedback-panel hidden></section>
+    <section data-site-phone-book-panel hidden></section>
     </div>
   </dialog>`;
 
@@ -70,6 +72,7 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
   main._siteInfoWired = true;
   let trigger = null;
   let feedbackRevision = 0, disposeFeedback = null;
+  let phoneBookRevision = 0, disposePhoneBook = null;
   let accountTimer = null;
   // This function is also serialized into the early homepage. Keep its hint passive.
   const accountHint = () => {
@@ -88,6 +91,12 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
     const session = accountHint();
     button.hidden = location.protocol === 'file:';
     button.textContent = session ? 'Sign out' : 'Sign in';
+    const entry = button.closest('.luach-info-dialog').querySelector('.site-phone-book-entry');
+    entry.hidden = !session || !(session.user?.role === 'owner' || session.user?.permissions?.phoneBook === true);
+    if (session && location.protocol !== 'file:') {
+      const moduleURL = new URL('/js/site-phone-book.js',location.href);
+      import(moduleURL.href).then(({ refreshPhoneBookEntry }) => refreshPhoneBookEntry(entry,session)).catch(() => {});
+    }
     if (session) accountTimer = setTimeout(updateAccount, Math.min(session.expires - Date.now() + 50, 2147483647));
   };
   for (const name of ['storage', 'focus', 'pageshow']) window.addEventListener(name, updateAccount);
@@ -179,6 +188,28 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
       return;
     }
     const feedbackButton = event.target.closest('[data-site-feedback]');
+    const phoneBookButton = event.target.closest('[data-site-phone-book]');
+    if (phoneBookButton) {
+      const version = ++phoneBookRevision, home = dialog.querySelector('[data-site-info-home]'), panel = dialog.querySelector('[data-site-phone-book-panel]');
+      const search = dialog.querySelector('.luach-info-search'), content = dialog.querySelector('.luach-info-content'), top = content.scrollTop;
+      const error = dialog.querySelector('[data-phone-book-error]');
+      phoneBookButton.disabled = true; error.hidden = true;
+      const moduleURL = new URL('/js/site-phone-book.js',location.href);
+      import(moduleURL.href).then(({ mountPhoneBook }) => {
+        if (!dialog.open || phoneBookRevision !== version) return;
+        home.hidden = true; search.hidden = true; panel.hidden = false; content.scrollTop = 0;
+        const back = () => {
+          disposePhoneBook?.(); disposePhoneBook = null;
+          panel.hidden = true; home.hidden = false; search.hidden = false; content.scrollTop = top;
+          updateAccount(); phoneBookButton.focus({preventScroll:true});
+        };
+        disposePhoneBook = mountPhoneBook(panel,{onBack:back});
+      }).catch(() => {
+        if (!dialog.open || phoneBookRevision !== version) return;
+        error.hidden = false; error.textContent = 'Phone book could not be opened. Please try again.';
+      }).finally(() => { phoneBookButton.disabled = false; });
+      return;
+    }
     if (feedbackButton) {
       const version = ++feedbackRevision, home = dialog.querySelector('[data-site-info-home]'), panel = dialog.querySelector('[data-site-feedback-panel]');
       const search = dialog.querySelector('.luach-info-search'), content = dialog.querySelector('.luach-info-content'), top = content.scrollTop;
@@ -224,9 +255,11 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
   main.addEventListener('close', event => {
     if (!event.target.matches('.luach-info-dialog')) return;
     feedbackRevision++; disposeFeedback?.(); disposeFeedback = null;
+    phoneBookRevision++; disposePhoneBook?.(); disposePhoneBook = null;
     clearTimeout(accountTimer);
     const dialog = event.target;
     dialog.querySelector('[data-site-feedback-panel]').hidden = true;
+    dialog.querySelector('[data-site-phone-book-panel]').hidden = true;
     dialog.querySelector('[data-site-info-home]').hidden = false;
     dialog.querySelector('.luach-info-search').hidden = false;
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });

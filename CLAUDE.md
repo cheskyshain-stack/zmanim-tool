@@ -56,6 +56,24 @@ early Info script self-contained and lazy-load account actions from this site's 
 /js/site-account.js, never beside the analytics beacon. The Comments & suggestions
 form opens inside Info, with one required message and optional name/contact details.
 Visitors need no account to send a suggestion.
+Info also has a separate private Phone book for the owner and accounts explicitly given
+`phoneBook` in People & access. This is reading access and must not show My tools by
+itself. Keep Useful contacts public and unchanged. Phone book searches match partial
+names, addresses and phone digits, including an address fragment such as `293`. Show
+all supplied columns A:M, with labeled home/cell/text/email fields and tap-to-call links.
+Only the owner can replace entries, with an explicit preview and revision check.
+Server-side session and grant checks protect every search, page and replacement. Use
+no-store responses; never put records in browser storage, bundles or public data files.
+Clear open records on sign-out or revoked access. A remembered login is only an Info
+entry hint; opening Info does not pin it or fetch records. Validate it before opening
+the phone book. The initial workbook is encrypted locally by scripts/encrypt-phone-book.py
+to the service's public RSA-OAEP recipient, with AES-GCM authenticated content. Its
+private key remains in the existing Durable Object. Only ciphertext can be committed
+under worker/calendar/phone-book-seed.js, which is excluded from dist. The reviewed
+deployment module can seed an empty book once. The public recipient endpoint accepts
+no imports and exposes no private key or contacts. Existing or owner-replaced data is
+never overwritten by a deployment seed. Check tests/phone-book.mjs,
+tests/phone-book-service.cjs and tests/phone-book-browser.cjs with synthetic contacts.
 On explicit submission, send an existing valid tab or remembered sign-in token without
 pinning the remembered login or changing the public form. The service independently
 verifies that token and snapshots only the account name/email into the new private note.

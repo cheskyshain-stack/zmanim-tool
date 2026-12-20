@@ -6,6 +6,8 @@ on:
     paths:
       - 'worker/calendar/**'
       - 'js/account-permissions.js'
+      - 'js/phone-book.js'
+      - 'tests/phone-book*'
       - 'tests/account-permissions*'
       - 'tests/account-presence-service.cjs'
       - 'tests/lecture*'
@@ -79,6 +81,10 @@ jobs:
         run: node tests/calendar-message-feeds.cjs
       - name: Verify independent account permissions and shared seating login
         run: node tests/account-permissions-service.cjs
+      - name: Verify private phone book searches, imports and access
+        run: |
+          node --test tests/phone-book.mjs
+          node tests/phone-book-service.cjs
       - name: Verify lecture drafts, publication, streaming and delegated access
         run: |
           node --test tests/lecture-covers.mjs tests/lecture-trim.mjs
@@ -111,7 +117,7 @@ jobs:
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
             const info=response.ok?await response.clone().json():null;
-            if(info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
+            if(info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -132,11 +138,16 @@ jobs:
           assert.equal(info.lectureStatistics,true);
           assert.equal(info.lectureListeners,true);
           assert.equal(info.lectureTrimming,true);
+          assert.equal(info.phoneBook,true);
+          assert.equal(info.phoneBookSeedReady,true);
+          const recipient=await fetch(endpoint+'/api/phone-book/recipient',{headers});
+          assert.equal(recipient.status,200);
+          console.log('Phone book import recipient:',JSON.stringify(await recipient.json()));
           const library=await fetch(endpoint+'/api/lectures/library',{headers});
           assert.equal(library.status,200);
           const catalog=await library.json();assert.ok(Array.isArray(catalog.albums));
           const privateLectures=await fetch(endpoint+'/api/lectures/manage',{headers});assert.equal(privateLectures.status,401);await privateLectures.body?.cancel();
-          for(const path of ['/api/events?from=2026-11-01&to=2026-11-30','/api/announcements','/api/email-import','/api/email-import/review','/api/simcha-import','/api/print-statistics','/api/lectures/statistics','/api/feedback','/api/feedback/summary']){
+          for(const path of ['/api/phone-book','/api/events?from=2026-11-01&to=2026-11-30','/api/announcements','/api/email-import','/api/email-import/review','/api/simcha-import','/api/print-statistics','/api/lectures/statistics','/api/feedback','/api/feedback/summary']){
             const denied=await fetch(endpoint+path,{headers});assert.equal(denied.status,401,path);await denied.body?.cancel();
           }
           for(const path of ['/api/v1/messages','/api/v1/messages.txt']){

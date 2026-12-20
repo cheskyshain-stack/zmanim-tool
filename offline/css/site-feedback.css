@@ -44,3 +44,31 @@
  .site-feedback-message { margin:16px 0; white-space:pre-wrap; }
  .site-feedback-card-actions { display:flex; flex-wrap:wrap; gap:8px; }
  .site-feedback-view [data-feedback-delete] { color:#963d3d; }
+ .site-phone-book-entry { padding-top:14px; }
+ .site-phone-book-entry > button { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:52px; padding:12px 15px; border:1px solid #ded8c7; border-radius:12px; background:#fff; color:#142b46; font:600 15px/1.4 Arial,sans-serif; text-align:left; cursor:pointer; }
+ .site-phone-book-entry > button span { color:#8d7135; font-size:26px; }
+ .luach-info-dialog.is-searching .site-phone-book-entry { display:none; }
+ .site-phone-book { color:#142b46; font:400 15px/1.5 Arial,sans-serif; min-width:0; }
+ .phone-book-heading { position:sticky; top:-20px; z-index:1; margin-top:-20px; padding:16px 0 12px; background:#faf7f0; }
+ .site-phone-book button { min-height:44px; box-sizing:border-box; padding:9px 13px; border:1px solid #ded8c7; border-radius:10px; background:#fff; color:#142b46; font:600 14px/1.4 Arial,sans-serif; cursor:pointer; }
+ .site-phone-book [data-phone-back] { padding:4px 0; border:0; background:transparent; color:#64707c; }
+ .site-phone-book h3 { margin:8px 0 12px; font:700 25px/1.25 Georgia,serif; }
+ body .site-phone-book [data-phone-search] { width:100%; min-width:0; min-height:46px; box-sizing:border-box; margin:0; padding:10px 12px; border:1px solid #ded8c7; border-radius:10px; background:#fff; color:#142b46; font:400 16px/1.5 Arial,sans-serif; }
+ .site-phone-book :is(a,button,input,summary):focus-visible,.site-phone-book-entry > button:focus-visible { outline:2px solid #a88b43; outline-offset:2px; }
+ .phone-book-status { margin:0 0 12px; color:#64707c; font-size:13px; }
+ .phone-book-results { display:grid; gap:12px; }
+ .phone-book-card { min-width:0; padding:16px; border:1px solid #e0d9c9; border-radius:12px; background:#fff; overflow-wrap:anywhere; }
+ .site-phone-book .phone-book-card h4 { margin:0; font:700 22px/1.25 Georgia,serif; }
+ .phone-book-card p { margin:4px 0 0; }
+ .phone-book-address { color:#576674; }
+ .phone-book-card dl { display:grid; gap:7px; margin:14px 0 0; }
+ .phone-book-card dl:empty { display:none; }
+ .phone-book-card dl > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:10px; align-items:baseline; }
+ .phone-book-card dt { color:#64707c; font-size:12px; }
+ .phone-book-card dd { min-width:0; margin:0; font-size:14px; }
+ .phone-book-card a { display:inline-block; padding:5px 0; color:#142b46; text-underline-offset:3px; }
+ .site-phone-book [data-phone-more] { width:100%; margin-top:14px; }
+ .site-phone-book [data-phone-admin] details { margin-top:22px; border-top:1px solid #ded8c7; padding-top:12px; }
+ .site-phone-book [data-phone-admin] summary { min-height:44px; cursor:pointer; font-size:14px; }
+ .site-phone-book [data-phone-admin] p { color:#64707c; font-size:13px; }
+ .site-phone-book [data-phone-admin] input { width:100%; font-size:14px; }
