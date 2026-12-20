@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PHONE_BOOK_FIELDS, phoneBookFromSheet, phoneBookRows, phoneBookMatches, phoneBookPhoneLabel, phoneBookTelephone } from '../js/phone-book.js';
 import { accountPermissions, validatedAccountPermissions } from '../js/account-permissions.js';
-import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook, assignExistingPhoneBookPhases, PHONE_BOOK_PHASE_ASSIGNMENT } from '../worker/calendar/phone-book.js';
+import { phoneBookRecipient, seedPhoneBook, readPhoneBook, replacePhoneBook, assignExistingPhoneBookPhases, PHONE_BOOK_PHASE_ASSIGNMENT, removeEmailOnlyPhoneBookEntry, PHONE_BOOK_CONTACT_REMOVAL } from '../worker/calendar/phone-book.js';
 import { phoneBookReadSpreadsheet } from '../js/phone-book-import.js';
 import { createRequire } from 'node:module';
 import { phoneBookListRows, phoneBookSearchScore } from '../js/phone-book-list.js';
@@ -14,6 +14,27 @@ const store = () => {
   const storage = {async get(k){return structuredClone(map.get(k));},async put(k,v){map.set(k,structuredClone(v));},async delete(k){map.delete(k);},async transaction(f){return f(storage);}};
   return storage;
 };
+const emailDigest = async email => Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email))).toString('hex');
+test('selected email-only contact is removed once while every other contact stays unchanged',async () => {
+  const storage=store(), target='orphan@example.test', digest=await emailDigest(target);
+  assert.equal(await removeEmailOnlyPhoneBookEntry(storage,digest),null);
+  const rows=[{motherEmail:'MAILTO:ORPHAN@EXAMPLE.TEST'},{motherEmail:'other@example.test'},{...entry,lastName:'Named',motherEmail:target},{fatherEmail:target},{address:'2 Example Street',motherEmail:target},{phase:'4',motherEmail:target}];
+  await replacePhoneBook(storage,{rows,revision:0});
+  const before=await readPhoneBook(storage,new URLSearchParams()), oldMeta=await storage.get('phone-book:meta');
+  const receipt=await removeEmailOnlyPhoneBookEntry(storage,digest);assert.equal(receipt.removed,1);
+  const after=await readPhoneBook(storage,new URLSearchParams());assert.equal(after.total,before.total-1);assert.equal(after.revision,before.revision+1);
+  assert.deepEqual(after.rows,before.rows.filter(row=>row.motherEmail!=='MAILTO:ORPHAN@EXAMPLE.TEST'),'All unrelated records and all their information are preserved');
+  assert.equal((await storage.get('phone-book:meta')).generation,oldMeta.generation);
+  assert.deepEqual(await removeEmailOnlyPhoneBookEntry(storage,digest),receipt);assert.deepEqual(await readPhoneBook(storage,new URLSearchParams()),after);
+});
+test('email-only cleanup does not guess between duplicates or change data when the target is absent',async () => {
+  const digest=await emailDigest('orphan@example.test'), storage=store();
+  await replacePhoneBook(storage,{rows:[{motherEmail:'orphan@example.test'},{motherEmail:'mailto:orphan@example.test'}],revision:0});
+  const before=await readPhoneBook(storage,new URLSearchParams());
+  await assert.rejects(()=>removeEmailOnlyPhoneBookEntry(storage,digest),/ambiguous/);assert.deepEqual(await readPhoneBook(storage,new URLSearchParams()),before);assert.equal(await storage.get(PHONE_BOOK_CONTACT_REMOVAL),undefined);
+  const other=store();await replacePhoneBook(other,{rows:[entry],revision:0});const oldMeta=await other.get('phone-book:meta');
+  assert.equal((await removeEmailOnlyPhoneBookEntry(other,digest)).removed,0);assert.deepEqual(await other.get('phone-book:meta'),oldMeta);
+});
 test('Coles Way phases use all 17 specified ranges and leave gaps and other streets alone',() => {
   const ranges=[[1,21],[22,43],[46,67],[68,89],[90,148],[149,170],[175,194],[195,204],[215,246],[247,262],[263,278],[279,298],[299,316],[317,346],[348,374],[375,390],[391,412]];
   assert.equal(PHONE_BOOK_PHASES.length,17);

@@ -87,6 +87,12 @@ Leave omitted house-number gaps, other streets and all other fields unchanged. R
 the full address rather than the legacy address-number field. The atomic receipt and
 revision update prevent reapplying it to later owner edits or replacements. Public
 readiness exposes only the completed migration version, never names or addresses.
+The owner removed one exact unnamed email-only record. Its one-time private cleanup
+matches a normalized email fingerprint and requires every other field to be empty.
+Preserve named contacts and unrelated email-only records. Delete the stored row rather
+than hiding it in the interface; update the total/revision and completion receipt
+atomically. Keep the email itself out of source and logs, and never reapply the cleanup
+to a later deliberate owner replacement. Readiness exposes only the completion version.
 Only the owner can replace entries, with an explicit preview and revision check.
 Server-side session and grant checks protect every search, page and replacement. Use
 no-store responses; never put records in browser storage, bundles or public data files.
