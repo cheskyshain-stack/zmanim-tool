@@ -2025,6 +2025,16 @@ Deploy the matching Worker before enabling sharing on the website.
 
 ## Public schedule API
 
+Shul Screen View is a separate private Worker on feature/tv-display. Its schedule
+engine must not lag behind main: shul-view-sync.yml calls that branch's reusable
+deployment workflow with the exact main commit whenever shared dependencies change.
+The TV release copies canonical main js/data/css/fonts/scripts/vendor into its
+temporary build checkout, preserving tv/, access and saved display content. The
+browser/server engine revision changes with the release, so older open screens use
+the current authenticated server projection rather than stale local calculations.
+Keep the public ten-day API roomless; the protected TV computes rooms from the same
+canonical schedule builder. Verify the deployed schedule-version.json source commit.
+
 Admin **Website preview** (`/admin/#preview`) embeds the real congregation pages with
 a date/time chosen in the published shul timezone. Use `websiteNow` only for the public
 document's schedule clock; `luach.js` enables it from the validated `website-preview`
