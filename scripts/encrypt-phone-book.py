@@ -27,7 +27,7 @@ def main():
     parser.add_argument('recipient', type=Path, help='Public recipient JSON from the private service deployment check')
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
-    sheet = openpyxl.load_workbook(args.workbook, data_only=True, read_only=True).worksheets[0]
+    sheet = openpyxl.load_workbook(args.workbook, data_only=True).worksheets[0]
     header = [str(cell.value or '').strip() for cell in next(sheet.iter_rows(max_row=1, max_col=13))]
     if header != HEADERS:
         raise ValueError('Use the original phone book headings A:M.')
