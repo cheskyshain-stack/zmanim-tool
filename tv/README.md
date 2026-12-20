@@ -125,6 +125,26 @@ GitHub Actions runs `Deploy Shul View` on pushes to `feature/tv-display`. The wo
 
 The deploy uses the existing Worker routes, Access settings, and D1 database. Database migrations are a separate operation. After each deploy, the workflow checks that `/tv/` loads and the TV receives the congregation's published schedule.
 
+Schedule code is also synchronized from the main website. The reusable shul-view
+workflow checks out the exact main revision requested by the main-branch release
+and copies its shared js/data/css/font/script dependencies into the temporary TV
+build checkout. It does not overwrite tv/, database bindings, grants or saved screen
+content. TV-branch pushes use the current main revision too. The main branch calls
+this workflow whenever shared website dependencies change.
+
+The browser and server embed the same source revision in their local-calculation
+engine identifier. An already-open screen with an older engine rejects the newer
+seed and uses the authenticated server projection instead of recalculating stale
+times and rooms. Thus updates reach open screens on their normal 15-second refresh.
+Fresh page loads use the updated local engine as well. Public settings continue to
+refresh every minute independently. The source revision is published as nonprivate
+build metadata at /display-assets/schedule-version.json and checked after deployment.
+
+tests/congregation-source.test.mjs compares Asara's times and rooms with the current
+website builder, including the approved downstairs 10:30 Maariv, both runtimes and
+the actual board underline. tests/schedule-source-sync.test.mjs checks source
+replacement, exact revisions and preservation of the separate TV application.
+
 ## Data and permissions
 
 D1 migrations:

@@ -2,6 +2,7 @@ import { readdir, readFile, mkdir, writeFile, copyFile, rm } from "node:fs/promi
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { transform, build as bundle } from "esbuild";
+import {SCHEDULE_REVISION,SCHEDULE_SOURCE_COMMIT,TV_SOURCE_COMMIT} from '../src/schedule-revision.js';
 const root = fileURLToPath(new URL("../", import.meta.url));
 async function build(relative = "") {
   const from = join(root, "public", relative), to = join(root, "dist", relative);
@@ -52,3 +53,4 @@ for (const font of ['david-libre-400.woff2', 'david-libre-700.woff2', 'frank-ruh
 const swTemplate=await readFile(join(root,'public/tv/sw.js'),'utf8');
 await writeFile(join(root,'dist/tv/sw.js'),(await transform(swTemplate,{loader:'js',minify:true,target:'es2022'})).code);
 console.log("TV assets built in tv/dist. No deployment performed.");
+await writeFile(join(root,'dist/display-assets/schedule-version.json'),JSON.stringify({schema:1,revision:SCHEDULE_REVISION,sourceCommit:SCHEDULE_SOURCE_COMMIT,tvCommit:TV_SOURCE_COMMIT})+'\n');
