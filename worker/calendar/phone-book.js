@@ -4,6 +4,7 @@ import { colesWayPhase } from '../../js/phone-book-phases.js';
 const metaKey = 'phone-book:meta';
 const chunkSize = 10;
 export const PHONE_BOOK_PHASE_ASSIGNMENT = 'phone-book:coles-way-phases-v1';
+export const PHONE_BOOK_CONTACT_REMOVAL = 'phone-book:email-only-removal-v1';
 const bytes = value => Uint8Array.from(atob(value),char => char.charCodeAt(0));
 const base64 = value => btoa(String.fromCharCode(...new Uint8Array(value)));
 const fail = (message,status=400) => { throw Object.assign(new Error(message),{status}); };
@@ -69,6 +70,40 @@ export async function assignExistingPhoneBookPhases(storage) {
     for(const [key,rows] of changes) await tx.put(key,rows);
     if (updated) await tx.put(metaKey,{...meta,revision:meta.revision+1,updatedAt:receipt.at});
     await tx.put(PHONE_BOOK_PHASE_ASSIGNMENT,receipt);
+  });
+  return receipt;
+}
+
+// Remove only the exact unnamed, email-only entry selected by the owner.
+// Keep the address itself out of source and deployment logs.
+export async function removeEmailOnlyPhoneBookEntry(storage, targetHash = 'f087aca974819381aaefae0214d88b97064afbc5d2551cb8973cc4bae61d310e') {
+  const complete = await storage.get(PHONE_BOOK_CONTACT_REMOVAL);
+  if (complete) return complete;
+  const meta = await storage.get(metaKey); if (!meta) return null;
+  const changes = []; let examined = 0, removed = 0;
+  for(let i=0;i<meta.chunks;i++) {
+    const key = 'phone-book:rows:' + meta.generation + ':' + i, rows = await storage.get(key);
+    if (!Array.isArray(rows)) throw Error('The stored phone book is incomplete.');
+    examined += rows.length; const kept = [];
+    for(const row of rows) {
+      const email = String(row.motherEmail || '').trim().replace(/^mailto:/i,'').trim().toLowerCase();
+      const emailOnly = email && Object.entries(row).every(([field,value]) => field === 'motherEmail' || !String(value ?? '').trim());
+      let match = false;
+      if (emailOnly) {
+        const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(email));
+        match = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2,'0')).join('') === targetHash;
+      }
+      if (match) removed++; else kept.push(row);
+    }
+    if (kept.length !== rows.length) changes.push([key,kept]);
+  }
+  if (examined !== meta.total) throw Error('The stored phone book is incomplete.');
+  if (removed > 1) throw Error('The selected contact is ambiguous.');
+  const receipt = {version:1,removed,at:new Date().toISOString()};
+  await storage.transaction(async tx => {
+    for(const [key,rows] of changes) await tx.put(key,rows);
+    if (removed) await tx.put(metaKey,{...meta,total:meta.total-removed,revision:meta.revision+1,updatedAt:receipt.at});
+    await tx.put(PHONE_BOOK_CONTACT_REMOVAL,receipt);
   });
   return receipt;
 }
