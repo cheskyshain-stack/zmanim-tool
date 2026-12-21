@@ -151,7 +151,7 @@ jobs:
           const catalogResponse=await fetch(endpoint+'/api/lectures/library',{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
           assert.equal(catalogResponse.status,200);
           assert.match(catalogResponse.headers.get('Cache-Control'),/no-store/);
-          const catalog=await catalogResponse.json(),cover=catalog.albums.find(album=>album.cover)?.cover;
+          const coverCatalog=await catalogResponse.json(),cover=coverCatalog.albums.find(album=>album.cover)?.cover;
           if(cover){
             assert.match(cover,/^\/api\/lectures\/covers\/[a-f0-9-]{36}\/[a-f0-9]{64}$/);
             const image=await fetch(endpoint+cover,{method:'HEAD',headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
