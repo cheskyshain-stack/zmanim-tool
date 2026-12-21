@@ -125,7 +125,7 @@ jobs:
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
             const info=response.ok?await response.clone().json():null;
-            if(info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
+            if(info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -147,6 +147,19 @@ jobs:
           console.log('Verified free mail-domain lookups without creating accounts or sending emails.');
           assert.equal(info.lectureLibrary,true);
           assert.equal(info.lectureCovers,true);
+          assert.equal(info.lectureArtwork,1);
+          const catalogResponse=await fetch(endpoint+'/api/lectures/library',{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
+          assert.equal(catalogResponse.status,200);
+          assert.match(catalogResponse.headers.get('Cache-Control'),/no-store/);
+          const catalog=await catalogResponse.json(),cover=catalog.albums.find(album=>album.cover)?.cover;
+          if(cover){
+            assert.match(cover,/^\/api\/lectures\/covers\/[a-f0-9-]{36}\/[a-f0-9]{64}$/);
+            const image=await fetch(endpoint+cover,{method:'HEAD',headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
+            assert.equal(image.status,200);
+            assert.equal(image.headers.get('Cache-Control'),'private, max-age=604800, immutable');
+            assert.match(image.headers.get('Content-Type'),/^image\/(png|jpeg|webp)$/);
+            console.log('Verified reusable published album artwork and a fresh no-store catalog without playing audio.');
+          }
           assert.equal(info.lectureStatistics,true);
           assert.equal(info.lectureListeners,true);
           assert.equal(info.lectureTrimming,true);

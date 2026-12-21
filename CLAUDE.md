@@ -420,6 +420,16 @@ recheck lecture access. Do not assign a logo or publish existing albums automati
 The open album uses the original side-by-side header on phones and desktop: image
 on the left, album name and information on the right. Custom covers use this same
 layout. Keep names beneath images only in library tiles and the editor preview.
+Published content-hashed covers use a seven-day private immutable browser cache; keep
+the catalog and private preview images no-store. Network image requests still check
+publication and the current hash. Fresh catalogs omit unpublished albums and use the
+new hash after replacement. Use anonymous CORS consistently for displayed images and
+local artwork conversion so cached covers can be reused. The Media Session supplies
+a 512px opaque PNG with the website's green background, retaining the full image, plus
+the playing title/album. Convert locally, never modify Drive or the stored cover. Keep
+at most 24 prepared covers in memory; late image loads must not replace a newer
+recording's Now Playing. Browsing does not change it. Compatible phones/cars choose
+their own presentation. Verify tests/lecture-artwork-browser.cjs.
 See tests/lecture-covers.mjs for raster validation and limits.
 
 Lecture trimming is an explicit exception to management-only navigation: show Trim next

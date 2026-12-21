@@ -27,13 +27,27 @@ clients that edit names/order preserve the cover. Drive refresh also preserves i
 
 Published cover URLs include the image's content hash and recheck album/recording
 publication on every request. Unpublishing or replacing a cover invalidates old URLs.
-Responses are no-store and nosniff. Private cover reads recheck the existing lectures
+Published content-hashed images are reusable in the browser for seven days
+(private cache, immutable); network requests still check publication and the current hash.
+The catalog remains no-store so a fresh visit removes unpublished albums and picks up
+new image hashes immediately. Private cover reads are no-store and recheck the lectures
 permission; preview image URLs stay in memory and are revoked on leaving the editor.
 The open album keeps the original layout: artwork on the left, with its name, count
 and listening button on the right, including on phones. Library tiles keep their names
 below the artwork. The full and compact players reuse the same artwork. Existing albums keep their current
 display until someone chooses a cover. No cover is assigned or album published by
 deploying this feature.
+
+The playing recording supplies title, album and 512px PNG artwork to the Media Session
+API for compatible lock screens and car displays. Transparent and rectangular covers
+are contained on the same opaque green background as the listening page. PNG conversion
+happens locally, without altering the stored image or Drive. Keep a bounded 24-cover
+in-memory artwork cache and ignore late results after a different recording is selected.
+Unillustrated albums use the listening page's standard mark. Browsing other albums never
+changes Now Playing; selecting or automatically advancing a recording does. The phone
+and car determine their own layout and whether they display the supplied artwork.
+Use tests/lecture-artwork-browser.cjs to verify native image caching, fresh library
+publication, opaque artwork, native audio transitions and stale-result protection.
 
 The connected source is the owner's supplied Drive folder, configured as
 `LECTURE_DRIVE_ROOT` in the existing calendar Worker. Each folder containing supported

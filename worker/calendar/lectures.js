@@ -114,7 +114,7 @@ export class LectureLibrary extends DurableObject {
       const id = (publicCover || privateCover)[1], album = await storage.get(albumKey(id));
       if (!album?.coverVersion || publicCover && (publicCover[2] !== album.coverVersion || !album.published || !album.tracks.some(t => t.published && !t.missing))) fail('This album cover is unavailable.',404);
       const bytes = await storage.get('cover:' + id); if (!bytes) fail('This album cover is unavailable.',404);
-      return new Response(method === 'HEAD' ? null : bytes,{headers:{'Content-Type':album.coverType,'Content-Length':String(bytes.byteLength),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Referrer-Policy':'no-referrer'}});
+      return new Response(method === 'HEAD' ? null : bytes,{headers:{'Content-Type':album.coverType,'Content-Length':String(bytes.byteLength),'Cache-Control':publicCover ? 'private, max-age=604800, immutable' : 'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",'Referrer-Policy':'no-referrer'}});
     }
     const media = /^\/(media|manage\/preview-media)\/([a-f0-9-]{36})\/([A-Za-z0-9_-]{10,120})$/.exec(path);
     if (media && ['GET','HEAD'].includes(method)) {
