@@ -3,6 +3,7 @@ import { lecturePlaybackWindow } from './lecture-trim.js';
 import { installLectureTrimEditor } from './lecture-trim-editor.js';
 import { installLectureTracking } from './lecture-tracking.js';
 import { connectSpeechCleanup } from './lecture-clarity.js';
+import { lectureMediaArtwork } from './lecture-media-artwork.js';
 import './account-presence.js';
 
 function lectureListen(endpoint) {
@@ -28,6 +29,7 @@ function lectureListen(endpoint) {
     const heading = lookup("library-heading");
     const browse = lookup("browse-albums");
     let active;
+    const nowPlaying = lectureMediaArtwork();
     let albums = [];
     let currentAlbum;
     let loaded = false;
@@ -78,7 +80,7 @@ function lectureListen(endpoint) {
         lookup('player-title').textContent = lecture.title; lookup('player-album').textContent = lecture.album;
         lookup('full-player-title').textContent = lecture.title; lookup('full-player-album').textContent = lecture.album;
         art(lookup('dock-art'),lecture.cover,true); art(lookup('full-player-art'),lecture.cover,true);
-        if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({title:lecture.title,album:lecture.album,artist:'Lakewood Commons'});
+        nowPlaying(lecture);
         audio.src = sourceFor(lecture,raw); cleanup.reset(); renderPosition();
         player.hidden = false; document.body.classList.add('has-player'); trimEditor?.paint();
     }
@@ -161,11 +163,14 @@ function lectureListen(endpoint) {
         if (cover) {
             const image = element("img", "art-image");
             image.alt = "";
+            image.crossOrigin = "anonymous";
+            image.referrerPolicy = "no-referrer";
             image.decoding = "async";
             image.loading = eager ? "eager" : "lazy";
             image.addEventListener("load", () => { mark.hidden = true; }, { once: true });
             image.addEventListener("error", () => image.remove(), { once: true });
             image.src = cover;
+            if (image.complete && image.naturalWidth) mark.hidden = true;
             container.append(image);
         }
         return container;
