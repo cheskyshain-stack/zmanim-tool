@@ -1,0 +1,48 @@
+name: Review Shul View changes
+
+on:
+  pull_request:
+    branches: [feature/tv-display]
+    paths:
+      - 'tv/**'
+      - '.github/workflows/tv-review.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tv-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tv
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: .schedule-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned TV tools
+        run: npm ci --no-audit --no-fund
+      - name: Use the current canonical congregation schedule
+        run: node scripts/sync-congregation-source.mjs ../.schedule-source
+      - name: Verify schedule, presentation and account contracts
+        run: node --test tests/schedule-source-sync.test.mjs tests/congregation-source.test.mjs tests/notice-rotation.test.mjs tests/notice-recurrence.test.mjs tests/candle-lighting.test.mjs tests/next-minyan.test.mjs tests/hebrew-sponsorship.test.mjs tests/dedication-model.test.mjs tests/auth.test.mjs tests/shul-account.test.mjs tests/public-route.test.mjs
+      - name: Build and verify the deployment configuration without deploying
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm run build
+          ./node_modules/.bin/wrangler deploy --dry-run --config wrangler.builds.jsonc
