@@ -31,13 +31,13 @@ SeatsWorkspace separately owns shared seating and Yahrzeit scopes, revisioned ch
 
 ## Loading, cancellation and active work
 
-Account connection settings use a shared10-second full-read budget, strict endpoint validation and retryable failed state. Public table, settings and lecture-catalog reads have20-second budgets. Table data is validated and cached after success. Published settings share only an in-flight raw download; later calls revalidate, and automatic chart computation still uses each caller's requested date. Audio streams and mutations do not inherit a blanket short retry policy.
+Account connection settings use a shared 10-second full-read budget, strict endpoint validation and retryable failed state. Public table, settings and lecture-catalog reads have 20-second budgets. Table data is validated and cached after success. Published settings share only an in-flight raw download; later calls revalidate, and automatic chart computation still uses each caller's requested date. Audio streams and mutations do not inherit a blanket short retry policy.
 
 The API captures the active tab account before asynchronous initialization and rejects account changes before dispatch or before applying a response. An old response cannot clear a newer account. Canceling one waiter does not abort another waiter's shared settings request. Abort-signal composition uses the native API where available and a tested local fallback otherwise.
 
 A connected tool retains only its same-actor, still-authorized active editor during a temporary account-check failure. It stops preparation/opening of new private tools until validation succeeds. Fresh unrelated grants, display-name changes and derived non-owner role changes do not discard that editor. Identity/owner-authority changes, selected-scope revocation, definitive denial and expiry still clear it. Passive daily refresh defers on the tools route; explicit navigation retains the normal unsaved-change guard. Private drafts stay in memory.
 
-Moving recordings preserves the destination album's publication state, individual track flags and unrelated recordings. The editor labels destination status and shows precise final public/hidden counts, including mixed selections and missing Drive tracks. Moving is not an implicit Publish all command.
+Moving recordings preserves the destination album's publication state, individual track flags and unrelated recordings. The editor labels destination status and shows precise final public/hidden counts, including mixed selections and missing Drive tracks. Moving is not an implicit Publish all command. Release the service first: the Pages deployment workflow checks lectureMovePublication:1 before publishing the new interface. There is no new per-move runtime capability request.
 
 ## Verification and releases
 

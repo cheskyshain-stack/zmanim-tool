@@ -1,10 +1,10 @@
 # Website engineering audit and improvements
 
-Date: December23,2026. Baseline: `9188a26dc40ccc67d0e7b11c147252f9ec670d7d`.
+Date: December 23, 2026. Baseline: `9188a26dc40ccc67d0e7b11c147252f9ec670d7d`.
 
-**Status: implementation complete, final independent verification in progress. Production deployment has not been approved or performed for this audit.**
+**Status: implementation and independent verification complete. Production deployment has not been approved or performed for this audit.**
 
-The baseline is preserved at `backup/site-audit-9188a26d`. Reviewed work is on `audit/site-wide-review`. The [current architecture map](site-architecture.md) and [independent investigations and debate records](site-audit/2026-12-23/README.md) accompany this report.
+The baseline is preserved at `backup/site-audit-9188a26d`. Reviewed work is on `audit/site-wide-review`, [draft PR561](https://github.com/cheskyshain-stack/zmanim-tool/pull/561). The separate TV tooling change is [draft PR562](https://github.com/cheskyshain-stack/zmanim-tool/pull/562), targeting its owning feature/tv-display branch. The [current architecture map](site-architecture.md) and [independent investigations and debate records](site-audit/2026-12-23/README.md) accompany this report.
 
 ## 1. Scope and what was reviewed
 
@@ -16,7 +16,7 @@ Exactly three independent reviewers participated: Architecture/Engineering, UX/D
 | Zmanim and charts | Weekly/seasonal/special route families, canonical shared schedule builders, workbook-calculation comparisons, room markers, chart navigation, current chart print controls and native PDF geometry |
 | Donations | All five campaigns, optional collapsed details, Card/ACH, DAF and Neileich Zelle, clipboard behavior, synthetic merchant panels and entered-field preservation |
 | Messages and calendar | Guest/signup/account entry, authenticated reading tabs, latest/unread positioning, refresh/pull-refresh, touch/wheel/month navigation, private-field separation, management permissions and session cleanup |
-| My tools and accounts | All11 task mappings, verified grants, People/access, nine permission switches, pending invites, role changes, history/activity, prepared frames, direct/back/forward/Home navigation and dirty editors |
+| My tools and accounts | All 11 task mappings, verified grants, People/access, nine permission switches, pending invites, role changes, history/activity, prepared frames, direct/back/forward/Home navigation and dirty editors |
 | Private phone book and suggestions | Synthetic A:M contacts, sort/search/phone selection,17 ח ranges, full details, texting icons, owner import/revision/privacy; writing-only Info form, private owner inbox, attribution, unread state, retries and deletion |
 | Lectures | Public/draft catalog boundaries, management, publication, moves, cover caching, local trim/playback, same-album continuation, streaming ranges, estimated listening reports, metadata artwork and errors/recovery |
 | Seating and Yahrzeits | Scoped shared-account/PIN service boundaries, WebSocket revocation, model/date rules, imports and revision behavior; relevant editor/gate/print paths and unsaved Yahrzeit form |
@@ -82,7 +82,7 @@ The concurrency, diagnostics and historical-storage recommendations remain separ
 
 - Tools preserve the actual editor/draft across transient checks and unrelated fresh access changes. Hidden preparation is reconciled separately; new access waits for fresh validation. Explicit expiry/revocation remains enforced.
 - Passive daily refresh defers on My tools. Approved explicit navigation keeps normal draft handling.
-- Lecture moves preserve destination state and unrelated recordings. The UI labels published/unpublished destinations and explains exact final visibility, including mixed and missing tracks.
+- Lecture moves preserve destination state and unrelated recordings. The UI labels published/unpublished destinations and explains exact final visibility, including mixed and missing tracks. Release ordering is backend-first: Pages waits for the deployed lectureMovePublication:1 capability; the client does not add a runtime capability request.
 - Shared signal helpers preserve native behavior or compose a fallback, clean listeners and allow one waiter to cancel without aborting another's shared request.
 - Account requests capture their actor before configuration waits, cancel changed actors before dispatch and reject old responses without clearing a newer account.
 - Configuration has a 10-second full-read budget. Public tables/settings/catalog have 20-second budgets. Read-only settings share raw in-flight data only; later reads revalidate and date-specific chart computation stays independent. Table inputs are validated before caching.
@@ -99,17 +99,21 @@ Baseline: 70 source test files, 456 tests passed, zero failures/skips. After imp
 
 The complete 18 pre-deployment private-service test groups passed locally under the updated pinned toolchain. These include accounts/grants, manual calendar/privacy, announcement dates/history, paused imports/integrations, feedback, message/print audience, Phone book, lecture publication/streaming/trims/statistics, account presence and the exact seating PIN exceptions.
 
-Native Chromium and Firefox 153 recovery suites passed configuration header/body deadlines, failure/retry, invalid catalog, single audio/15-second controls, missing-any fallback, public routes, authenticated reader tabs and retained draft recovery. Subsequent independent checks added focused regressions when verification found new edge cases; final results are recorded below when those reruns finish.
+Native Chromium and Firefox 153 recovery suites passed configuration header/body deadlines, failure/retry, invalid catalog, single audio/15-second controls, missing-any fallback, public routes, authenticated reader tabs and retained draft recovery. All three reviewers independently rechecked the combined implementation. Native Chromium and Firefox focus/history/dirty-Cancel checks passed at 375/768/1440px, and both stale-page suites passed fourteen cases. Expanded nine-group recovery checks passed in both engines. Focused resilience tests exercised real interrupted HTTP200 bodies and hidden modal activation. Final Phone book tests verified immediate old-content clearing while preserving a replacement account. The independent verification files preserve earlier failures and the corrections that followed.
+
+The separate [TV hosted review workflow](https://github.com/cheskyshain-stack/zmanim-tool/actions/runs/51223052904) passed 43 tests in its eleven release suites, build and exact config dry-run. Local candidate TV tooling with reviewed canonical source passed 191 pure cases across 35 model files; its four service-backed cases initially lacked localhost servers, then all four passed against the actual isolated TV/D1/account fixture. Those prerequisite failures are not hidden or counted as a single green full-suite run.
 
 Other completed checks include synthetic donation/Info/Phone book workflows, actual isolated TV/D1 integration and four TV privacy/concurrency tests, imported-data rendering safety, current admin chart-print controls at 320/375/1440px, public failure/retry states, YAML parsing and all embedded workflow JavaScript syntax checks.
 
-**Final verification status:** pending the remaining independent reruns and PR browser-engine job. The long contextual special-print suite is incomplete and is being rerun after eliminating shared-build interference. It is not counted as passed. Native local file:// execution was explicitly blocked by browser policy; no bypass was attempted. The generated offline bundle parses and table inlining is reviewed, but that is not a native offline pass.
+The [complete main hosted workflow](https://github.com/cheskyshain-stack/zmanim-tool/actions/runs/51224085113) passed source models, isolated services, Chromium tools/navigation/privacy, native audio/artwork/autoplay/trim, Firefox focus/recovery and WebKit 26.5 recovery. Its prior failure was a missing TV fixture and is retained in the decision record, with no weakened timing assertions.
+
+**Final verification status:** source aggregate, isolated full tools/TV benchmark and complete contextual print suite pass. The print suite verified 168 native fixtures covering 225 schedule sheets plus six legacy chart PDF cases at 320/375/1440px, with zero script errors. The earlier interrupted run is retained as incomplete evidence. The pointer-focus diagnostic is complete and recorded as a pre-existing Firefox platform limitation below. Hosted main review run 51224085113 passed the complete workflow on code/test revision 97cb131b, including Chromium 154, Firefox 153 and WebKit 26.5; hosted TV run 51223052904 passed 43 tests, build and exact config dry-run. The final report commit changes documentation only. Native local file:// execution was explicitly blocked by browser policy; no bypass was attempted. The generated offline bundle parses and table inlining is reviewed, but that is not a native offline pass.
 
 ## 8. Measured before and after
 
 | Measure | Before | Reviewed result |
 |---|---|---|
-| Transient account 503 with unsent message | Active iframe1→0; draft lost | Same active iframe/draft retained; definitive loss still removes it |
+| Transient account 503 with unsent message | Active iframe 1→0; draft lost | Same active iframe/draft retained; definitive loss still removes it |
 | Unrelated grant update | Still-authorized editor remounted and draft lost | Existing frame retained; other prepared documents updated separately |
 | Passive 25-hour tools return | Edited text replaced by regenerated content | Existing draft retained; deliberate navigation uses its guard |
 | Move into populated hidden album | Destination became public and unrelated recording appeared | Destination remains hidden; selected flags/other recordings preserved |
@@ -117,9 +121,11 @@ Other completed checks include synthetic donation/Info/Phone book workflows, act
 | Concurrent Hebrew-table readers | Potential duplicate four-file batches | Four downloads total for two concurrent callers; successful tables reused |
 | Concurrent published-settings readers | Independent downloads | One shared in-flight input; a later call fetches afresh |
 | Account changed during cold settings | Request dispatched as the second account; server denied 403 in the test | Canceled before dispatch; old responses cannot replace/clear the new actor |
-| Home small gold text |4.428:1 on white | At least4.614:1 across 24 measured Home variants, preserving geometry/weights/urgent red |
+| Home small gold text | 4.428:1 on white | At least 4.614:1 across 24 measured Home variants, preserving geometry/weights/urgent red |
 | Known affected calendar tooling package entries | 4 | 0 in the selected audit; runtime scan remained 0 |
 | Known affected TV tooling package entries | 6 | 0 in the separately reviewed TV candidate; runtime scan remained 0 |
+
+The isolated prepared-tools benchmark passed its unchanged 350ms wall-clock budget for all nine tested tools. Native click-to-ready ranged from 2.0 to 14.8ms; automation wall time ranged from 45 to 140ms. These are synthetic prepared-tool measurements in this environment, not cold-network or real-phone guarantees. The early saved-account tools link appeared before application modules/account responses in all six tested hinted cases.
 
 The timeout harnesses shorten native timers for reproducible fault injection and separately assert the configured 10/20-second production budgets. They do not claim every real 20-second wait was measured. Mobile/tablet widths are viewport tests, not physical devices. Static import estimates (public 103 modules / 882038 uncompressed bytes; admin 129 / 1329910) are not compressed-transfer or real-user latency measurements.
 
@@ -128,14 +134,15 @@ The timeout harnesses shorten native timers for reproducible fault injection and
 - CommunityCalendar serializes a slow external domain check with unrelated work. A held 300ms DNS reply delayed a synthetic existing session about 308ms; no production capacity incident was measured. The current lookup is bounded, but the staged concurrency redesign remains open.
 - Cumulative listening/activity history and repeated feedback-summary scans need realistic growth benchmarks, monitoring and an explicit export/retention strategy. Existing history was not truncated.
 - Optional private diagnostics need redaction/retention decisions; observability was not switched on as a side effect.
-- Real Safari/iPhone/VoiceOver, car/Bluetooth/Android Auto/CarPlay, merchant payment processing, delivered notifications, OAuth activation, physical printing and packaged desktop installation were not certified. Local WebKit launch was blocked by missing OS libraries; the review-only CI job is intended to provide an additional native WebKit engine check.
+- Firefox 153 has a reproduced first-click focus limitation when a previously hidden iframe becomes visible: the first trusted textarea click can leave focus on BODY; the second identical click focuses normally. It is identical on the baseline and candidate, and a static page with no app code reproduces it, including with no inert attributes. Removing accessibility guards therefore does not fix it. DOM identity remains stable, no event is canceled, and no existing text loss was observed. Verified keyboard input retains the exact draft and receives the correct Back warning. A physical Firefox check and browser-vendor follow-up remain; no speculative focus handler was added.
+- Real Safari/iPhone/VoiceOver, car/Bluetooth/Android Auto/CarPlay, merchant payment processing, delivered notifications, OAuth activation, physical printing and packaged desktop installation were not certified. Local WebKit launch was blocked by missing OS libraries. Native WebKit 26.5 recovery checks passed on the disposable hosted runner after its normal browser dependency installation; this is not physical Safari/iPhone certification.
 - Native offline file execution is blocked in this local browser environment. Syntax, generation and canonical table tests are available, but are not a substitute for an offline device smoke test.
 - Email syntax/DNS checks still do not verify mailbox ownership or shul membership. Invite-only/verified-email/owner-approved admission is an intentional policy choice, not silently imposed by this audit.
 - This is not a complete penetration test, WCAG certification, production load test or guarantee that no undiscovered issue exists. Source-reviewed and natively exercised states are distinguished in the individual records.
 
 ## 10. Recommended next steps and release
 
-1. Review the concrete branch/PR, final test evidence and publication/access behavior. Production deployment requires the user's explicit approval for this audit.
+1. Review [main PR561](https://github.com/cheskyshain-stack/zmanim-tool/pull/561) and [TV tooling PR562](https://github.com/cheskyshain-stack/zmanim-tool/pull/562), the final test evidence and publication/access behavior. Production deployment requires the user's explicit approval for this audit.
 2. Design a separate bounded external-I/O/atomic-commit concurrency change with duplicate-account, capacity, first-owner, revocation and revision races covered.
 3. Measure cold/cached performance on real low-end phones before route-level code splitting. Preserve early Home/Info/tools behavior and offline output.
 4. Benchmark accumulated history and summaries, then choose counters/aggregates/export/retention without inventing older data or deleting required reports.
