@@ -14,7 +14,7 @@ const {createMessagesFixture}=require('./shul-messages-service.cjs');
  fixture=await createMessagesFixture(origin);fixture.endpoint=(await fixture.backend.ready).origin;
  const ecdh=createECDH('prime256v1');ecdh.generateKeys();
  const subscription={endpoint:'https://fcm.googleapis.com/fcm/send/synthetic-main-app',keys:{auth:randomBytes(16).toString('base64url'),p256dh:ecdh.getPublicKey().toString('base64url')}};
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium'}),errors=[];
  try{
   const context=await browser.newContext({viewport:{width:393,height:852},hasTouch:true,isMobile:true,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',serviceWorkers:'allow'});
   await context.addInitScript(({session,subscription})=>{

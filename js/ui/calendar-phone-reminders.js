@@ -1,4 +1,5 @@
-import { calendarRequest } from '../calendar/api.js';
+import { calendarRequest, calendarSession } from '../calendar/api.js';
+import { awaitWithSignal } from '../abort-signals.js';
 import { CALENDAR_REMINDER_TYPES, DEFAULT_CALENDAR_REMINDER_RULE } from '../calendar/reminder-date.js';
 import { copyToClipboard } from './copy.js';
 
@@ -6,6 +7,8 @@ import { copyToClipboard } from './copy.js';
 const calendarPath = '/admin/calendar/';
 const workerPath = calendarPath + 'phone-reminders.js?v=6';
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const appleMobile = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) || /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+const waitForPhone = (promise, ms = 15000) => awaitWithSignal(promise, AbortSignal.timeout(ms));
 const browserKey = key => Uint8Array.from(atob(key.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
 const reminderClock = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
 const reminderDateTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' });
@@ -130,7 +133,7 @@ function installHelp() {
 function wireInstallHelp(view) {
   // Pass only the public app address to another browser, never account links or tokens.
   const app = new URL('/', location.origin), ua = navigator.userAgent;
-  const apple = /iPhone|iPad|iPod/i.test(ua) || /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  const apple = appleMobile();
   const appleVersion = Number(/(?:CPU(?: iPhone)? OS|iPhone OS) (\d+)/i.exec(ua)?.[1] || (apple ? /Version\/(\d+)/.exec(ua)?.[1] : 0));
   const fallback = view.querySelector('[data-install-browser-fallback]'), status = view.querySelector('[data-install-browser-status]'), copy = view.querySelector('[data-install-copy]'), address = view.querySelector('[data-install-url]');
   let browser = '';
@@ -175,29 +178,54 @@ export async function openCalendarPhoneReminders(dialog, publicKey, schedules = 
   const status = view.el.querySelector('[role=status]'), button = view.el.querySelector('.cal-primary');
   const test = view.el.querySelector('[data-reminder-test]'), delivery = view.el.querySelector('[data-reminder-delivery]');
   if (messages) wireInstallHelp(view.el);
+  const apple = appleMobile();
+  if (apple && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) {
+    status.textContent = 'On iPhone or iPad, open the shul app from your Home Screen to turn on alerts. If you haven’t added it yet, follow the steps below.';
+    return;
+  }
   if (!supported()) {
     status.textContent = 'Add the shul website to your Home Screen and open its icon. Then choose Shul Updates to turn on alerts. Use Safari on iPhone or iPad, or Chrome on Android.';
     return;
   }
+  const actor = calendarSession()?.token;
+  function stillOpen() {
+    if (!view.el.isConnected) return false;
+    if (actor && calendarSession()?.token === actor) return true;
+    button.disabled = test.disabled = true;
+    status.textContent = 'Your sign-in changed. Close this panel and reopen Phone alerts.';
+    return false;
+  }
+  const permissionHelp = apple
+    ? 'Open Settings → Notifications, select the shul app and turn on Allow Notifications. Then reopen the app from your Home Screen.'
+    : 'Allow notifications for this site in your browser’s settings, then try again.';
   try {
-    const registered = await navigator.serviceWorker.register(workerPath);
-    const update = registered.installing || registered.waiting;
-    if (update) await new Promise(resolve => {
-      const check = () => {
-        if (update.state !== 'activated' && update.state !== 'redundant') return;
-        update.removeEventListener('statechange', check); resolve();
-      };
-      update.addEventListener('statechange', check); check();
-    });
-    if (!registered.active) throw new Error('The phone-alert service could not start. Close this panel and try again.');
-    const registration = registered;
-    let subscription = await registration.pushManager.getSubscription();
+    status.textContent = 'Checking this phone…';
+    // This worker has its own scope. serviceWorker.ready can wait forever on /messages/.
+    const registration = await waitForPhone(navigator.serviceWorker.register(workerPath));
+    const update = registration.installing || registration.waiting;
+    if (update && !registration.active) {
+      const deadline = AbortSignal.timeout(15000);
+      await awaitWithSignal(new Promise(resolve => {
+        const check = () => {
+          if (update.state !== 'activated' && update.state !== 'redundant') return;
+          update.removeEventListener('statechange', check); resolve();
+        };
+        update.addEventListener('statechange', check, {signal:deadline}); check();
+      }), deadline);
+    }
+    if (!registration.active) throw new Error('The phone-alert service could not start. Close this panel and try again.');
+    let subscription = await waitForPhone(registration.pushManager.getSubscription());
+    if (!stillOpen()) return;
     const current = subscription && await calendarRequest('/api/phone-reminders/status', { method: 'POST', body: { endpoint: subscription.endpoint } });
     const key = browserKey(publicKey), existingKey = subscription?.options?.applicationServerKey;
     const wrongKey = existingKey && new Uint8Array(existingKey).toString() !== key.toString();
     let enabled = !!(messages ? current?.messageAlerts : current?.enabled) && !wrongKey;
     let previousEndpoint = wrongKey || !(current?.registered ?? current?.enabled) ? subscription?.endpoint : undefined;
-    if (!view.el.isConnected) return;
+    // A completed permission prompt may return granted before iOS updates its
+    // permission property. Keep the result only in this open dialog.
+    let grantedHere = false, pendingSubscription = null;
+    const allowed = () => Notification.permission === 'granted' || grantedHere && Notification.permission !== 'denied';
+    if (!stillOpen()) return;
     const scheduleForm = view.el.querySelector('[data-reminder-schedule]');
     function paintDelivery(result) {
       const next = delivery.querySelector('[data-reminder-next]'), last = delivery.querySelector('[data-reminder-last]');
@@ -211,68 +239,93 @@ export async function openCalendarPhoneReminders(dialog, publicKey, schedules = 
       if (!messages) paintDelivery(current);
       if (schedules && current.schedule) showReminderSchedule(scheduleForm, subscription.endpoint, current.schedule, paintDelivery);
     }
-    function paint(message = '') {
+    function paint(message = '', action = '') {
+      if (!stillOpen()) return;
       scheduleForm.hidden = !scheduleForm.hasChildNodes();
       view.el.querySelector('[data-reminder-description]').hidden = !scheduleForm.hidden;
       test.hidden = !enabled;
       delivery.hidden = messages || !enabled;
       button.classList.toggle('cal-primary', scheduleForm.hidden);
-      button.textContent = enabled ? `Turn off ${setting}` : previousEndpoint ? `Reconnect ${setting}` : `Turn on ${setting}`;
+      button.textContent = action || (enabled ? `Turn off ${setting}` : previousEndpoint ? `Reconnect ${setting}` : `Turn on ${setting}`);
       button.disabled = false;
-      status.textContent = message || (Notification.permission === 'denied' ? 'Your browser reports that notifications for this site are blocked.' : enabled ? `${messages ? 'Message alerts' : 'Phone reminders'} are on for this device.` : previousEndpoint ? 'Reconnect to get alerts on this phone.' : '');
+      status.textContent = message || (Notification.permission === 'denied' ? permissionHelp : enabled ? `${messages ? 'Message alerts' : 'Phone reminders'} are on for this device.` : previousEndpoint ? 'Reconnect to get alerts on this phone.' : '');
     }
     paint();
     button.addEventListener('click', async () => {
+      if (!stillOpen()) return;
       button.disabled = test.disabled = true;
       let failure = `Couldn’t turn off ${setting}.`;
       try {
         if (enabled) {
           status.textContent = `Turning off ${setting}…`;
           const result = await removePhoneReminder(subscription, mode);
+          if (!stillOpen()) return;
           enabled = false;
           scheduleForm.replaceChildren();
           delivery.querySelector('[data-reminder-last]').hidden = true;
-          if (!result.registered) try { await subscription.unsubscribe(); subscription = null; } catch { /* The server has already turned off alerts. */ }
+          if (!result.registered) try { await waitForPhone(subscription.unsubscribe()); subscription = null; } catch { /* The server has already turned off alerts. */ }
         } else {
-          if (Notification.permission !== 'granted') {
+          let mayNeedGesture = false;
+          if (!allowed()) {
+            if (Notification.permission === 'denied') return paint(permissionHelp);
             failure = 'Couldn’t request notification permission.';
             status.textContent = 'Waiting for notification permission. Choose Allow if your browser asks.';
-            const permission = await Notification.requestPermission();
-            if (!view.el.isConnected) return;
+            const permission = await waitForPhone(Notification.requestPermission(), 60000);
+            if (!stillOpen()) return;
             if (permission !== 'granted') {
-              paint(permission === 'denied'
-                ? 'The browser still blocks notifications. Reset this site’s notification permission in your browser, then try again.'
-                : `Notification permission is still pending. Tap Turn on ${setting} and choose Allow when your browser asks.`);
+              paint(permission === 'denied' ? permissionHelp : 'Permission was not granted. Try again and choose Allow.');
               return;
             }
-            if ((!subscription || previousEndpoint) && navigator.userActivation?.isActive === false) {
-              paint(`Notifications are allowed. Tap ${button.textContent} once more to finish.`);
-              return;
-            }
+            grantedHere = true;
+            mayNeedGesture = true;
           }
           failure = 'The browser couldn’t register this phone for notifications.';
           status.textContent = `Registering this phone for ${setting}…`;
           if (subscription && subscription.endpoint === previousEndpoint) {
-            await subscription.unsubscribe(); subscription = null;
-            if (navigator.userActivation?.isActive === false) {
-              paint(`Tap Reconnect ${setting} once more to finish.`);
+            await waitForPhone(subscription.unsubscribe());
+            if (!stillOpen()) return;
+            subscription = null; mayNeedGesture = true;
+          }
+          if (!subscription) {
+            // Try immediately. If the prompt consumed the gesture, Finish setup
+            // reaches subscribe synchronously on the next tap, before any await.
+            const deadline = AbortSignal.timeout(15000);
+            try {
+              pendingSubscription ||= registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+              subscription = await awaitWithSignal(pendingSubscription, deadline);
+              pendingSubscription = null;
+            } catch (error) {
+              // Native subscriptions cannot be cancelled. A retry can await the
+              // same result, but a late resolution alone never enrolls a phone.
+              if (deadline.aborted) {
+                paint('This phone took too long to respond. Try again. If it keeps happening, close and reopen the app.', 'Try again');
+                return;
+              }
+              pendingSubscription = null;
+              if (error.name !== 'NotAllowedError') throw error;
+              if (mayNeedGesture && allowed()) paint('Notifications are allowed. Tap Finish setup to connect this phone.', 'Finish setup');
+              else paint(permissionHelp);
               return;
             }
           }
-          subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+          if (!stillOpen()) return;
           failure = `The shul couldn’t save ${setting} for this phone.`;
+          status.textContent = `Saving ${setting}…`;
           const result = await calendarRequest('/api/phone-reminders', { method: 'PUT', body: { mode, subscription: subscription.toJSON(), ...(previousEndpoint ? { previousEndpoint } : {}) } });
-          enabled = messages ? result.messageAlerts : result.enabled;
+          if (!stillOpen()) return;
+          if ((messages ? result?.messageAlerts : result?.enabled) !== true) throw new Error('Please try again.');
+          enabled = true;
           previousEndpoint = undefined;
           if (!messages) paintDelivery(result);
           if (schedules && enabled && result.schedule) showReminderSchedule(scheduleForm, subscription.endpoint, result.schedule, paintDelivery);
         }
         paint();
-      } catch (error) { paint(`${failure} ${error.message || ''}`.trim()); }
-      finally { test.disabled = false; }
+      } catch (error) { paint(`${failure} ${error.name === 'TimeoutError' ? 'The request timed out. Try again.' : error.message || ''}`.trim()); }
+      finally { if (stillOpen()) test.disabled = false; }
     });
     test.addEventListener('click', async () => {
-      if (Notification.permission !== 'granted') {
+      if (!stillOpen()) return;
+      if (!allowed()) {
         paint('Allow shul notifications in this browser before sending a test alert.');
         return;
       }
@@ -289,7 +342,9 @@ export async function openCalendarPhoneReminders(dialog, publicKey, schedules = 
         else if (result.status === 404 || result.status === 410) paint('The new registration is still getting ready. Try again in a minute.');
         else paint(result.status ? `The notification service rejected the test alert (HTTP ${result.status}).` : 'Could not reach the notification service. Try again.');
       } catch (error) { paint(error.message); }
-      finally { test.disabled = false; }
+      finally { if (stillOpen()) test.disabled = false; }
     });
-  } catch (error) { status.textContent = error.message; }
+  } catch (error) {
+    if (stillOpen()) status.textContent = error.name === 'TimeoutError' ? 'Checking this phone timed out. Close this panel and try again.' : error.message;
+  }
 }
