@@ -65,6 +65,12 @@ jobs:
           node tests/account-permissions-service.cjs
           node tests/lecture-move-service.cjs
           node tests/lecture-service.cjs
+      - name: Verify Home Screen message alert setup with simulated phone APIs
+        run: |
+          node tests/home-app-alerts.cjs
+          node tests/message-alert-setup.cjs
+          BROWSER_ENGINE=webkit node tests/message-alert-setup.cjs
+          BROWSER_ENGINE=firefox node tests/message-alert-setup.cjs
       - name: Verify drafts, navigation, accessibility and loading in Chromium
         env:
           SHUL_TV_SOURCE: ${{ github.workspace }}/.tv-source
