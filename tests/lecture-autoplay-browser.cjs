@@ -3,7 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const {chromium} = require('playwright');
 const {createLectureFixture, ROOT, CHILD, ONE} = require('./lecture-service.cjs');
 const origin = 'https://baismedrashoflakewoodcommons.org', service = 'https://autoplay-service.example.test';
-const root = path.resolve(__dirname, '../dist'), out = '/workspace/artifacts/lecture-autoplay';
+const root = path.resolve(__dirname, '../dist'), out = path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','lecture-autoplay');
 const NEXT = 'synthetic-next-recording', HIDDEN = 'synthetic-hidden-recording', LAST = 'synthetic-last-recording';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 (async () => {
@@ -24,7 +24,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       assert.equal(response.status,200);
     }
     const manager = await f.invite('AlbumPreviewManager',{lectures:true}), packets = [], errors = [];
-    browser = await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+    browser = await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
     async function open(session = null, blockNext = false) {
       const context = await browser.newContext({viewport:{width:375,height:900},serviceWorkers:'block'});
       await context.addInitScript(({session,blockNext,NEXT}) => {

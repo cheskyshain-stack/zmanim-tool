@@ -1,3 +1,4 @@
+import { combineAbortSignals } from './abort-signals.js';
 import { calendarConfig, calendarRequest, calendarSession, rememberedCalendarSession, calendarSessionWasCleared, restoreCalendarSession } from './calendar/api.js';
 import { escAttr, escText } from './util.js';
 import { keepPosition } from './ui/keep-position.js';
@@ -83,6 +84,7 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
       }
     } catch (error) {
       if (!current(version)) return;
+      if (ownerSession()?.token !== inboxToken) { clearPrivate(); return; }
       if (error.status === 401 || error.status === 403) { clearPrivate(); inboxHost.innerHTML = signIn; return; }
       preserve(() => {
         let status = inboxHost.querySelector('[data-feedback-inbox-status]');
@@ -144,6 +146,7 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
       });
     } catch (error) {
       if (!current(version)) return;
+      if (ownerSession()?.token !== inboxToken) { clearPrivate(); return; }
       if (error.status === 401 || error.status === 403) clearPrivate();
       else status.textContent = error.message || (deleting ? 'This suggestion could not be deleted. Please try again.' : 'This comment could not be updated. Please try again.');
     } finally {
@@ -167,7 +170,7 @@ export function mountSiteFeedback(host, { inbox = false, onBack } = {}) {
       if (!endpoint) throw new Error('Suggestions are temporarily unavailable. Please try again later.');
       const session = calendarSession() || rememberedCalendarSession();
       const response = await fetch(endpoint + '/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(session ? { Authorization:'Bearer ' + session.token } : {}) }, body: JSON.stringify({ id: attempt.id, ...content }),
-        credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]) });
+        credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: combineAbortSignals([abort.signal, AbortSignal.timeout(20000)]) });
       const result = await response.json();
       if (!response.ok || result.received !== true) throw new Error(result.error || 'Your note could not be sent. Please try again.');
       if (!current(version)) return;

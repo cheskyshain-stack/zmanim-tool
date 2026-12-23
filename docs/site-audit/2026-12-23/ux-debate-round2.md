@@ -1,0 +1,54 @@
+# UX debate, round 2
+
+Reviewed all three independent reports, all three round-1 notes, the decision log and root's supervising proposal. Exchanged further challenges with engineering and QA. No product edits, production actions or deployment.
+
+## ACCEPT
+
+1. **Preserve the already open verified editor on retryable revalidation failure.** Same token and unexpired session are required. A small inline retry/status message is enough. Definitive401/403, token change, expiry and confirmed selected-grant removal still clear private content; new/warmed tool openings do not rely on stale grants. Recovery must preserve the same frame and current input/focus.
+2. **Defer passive daily reload for the whole Tools route.** Include menu/opening/error states and legacy`#tools`. Preserve explicit navigation's existing dirty guard and safe fresh reload, ordinary congregation freshness, and independent account revocation/expiry checks.
+3. **Fix move publication without incidental album publication.** The server preserves destination publication and individual track flags, including false flags and missing state. UI labels each destination Published/Unpublished. Use current draft flags and missing-file status to show exact final public/hidden counts before Move; use "Move N recordings" and accurate destination/result status. This covers both published->unpublished and unpublished->published moves. A stale source/destination revision must still fail safely rather than apply a different outcome.
+4. **No extra move modal or acknowledgment bit for this policy.** The server invariant is no implicit destination/unrelated publication. The inline consequence accompanies an explicit reversible move; a new acknowledgment bit would be a different stale-client intent protocol, not permission protection. A stricter publication-intent policy would need its own explicit product decision.
+5. **Focus after all successful explicit SPA link activations.** Support keyboard, pointer and assistive synthesized clicks. Focus a programmatically focusable destination heading/main with`preventScroll`, retaining ordinary`:focus-visible` behavior and approved visual design. Carry one-shot intent keyed to an approved existing logical Back/Home history entry when that explicit link completes through popstate. Do not change ordinary browser Back/Forward restoration. A canceled dirty-tool leave changes neither focus nor history.
+6. **Home-only small gold contrast correction.** Scope`#946f1e` to the current white Home-card rule, leaving the base translucent/beige token untouched. Native24-case preview at375/768/1440 with system-area CSS on/off measured minimum4.614:1, identical dimensions/weights, and unchanged urgent red/paired brown. Do not claim a global palette or physical installed-phone verification.
+7. **Minimal label/copy corrections.** Add a concise accessible name to the real shared filter-recovery textarea, preserving value/copy/auto-height. Remove only the obsolete offline-publishing clause; preserve accurate backup/local-browser instructions and do not alter unverified release sizes.
+8. **Bound and deduplicate read-only configuration/public JSON.** Accept root's conservative20s deadline for the small four-table/published-settings downloads, plus the scoped shared calendar configuration fix. Preserve early opening cards/Info and all existing successful-page output. The deadline must include body completion, not just headers. A failed request must be retryable. Shared work is the raw download/validated JSON, not a computed chart for a particular preview date. Later explicit published-settings reads must still be fresh. Existing HTML-filter diagnosis, error/retry/404 behavior and offline inlining stay intact.
+9. **Actor-safe waiting and compatible cancellation.** Capture/recheck the operation's actor before/after shared config and before returning private results. An A->B switch cancels A's operation, never submits under B or clears B because A receives401. One consumer cancellation does not abort other consumers' shared config. The limited AbortSignal composition fallback preserves reason/deadline/explicit abort and removes listeners. This is feature fallback evidence, not a promise that physical Safari was tested.
+10. **Recover initial lecture loading in place.** Give both config-entry and catalog failures a working retry. Reuse the actual audio/controller/listeners and avoid unsolicited polling or a playing-lecture reset. Repeated/late attempts cannot overwrite the latest route/catalog; malformed data gets a readable error, while valid empty libraries remain an ordinary empty state.
+11. **Repair targeted test/document drift.** Explicitly cover the intentional nine permission labels, current shared refresh names and intentional chart-modal dismissal. Do not restore retired product links or remove Phone book to satisfy old tests. Keep root's pinned compatible development-tooling candidate separately reviewable after current Workerd, build and native regressions; advisory metadata is not evidence of a public-site compromise.
+
+## REJECT
+
+- Timer/focus-triggered discard/recovery popups, persistent private draft autosave, removing the current iframe during a retry, or opening a different private tool from stale grants.
+- Silent destination publication, Publish all as an incidental consequence/recovery, or changing saved per-track flags just to make a move's visibility warning simpler.
+- Unqualified "Move and publish" for a mixed selection. Final public/hidden counts plus "Move N recordings" accurately describe all selected items and do not imply flipping every track or publishing the whole destination.
+- Focus on initial hydration, background polls/minute redraws or all popstate events. Also reject keyboard-only event detection, which can exclude assistive input.
+- Global gold/color changes, bold room text, increased card text/height, or a typography/menu/payment/player redesign without a measured problem.
+- Blanket network deadlines or automatic retries on audio, merchant frames, printing/PDF export, large imports or mutating Yahrzeit operations.
+- Permanently cached published settings, sharing date-specific computed charts across preview dates, endpoint guessing or suppressing useful content-filter diagnoses.
+- Calling a stale test selector, a dismissed intentional modal, or an unavailable branded Chrome/WebKit installation a confirmed product failure.
+- Claiming physical iOS/VoiceOver/car/Bluetooth/OS installation/real-payment coverage from Linux Chromium emulation or source reasoning.
+
+## DEFER / supervising decision required
+
+- **Backend DNS scheduling refactor:** the head-of-line blocking finding is valid. I would include it only as a separately scoped engineering change with the trusted preflight / bounded external lookup / atomic final recheck design and concurrency tests for identity, uniqueness, capacity, owner setup and revocation during the wait. Do not remove global serialization wholesale. If that complete evidence is not part of this batch, keep it as an open follow-up rather than label it fixed.
+- **Mutating Yahrzeit timeout/retry policy:** requires ambiguous-commit/idempotency testing and draft preservation, beyond the accepted small read-only fetch scope.
+- **New diagnostics, storage compaction/retention or summary-counter migrations:** no present production outage/capacity failure was demonstrated. Logging access/budget/privacy, historical-report semantics, export and realistic benchmarks need separate decisions. Never discard historical listening data to make an audit appear tidier.
+- **Framework/bundling/controller rewrite:** root's103-module/882KB graph is source inventory, not a real-user latency measurement. Retain the fast initial HTML and current offline/RTL/print constraints; profile cold/warm loading before a larger performance project.
+- **Physical/blocked platforms:** Firefox153 launch is now available for Phase5 native checks. WebKit remains blocked by missing OS libraries; physical mobile/car/notification/payment/printer behavior still needs truthful limitations or later device verification.
+
+## Peer exchange and remaining disagreement
+
+Both peers accepted the scoped Home contrast evidence and all-explicit-link focus with approved-history intent. Engineering and QA agreed that exact final visibility counts are clearer than net "becomes public" wording around Move's dirty-draft autosave. There is no remaining UX objection to the root's finite20s read-only JSON policy under the stated preservation constraints. The DNS restructuring remains a supervising scope decision, not a disputed need to preserve the underlying concurrency/security invariants.
+
+Production deployment requires the user's separate audit approval after concrete code and regression evidence are reviewable. No source changes were made in either UX debate round.
+
+## Late round-2 counterexample accepted
+
+Engineering reproduced another E1 draft-loss path after a successful200revalidation: adding Phone book access to an active message manager leaves the same token/role and selected Messages grant valid, but the blanket permission-object difference clears all frames and loses the unsaved message. Evidence: `admin-unrelated-grant-result.json` and its engineering repro.
+
+The accepted invariant therefore includes unrelated fresh permission additions/removals and name-only changes, not just transport failures. Keep the actual current still-authorized editor for the same verified identity and owner-vs-nonowner authority class. Update menu availability and dispose affected hidden/prepared frames separately; only freshly verified new grants may warm/open. Continue clearing on selected-grant removal, identity/authority-bearing role change, expiry or confirmed denial. Add same-frame/draft regressions for unrelated grant addition and revocation. A transient-only fix would leave this newly reproduced data-loss case unresolved. Root and both peers were notified.
+
+
+### Role-label boundary refined after counterchallenge
+
+Do not require literal editor/viewer role equality to retain an unrelated still-authorized editor. Those non-owner labels are derived from Calendar/Messages grants: adding Calendar to a Schedule messages/Seats/lectures manager can change viewer to editor while the active tool authority is identical. Source review found current unrelated tool permissions are explicit scopes plus owner-only checks. The accepted boundary is same token and user.id, same owner-vs-nonowner authority class, and selected scope still permitted. Owner transitions still invalidate stale owner-only authority; name-only or unrelated non-owner label/grant changes retain the actual editor. Add a role-label-flip regression to avoid recreating this draft-loss case. Root and engineering were notified.

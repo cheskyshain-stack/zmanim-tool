@@ -1,8 +1,9 @@
 import { calendarConfig, calendarSession, rememberedCalendarSession, calendarSessionWasCleared, restoreCalendarSession } from './calendar/api.js';
-import { hasAccountPermission } from './account-permissions.js';
+import { ACCOUNT_PERMISSIONS, hasAccountPermission } from './account-permissions.js';
 import { escAttr, escText } from './util.js';
 import { createHomeToolScreen } from './home-tool-screen.js';
 import { homeToolsLinkHint } from './home-tools-link.js';
+import { combineAbortSignals } from './abort-signals.js';
 
 const icons = {
   calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18"/>',
@@ -33,29 +34,38 @@ const icon = key => `<svg viewBox="0 0 24 24" width="21" height="21" fill="none"
 /** Home checks stay passive. The separate tools page uses the same verified account. */
 export function installHomeTools(main) {
   main._stopHomeToolsLink?.();
-  let token = '', user = null, checked = false, pending = null, lastAttempt = 0, page = null, screen = null, pageURL = '', drawn = '', disposed = false;
+  let token = '', user = null, checked = false, pending = null, lastAttempt = 0, page = null, screen = null, pageURL = '', drawn = '', disposed = false, stale = false, expiryTimer = null;
   const currentToken = () => disposed || document.prerendering || new URLSearchParams(location.search).has('website-preview') ? '' : (calendarSession() || rememberedCalendarSession())?.token || '';
-  const allowed = task => !!user && (['access','feedback','lectureStatistics'].includes(task.key) ? user.role === 'owner' : hasAccountPermission(user,task.key));
+  const allowedFor = (actor,task) => !!actor && (['access','feedback','lectureStatistics'].includes(task.key) ? actor.role === 'owner' : hasAccountPermission(actor,task.key));
+  const allowed = task => allowedFor(user,task);
+  const grants = actor => tasks.filter(task => allowedFor(actor,task)).map(task => task.id).join(',');
+  const validUser = actor => actor && typeof actor.id === 'string' && !!actor.id.trim() && typeof actor.name === 'string' && !!actor.name.trim() && ['owner','editor','viewer'].includes(actor.role)
+    && actor.permissions && !Array.isArray(actor.permissions) && ACCOUNT_PERMISSIONS.every(({key}) => typeof actor.permissions[key] === 'boolean');
   const available = () => tasks.some(allowed);
   const navigate = (url, back = false) => { const link = document.createElement('a'); link.href = url; if (back) link.dataset.toolsReturn = ''; document.body.append(link); link.click(); link.remove(); };
   const isPage = () => page?.isConnected && main.classList.contains('is-tools');
   function leave() { screen?.clear(); screen = null; page = null; drawn = ''; }
   function paint() {
     const active = currentToken();
-    if (active !== token) { pending?.abort(); pending = null; token = active; user = null; checked = false; lastAttempt = 0; drawn = ''; screen?.clear(); }
+    if (active !== token) { pending?.abort(); pending = null; token = active; user = null; checked = false; stale = false; lastAttempt = 0; drawn = ''; screen?.clear(); }
+    clearTimeout(expiryTimer);
+    const session = calendarSession() || rememberedCalendarSession();
+    if (token && session?.token === token) expiryTimer = setTimeout(() => { paint(); void refresh(true); },Math.min(2147483647,Math.max(1,session.expires-Date.now())));
     const button = main.querySelector('[data-home-tools]'); if (button) button.hidden = !token || !(available() || !checked && homeToolsLinkHint());
     if (isPage()) draw();
   }
   function row(task) {
-    return `<a class="luach-tool-link"${task.key === 'feedback' ? ' data-tools-feedback' : ''} href="${escAttr(task.url)}">${icon(task.key)}<span>${escText(task.label)}</span><span class="luach-tool-arrow" aria-hidden="true">›</span></a>`;
+    return `<a class="luach-tool-link"${task.key === 'feedback' ? ' data-tools-feedback' : ''} href="${escAttr(task.url)}"${stale ? ' aria-disabled="true"' : ''}>${icon(task.key)}<span>${escText(task.label)}</span><span class="luach-tool-arrow" aria-hidden="true">›</span></a>`;
   }
   function draw() {
-    const signature = JSON.stringify([token,user?.id,user?.name,user?.role,user?.permissions,pageURL,!user && !!pending]);
-    if (drawn === signature || !isPage()) return;
+    if (!isPage()) return;
+    page.dataset.toolsAccess = stale ? 'stale' : pending ? 'checking' : user ? 'verified' : 'blocked';
+    const signature = JSON.stringify([token,user?.id,user?.name,user?.role,user?.permissions,pageURL,stale,(!user || stale) && !!pending]);
+    if (drawn === signature) return;
     drawn = signature;
     const selected = new URLSearchParams(location.search).get('tool'), task = tasks.find(item => item.id === selected);
-    const permitted = task && allowed(task), ready = !!token && !!user;
     const previous = screen?.current();
+    const permitted = task && allowed(task) && (!stale || previous?.id === task.id), ready = !!token && !!user;
     if (!ready) screen.clear();
     else if (previous && (!permitted || previous.id !== task.id)) screen.suspend();
     const title = permitted ? task.label : 'My tools';
@@ -63,6 +73,9 @@ export function installHomeTools(main) {
     document.title = title + ' · Lakewood Commons';
     const back = page.querySelector('[data-tools-back]'); back.href = selected ? '/tools/' : '/'; back.textContent = selected ? '‹ My tools' : '‹ Home'; back.setAttribute('aria-label',selected ? 'Back to My tools' : 'Back to Home');
     page.querySelector('[data-tools-home]').hidden = !selected;
+    const notice = page.querySelector('[data-tools-connection]'); notice.hidden = !stale || !user;
+    notice.querySelector('[role=status]').textContent = stale ? pending ? 'Checking your access again…' : 'Access could not be refreshed.' + (previous ? ' Your open tool is kept.' : '') + ' Check your connection and try again before opening another tool.' : '';
+    notice.querySelector('button').disabled = !!pending;
     const menu = page.querySelector('[data-tools-menu]'), host = page.querySelector('[data-tool-screen]');
     menu.hidden = !!permitted; host.inert = !permitted; host.setAttribute('aria-hidden',String(!permitted)); page.classList.toggle('is-tool-screen',!!permitted);
     if (!ready) {
@@ -70,28 +83,38 @@ export function installHomeTools(main) {
       if (token && !pending && lastAttempt) menu.innerHTML = '<h2>Could not check access</h2><p>Try again when your connection is available.</p><button type="button" data-tools-retry>Try again</button>';
       menu.querySelector('[data-tools-retry]')?.addEventListener('click',() => refresh(true)); return;
     }
-    if (permitted) { if (screen.current()?.id !== task.id) screen.open(task); screen.warm(tasks.filter(allowed)); return; }
+    if (permitted) { if (!stale) { screen.warm(tasks.filter(allowed)); if (screen.current()?.id !== task.id) screen.open(task); } return; }
     menu.innerHTML = `<p data-tools-person>Signed in as ${escText(user.name)}.</p>`
-      + (selected ? '<p role="status">This tool is not available to your account.</p>' : '')
+      + (selected ? `<p role="status">${stale ? 'Check your access again before opening this tool.' : 'This tool is not available to your account.'}</p>` : '')
       + (available() ? `<nav data-tools-links aria-label="Your tools">${tasks.filter(allowed).map(item => item.key === 'access' ? `<div class="luach-tool-owner">${row(item)}</div>` : row(item)).join('')}</nav>` : '<p>No extra tools are assigned to this account.</p>');
-    screen.warm(tasks.filter(allowed));
+    if (!stale) screen.warm(tasks.filter(allowed));
   }
   async function refresh(force = false) {
     paint();
     if (!token || disposed || document.visibilityState === 'hidden' || pending || !main.querySelector('[data-home-tools]') && !isPage() || !force && Date.now() - lastAttempt < 60000) return;
-    const requested = token, abort = new AbortController(); pending = abort; lastAttempt = Date.now();
+    const requested = token, abort = new AbortController(); pending = abort; lastAttempt = Date.now(); paint();
     const current = () => !disposed && !abort.signal.aborted && currentToken() === requested;
     try {
       const endpoint = await calendarConfig(); if (!endpoint || !current()) return;
-      const response = await fetch(endpoint + '/api/session',{headers:{Authorization:'Bearer ' + requested},credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.any([abort.signal,AbortSignal.timeout(10000)])});
-      if (!response.ok) throw Error('Account unavailable');
-      const result = await response.json();
-      if (!result.user?.id || typeof result.user.name !== 'string' || !['owner','editor','viewer'].includes(result.user.role)) throw Error('Invalid account');
+      const response = await fetch(endpoint + '/api/session',{headers:{Authorization:'Bearer ' + requested},credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:combineAbortSignals([abort.signal,AbortSignal.timeout(10000)])});
+      if (!response.ok) throw Object.assign(Error('Account unavailable'),{status:response.status,definitive:response.status===401 || response.status===403});
+      // A timed-out or interrupted body is still a transport failure. Only a
+      // completed response with invalid JSON/identity definitively fails closed.
+      const text = await response.text();
+      let result;
+      try { result = JSON.parse(text); } catch { throw Object.assign(Error('Invalid account'),{definitive:true}); }
+      if (!validUser(result?.user)) throw Object.assign(Error('Invalid account'),{definitive:true});
+      if (user && (user.id !== result.user.id || (user.role === 'owner') !== (result.user.role === 'owner'))) throw Object.assign(Error('Account authority changed'),{definitive:true});
       if (current()) {
-        if (JSON.stringify([user?.id,user?.role,user?.permissions]) !== JSON.stringify([result.user.id,result.user.role,result.user.permissions])) screen?.clear();
-        user = result.user;
+        if (user && grants(user) !== grants(result.user)) screen?.forgetPrepared();
+        user = result.user; stale = false;
       }
-    } catch { if (current()) user = null; }
+    } catch (error) {
+      if (current()) {
+        if (error.definitive || !user) { if (error.status === 401) calendarSession(null); user = null; stale = false; screen?.clear(); }
+        else { stale = true; screen?.pausePreparation(); }
+      }
+    }
     finally { if (current()) checked = true; if (pending === abort) pending = null; if (!disposed) paint(); }
   }
   function render() {
@@ -99,11 +122,17 @@ export function installHomeTools(main) {
     if (isPage()) { if (pageURL !== url) { pageURL = url; drawn = ''; paint(); } void refresh(); return; }
     leave(); restoreCalendarSession(); pageURL = url; main.className = 'is-tools';
     page = document.createElement('section'); page.className = 'luach-tools-page';
-    page.innerHTML = '<header class="luach-tools-page-bar"><a data-tools-back href="/">‹ Home</a><h1>My tools</h1><a data-tools-home href="/" hidden>Home</a></header><div data-tools-menu><p role="status">Checking your access…</p></div><section data-tool-screen inert aria-hidden="true" aria-label="Selected tool"></section>';
+    page.innerHTML = '<header class="luach-tools-page-bar"><a data-tools-back href="/">‹ Home</a><h1>My tools</h1><a data-tools-home href="/" hidden>Home</a></header><div data-tools-connection hidden><p role="status" aria-live="polite" data-tools-connection-status></p><button type="button" data-tools-connection-retry>Try again</button></div><div data-tools-menu><p role="status">Checking your access…</p></div><section data-tool-screen inert aria-hidden="true" aria-label="Selected tool"></section>';
     main.replaceChildren(page);
+    page.querySelector('[data-tools-connection-retry]').addEventListener('click',() => { void refresh(true); });
+    page.addEventListener('click',event => {
+      const link = event.target.closest('a[href]'); if (!stale || !link || link.target || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const destination = new URL(link.href,location.href);
+      if (destination.origin === location.origin && destination.pathname === '/tools/' && destination.searchParams.has('tool') && destination.searchParams.get('tool') !== screen?.current()?.id) { event.preventDefault(); event.stopPropagation(); void refresh(true); }
+    },true);
     screen = createHomeToolScreen(page,{
       onBack:() => navigate('/tools/', true), onHome:() => navigate('/', true), onNavigate:url => navigate(url.href),
-      onTool:(url,check = false) => { const task = tasks.find(item => { const target = new URL(item.href,location.href); return target.pathname === url.pathname && ['tab','access','inbox'].every(key => target.searchParams.get(key) === url.searchParams.get(key)); }); if (!task || !allowed(task)) return false; if (!check) navigate(task.url); return true; },
+      onTool:(url,check = false) => { const task = tasks.find(item => { const target = new URL(item.href,location.href); return target.pathname === url.pathname && ['tab','access','inbox'].every(key => target.searchParams.get(key) === url.searchParams.get(key)); }); if (!task) return false; if (stale) { if (!check) void refresh(true); return true; } if (!allowed(task)) return false; if (!check) navigate(task.url); return true; },
     });
     paint(); void refresh(true);
   }
@@ -114,5 +143,5 @@ export function installHomeTools(main) {
   window.addEventListener('storage',storage);
   for (const name of ['visibilitychange','prerenderingchange']) document.addEventListener(name,resume);
   const timer = setInterval(() => { void refresh(); },60000); void refresh();
-  return {render,leave,canLeave:() => screen?.canLeave() !== false,restoreHistory:state => screen?.restoreHistory(state) || false,url:() => pageURL,dispose:() => { disposed = true; pending?.abort(); observer.disconnect(); clearInterval(timer); leave(); window.removeEventListener('storage',storage); for (const name of ['focus','pageshow']) window.removeEventListener(name,resume); for (const name of ['visibilitychange','prerenderingchange']) document.removeEventListener(name,resume); }};
+  return {render,leave,canLeave:() => screen?.canLeave() !== false,restoreHistory:state => screen?.restoreHistory(state) || false,url:() => pageURL,dispose:() => { disposed = true; pending?.abort(); clearTimeout(expiryTimer); observer.disconnect(); clearInterval(timer); leave(); window.removeEventListener('storage',storage); for (const name of ['focus','pageshow']) window.removeEventListener(name,resume); for (const name of ['visibilitychange','prerenderingchange']) document.removeEventListener(name,resume); }};
 }

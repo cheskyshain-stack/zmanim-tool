@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./account-permissions-service.cjs');
 (async()=>{
- const root=path.resolve(__dirname,'../dist'),out='/workspace/artifacts/account-permissions';fs.mkdirSync(out,{recursive:true});let fixture;
+ const root=path.resolve(__dirname,'../dist'),out=path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','account-permissions');fs.mkdirSync(out,{recursive:true});let fixture;
  const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/data/calendar.json'||url.pathname==='/data/seats-sync.json'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(url.pathname.includes('seats')?{endpoint:fixture.seatsEndpoint,accounts:true}:{endpoint:fixture.calendarEndpoint}));}
@@ -13,7 +13,7 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
  fixture=await createAccountFixture(origin);fixture.calendarEndpoint=(await fixture.backend.ready).origin;fixture.seatsEndpoint=(await fixture.seats.ready).origin;
  const manager=await fixture.invite('Gleberman',{calendar:true,messages:true,scheduleMessages:true}),organizer=await fixture.invite('Seating',{seating:true});
  for(let i=0;i<10;i++)assert.equal((await fixture.call('/api/access','POST',{name:'Pending '+String(i).padStart(2,'0'),email:'pending'+i+'@example.test',permissions:empty},fixture.owner.token)).status,201);
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium'}),errors=[];
  const open=async(session,width=375)=>{
   const context=await browser.newContext({viewport:{width,height:850},serviceWorkers:'block'});
   await context.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');if(session)localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));},session);
@@ -25,7 +25,7 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   assert.equal(await page.locator('[data-cal-person-open]').count(),14);assert.equal(await page.locator('[data-account-permission]:visible').count(),0,'The list shows no permission switches');assert.equal(await page.locator('.cal-invite-form').isVisible(),false);
   assert.match(await page.locator('[data-cal-users]').innerText(),/Invitation pending/);await owner.page.screenshot({path:path.join(out,'people-list-phone.png'),fullPage:true});
   const personRow=page.locator('[data-cal-person-open="'+fixture.viewer.user.id+'"]');await personRow.scrollIntoViewIfNeeded();const listTop=await page.locator('.cal-access-dialog').evaluate(el=>el.scrollTop);await personRow.click();
-  assert.equal(await page.locator('[data-account-permission]:visible').count(),8,'Only the selected person has switches');assert.equal(await page.locator('[data-cal-access-list]').isVisible(),false);
+  assert.deepEqual(await page.locator('[data-account-permission]:visible').evaluateAll(inputs => inputs.map(input => input.dataset.accountPermission)),['calendar','messages','lectures','scheduleMessages','seating','yahrzeits','tvView','tv','phoneBook'],'The selected person has every independent access switch, including Phone book');assert.equal(await page.locator('[data-cal-access-list]').isVisible(),false);
   assert(!await page.locator('body').innerText().then(text=>text.includes('successful sign-in times')));
   const seatSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=seating]');
   assert.equal(await seatSwitch.isChecked(),false);await seatSwitch.check();await page.getByText('Access updated.',{exact:true}).waitFor();

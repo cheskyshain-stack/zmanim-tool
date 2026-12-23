@@ -96,6 +96,7 @@ jobs:
         run: |
           node --test tests/lecture-covers.mjs tests/lecture-trim.mjs
           node tests/lecture-service.cjs
+          node tests/lecture-move-service.cjs
           node tests/lecture-trim-service.cjs
           node --test tests/lecture-listening.mjs
           node tests/lecture-statistics-service.cjs
@@ -125,7 +126,7 @@ jobs:
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
             const info=response.ok?await response.clone().json():null;
-            if(info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
+            if(info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -148,6 +149,7 @@ jobs:
           assert.equal(info.lectureLibrary,true);
           assert.equal(info.lectureCovers,true);
           assert.equal(info.lectureArtwork,1);
+          assert.equal(info.lectureMovePublication,1);
           const catalogResponse=await fetch(endpoint+'/api/lectures/library',{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
           assert.equal(catalogResponse.status,200);
           assert.match(catalogResponse.headers.get('Cache-Control'),/no-store/);

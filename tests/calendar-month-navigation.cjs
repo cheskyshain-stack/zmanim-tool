@@ -1,9 +1,9 @@
 // Exercise real touch/trackpad gestures against delayed, synthetic private events.
-const {calendarView}=require('./calendar-browser-controls.cjs');
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), os = require('node:os');
 const assert = require('node:assert/strict'), { chromium } = require('playwright');
 const root = path.resolve(__dirname, '../dist'), endpoint = 'https://month-navigation.example.test';
-const output = process.env.CALENDAR_NAV_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'calendar-navigation-'));
+if (process.env.TEST_ARTIFACT_ROOT) fs.mkdirSync(process.env.TEST_ARTIFACT_ROOT,{recursive:true});
+const output = process.env.CALENDAR_NAV_DIR || fs.mkdtempSync(path.join(process.env.TEST_ARTIFACT_ROOT || os.tmpdir(), 'calendar-navigation-'));
 fs.mkdirSync(output, { recursive:true });
 const server = http.createServer((req,res) => {
   let file = path.resolve(root, '.' + decodeURIComponent(req.url.split('?')[0]));
@@ -94,8 +94,12 @@ const server = http.createServer((req,res) => {
     await swipe('right');assert.match(await month(),/October/);
     await swipe('right');assert.match(await month(),/October/,'Readers stop at last month');
     const grid=await page.locator('.cal-grid-wrap').boundingBox();await page.mouse.move(grid.x+grid.width/2,grid.y+grid.height/2);
-    await page.mouse.wheel(100,0);await page.waitForFunction(()=>document.querySelector('.cal-month-title').textContent.includes('November'));
-    await page.mouse.wheel(110,0);assert.match(await month(),/November/,'Trackpad inertia advances only once');
+    // Queue one real wheel burst without a renderer assertion between its events.
+    // Waiting for the first redraw could exceed the gesture's 200ms quiet period.
+    const wheelEvent=deltaX=>cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:grid.x+grid.width/2,y:grid.y+grid.height/2,deltaX,deltaY:0});
+    await Promise.all([wheelEvent(100),wheelEvent(110)]);
+    await page.waitForFunction(()=>document.querySelector('.cal-month-title').textContent.includes('November'));
+    assert.match(await month(),/November/,'Trackpad inertia advances only once');
     await page.waitForTimeout(250);await page.mouse.wheel(100,0);await page.waitForFunction(()=>document.querySelector('.cal-month-title').textContent.includes('December'));
     await swipe('left');assert.match(await month(),/December/,'Readers stop at next month');
     await swipe('right');assert.match(await month(),/November/);
@@ -133,7 +137,7 @@ const server = http.createServer((req,res) => {
     const selectedBeforeRefresh=await page.locator('[data-cal-day][aria-pressed="true"]').getAttribute('data-cal-day'), requestsBeforeRefresh=calls.length, notificationsBeforeRefresh=announcementChecks;
     const pageUrl=page.url();
     async function reloadCalendar() {
-      const refresh=page.getByRole('button',{name:'Refresh calendar',exact:true});
+      const refresh=page.locator('[data-cal-refresh]');
       await refresh.focus();
       await Promise.all([
         page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()),
@@ -168,19 +172,19 @@ const server = http.createServer((req,res) => {
     checks.push({reloadRecoversFromEventFetchFailure:true});
     revoked=true;
     await reloadCalendar();
-    await page.getByRole('heading',{name:'Calendar sign in',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Shul Updates sign in',exact:true}).waitFor();
     await page.waitForTimeout(delay+50);
     assert.equal(await page.locator('[data-cal-day],.cal-event-card').count(),0,'Expired access clears visible cached events');
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('lakewood-commons-calendar-session-v1')),null);
     checks.push({expiredAccessClearsCache:true});
     revoked=false;role='owner';
     await page.goto(origin+'/admin/calendar/');
-    await calendarView(page,'viewer');
-    await page.locator('.cal-reader-heading [data-cal-view-notice]').waitFor();
+    await page.locator('[data-cal-day]:not([disabled])').first().waitFor();
+    assert.equal(await page.locator('[data-cal-add],[data-cal-access],[data-cal-view]').count(),0,'The owner uses the ordinary read-only congregation calendar');
     await reloadCalendar();
-    await page.locator('.cal-reader-heading [data-cal-view-notice]').waitFor();
-    assert.equal(await page.locator('[data-cal-add],[data-cal-access]').count(),0,'The owner remains in Congregation preview after reloading');
-    checks.push({ownerPreviewRestored:true});
+    await page.locator('[data-cal-day]:not([disabled])').first().waitFor();
+    assert.equal(await page.locator('[data-cal-add],[data-cal-access],[data-cal-view]').count(),0,'Reloading keeps owner administration in My tools');
+    checks.push({ownerReaderRemainsReadOnly:true});
     assert.deepEqual(errors,[]);
     fs.writeFileSync(path.join(output,'checks.json'),JSON.stringify({checks,errors,calls},null,2));
     console.log(JSON.stringify({passed:true,checks,errors,output}));

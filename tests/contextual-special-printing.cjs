@@ -224,10 +224,11 @@ const server = http.createServer((req, res) => {
       const wholeTimes = await times(); await radio('poster-design', 'old');
       assert.deepEqual(await times(), wholeTimes, 'The whole-occasion page remains available with its only design');
       await print('whole-sukkos-fallback', 1, false);
-      // A removed chart layout in browser storage must open as separate Letter pages.
+      // The public chart still ignores retired combined-paper preferences. Admin View
+      // charts has its own current print controls, covered by admin-chart-print.cjs.
       for (const remembered of ['combined', 'combined-letter']) {
         await page.evaluate(value => localStorage.setItem('zmanim-chart-print-layout', value), remembered);
-        await page.goto(origin + '/admin/#charts'); await page.locator('.page').first().waitFor(); await settle();
+        await page.goto(origin + '/chart/'); await page.locator('.page').first().waitFor(); await settle();
         assert.equal(await page.locator('.is-combined-chart').count(), 0);
         assert.equal(await page.locator('#chart-print-layout').getAttribute('type'), 'hidden');
         assert.equal(await page.locator('#chart-print-layout').inputValue(), 'separate');

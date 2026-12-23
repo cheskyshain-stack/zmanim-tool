@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright'),{createLectureFixture,ROOT}=require('./lecture-service.cjs');
 (async()=>{
- const root=path.resolve(__dirname,'../dist'),out='/workspace/artifacts/lecture-library';fs.mkdirSync(out,{recursive:true});let fixture,browser;
+ const root=path.resolve(__dirname,'../dist'),out=path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','lecture-library');fs.mkdirSync(out,{recursive:true});let fixture,browser;
  const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
   if(pathname==='/data/calendar.json'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({endpoint:fixture.endpoint}));}
@@ -12,7 +12,7 @@ const {chromium}=require('playwright'),{createLectureFixture,ROOT}=require('./le
   fixture=await createLectureFixture(origin);const manager=await fixture.invite('LectureManager',{lectures:true});let data=await fixture.settled(),album=data.albums.find(a=>a.folderId===ROOT);
   fixture.folders.get(ROOT).entries.push({id:'synthetic-third-recording',title:'3 Third lecture.wav'});data=await fixture.sync();album=data.albums.find(a=>a.id===album.id);
   assert.equal((await fixture.call('/api/lectures/manage/albums/'+album.id+'/publish','POST',{revision:album.revision},manager.token)).status,200);
-  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
   async function open(width,session=null,fallback=false){
    const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});
    await context.addInitScript(session=>{localStorage.setItem('zmanim-nocount','1');if(session)localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));if(navigator.connection)Object.defineProperty(navigator.connection,'saveData',{value:true});},session);

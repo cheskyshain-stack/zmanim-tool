@@ -27,7 +27,7 @@ export const SHUL_USEFUL_CONTACTS = [
   { category: 'Shadchan', section: 'community', people: [{ name: 'Mrs. E. Jundef', phone: '(848) 299-9780' }] },
   { category: 'NJ Hand', section: 'community', people: [{ name: 'Shalom Landman', phone: '(732) 367-6090' }] },
   { category: 'Texting Group', section: 'community', people: [{ name: "R' Shmuel Gleiberman", phone: '(732) 504-9177' }] },
-  { category: 'Kiyan Seforim', section: 'community', people: [{ name: "R' Yosef Saslow", phone: '(732) 778-6723' }] },
+  { category: 'Kinyan Seforim', section: 'community', people: [{ name: "R' Yosef Saslow", phone: '(732) 778-6723' }] },
   { category: 'Pri Am Segula', section: 'community', people: [{ name: "R' Pinchos Englander", phone: '(848) 226-7186' }] },
   { category: 'Lakewood Commons Mikvah (and High Street)', section: 'mikva', people: [{ name: '', phone: '(732) 901-0352' }] },
   { category: 'Yesodei Court Mikva', section: 'mikva', people: [{ name: '', phone: '(848) 238-5786' }] },

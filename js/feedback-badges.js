@@ -1,3 +1,4 @@
+import { combineAbortSignals } from './abort-signals.js';
 import { calendarConfig, calendarSession, calendarSessionWasCleared, rememberedCalendarSession } from './calendar/api.js';
 
 const targets = '[data-home-tools], [data-tools-feedback]';
@@ -64,7 +65,7 @@ export function installFeedbackBadges(main) {
       // Capture this account explicitly so a delayed settings request cannot switch users.
       const response = await fetch(endpoint + '/api/feedback/summary', {
         headers: { Authorization: 'Bearer ' + requestedToken }, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
+        signal: combineAbortSignals([abort.signal, AbortSignal.timeout(15000)]),
       });
       if (!response.ok) throw Object.assign(new Error('Summary unavailable'), { status: response.status });
       const result = await response.json();

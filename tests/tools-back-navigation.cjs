@@ -17,7 +17,7 @@ const { chromium } = require('playwright'), { createMessagesFixture } = require(
   const origin = 'http://127.0.0.1:' + server.address().port, errors = [], checks = [];
   try {
     fixture = await createMessagesFixture(origin); fixture.endpoint = (await fixture.backend.ready).origin;
-    browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
+    browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/chromium', args: ['--no-sandbox'] });
     async function open(width) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
       await context.addInitScript(session => { try { localStorage.setItem('zmanim-nocount', '1'); localStorage.setItem('lakewood-commons-calendar-session-v1', JSON.stringify(session)); } catch {} if (navigator.connection) Object.defineProperty(navigator.connection, 'saveData', { configurable: true, value: true }); }, fixture.owner);

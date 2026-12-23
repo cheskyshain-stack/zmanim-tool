@@ -1,3 +1,4 @@
+import { combineAbortSignals } from './abort-signals.js';
 import { calendarConfig, calendarSession, rememberedCalendarSession } from './calendar/api.js';
 
 /** A visible signed-in page reports only its account's latest visit, never a page history. */
@@ -21,7 +22,7 @@ export function installAccountPresence() {
     try {
       const endpoint = await calendarConfig();
       if (!endpoint || !active()) return;
-      await fetch(endpoint + '/api/presence', { method: 'POST', headers: { Authorization: 'Bearer ' + requested, 'Content-Type': 'application/json' }, body: '{}', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]) });
+      await fetch(endpoint + '/api/presence', { method: 'POST', headers: { Authorization: 'Bearer ' + requested, 'Content-Type': 'application/json' }, body: '{}', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: combineAbortSignals([abort.signal, AbortSignal.timeout(10000)]) });
     } catch { /* Activity recording must never prevent opening or using the website. */ }
     finally { if (pending === abort) pending = null; schedule(); }
   }

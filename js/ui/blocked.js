@@ -63,6 +63,7 @@ export function showBlocked(host, { blockedUrl, what }) {
   const text = whitelistRequest(blockedUrl);
   const box = document.createElement('textarea');
   box.className = 'blocked-text';
+  box.setAttribute('aria-label', 'Message to send to your filter company');
   box.readOnly = true;
   box.rows = 1;
   box.value = text;

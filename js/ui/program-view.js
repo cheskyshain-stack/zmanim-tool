@@ -106,7 +106,7 @@ export function renderProgram(container, platform = detectPlatform()) {
         <span class="dl-go">Download</span>
       </a>
     </div>
-    <p class="hint">It is the whole thing, not a cut down one: generating, typing over cells, rules, printing, backups. It keeps its work in the browser it is opened in, so the same folder on the same stick opens with your boards on the computer you last used it on and empty on a new one. Move work between them with <strong>Settings, Backup, Export</strong>. Publishing to the congregation's page needs the internet, so it does not work with none.</p>
+    <p class="hint">It is the whole thing, not a cut down one: generating, typing over cells, rules, printing, backups. It keeps its work in the browser it is opened in, so the same folder on the same stick opens with your boards on the computer you last used it on and empty on a new one. Move work between them with <strong>Settings, Backup, Export</strong>.</p>
 
     <details class="panel dl-programs">
       <summary>Or the program, which needs no browser either</summary>

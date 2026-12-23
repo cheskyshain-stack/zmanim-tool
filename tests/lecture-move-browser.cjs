@@ -1,0 +1,43 @@
+// Real management UI and isolated catalogs. No real accounts, audio plays or Drive writes.
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require('playwright'),{createLectureFixture,ROOT,CHILD,ONE}=require('./lecture-service.cjs');
+const root=path.resolve(__dirname,'../dist'),HIDDEN='synthetic-hidden-move-ui',MISSING='synthetic-missing-move-ui';
+(async()=>{let fixture,browser;const errors=[];
+ const server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;if(pathname==='/data/calendar.json'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({endpoint:fixture.endpoint}));}let file=path.resolve(root,'.'+pathname);if(file!==root&&!file.startsWith(root+path.sep))return res.writeHead(403).end();if(fs.existsSync(file)&&fs.statSync(file).isDirectory())file=path.join(file,'index.html');if(!fs.existsSync(file))return res.writeHead(404).end();res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
+ try{
+  fixture=await createLectureFixture(origin);await fixture.settled();fixture.folders.get(ROOT).entries.push({id:HIDDEN,title:'3 Hidden selection.wav'},{id:MISSING,title:'4 Missing selection.wav'});
+  let data=await fixture.sync(),source=data.albums.find(a=>a.folderId===ROOT),destination=data.albums.find(a=>a.folderId===CHILD);
+  const manager=await fixture.invite('MovePreviewManager',{lectures:true});
+  source=(await fixture.call('/api/lectures/manage/albums/'+source.id+'/publish','POST',{revision:source.revision},manager.token)).body.album;
+  source=(await fixture.call('/api/lectures/manage/albums/'+source.id,'PUT',{revision:source.revision,title:source.title,published:false,tracks:source.tracks.map(t=>({id:t.id,title:t.title,published:t.id!==HIDDEN}))},manager.token)).body.album;
+  destination=(await fixture.call('/api/lectures/manage/albums/'+destination.id+'/publish','POST',{revision:destination.revision},manager.token)).body.album;
+  fixture.folders.get(ROOT).entries=fixture.folders.get(ROOT).entries.filter(t=>t.id!==MISSING);data=await fixture.sync();source=data.albums.find(a=>a.id===source.id);destination=data.albums.find(a=>a.id===destination.id);
+  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',args:['--no-sandbox']});const context=await browser.newContext({viewport:{width:375,height:850},serviceWorkers:'block'});
+  await context.addInitScript(session=>{if(location.protocol!=='http:')return;localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));localStorage.setItem('zmanim-nocount','1');if(navigator.connection)Object.defineProperty(navigator.connection,'saveData',{value:true});},manager);
+  await context.route('**/*',route=>[origin,fixture.endpoint].some(host=>route.request().url().startsWith(host+'/'))?route.continue():route.abort());
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/lectures/manage/');await page.locator('[data-lm-open="'+source.id+'"]').click();
+  const note=page.locator('[data-lm-move-visibility]'),move=page.locator('[data-lm-move]'),destinationField=page.locator('[data-lm-destination]'),missing=page.locator('[data-lm-published="'+MISSING+'"]');
+  assert(await missing.isDisabled());assert(await move.isDisabled());assert((await destinationField.locator('option[value="'+destination.id+'"]').innerText()).endsWith('(Published)'));
+  for(const id of [ONE,HIDDEN,MISSING])await page.locator('[data-lm-pick="'+id+'"]').check();await destinationField.selectOption(destination.id);
+  assert.equal(await note.innerText(),'After moving, 1 recording will be public and 2 will be hidden.');assert.equal(await move.innerText(),'Move 3 recordings');
+  await page.locator('[data-lm-published="'+HIDDEN+'"]').check();assert.equal(await note.innerText(),'After moving, 2 recordings will be public and 1 will be hidden.');
+  await page.locator('[data-lm-published="'+ONE+'"]').uncheck();assert.equal(await note.innerText(),'After moving, 1 recording will be public and 2 will be hidden.');
+  destination=(await fixture.call('/api/lectures/manage/albums/'+destination.id+'/unpublish','POST',{revision:destination.revision},manager.token)).body.album;
+  let release;const held=new Promise(resolve=>release=resolve);await page.route(fixture.endpoint+'/api/lectures/manage/move',async route=>{await held;await route.continue();});
+  const moving=page.waitForRequest(request=>request.url()===fixture.endpoint+'/api/lectures/manage/move');await move.click();await moving;assert(await destinationField.isDisabled());assert(await page.locator('[data-lm-pick="'+ONE+'"]').isDisabled());assert(await missing.isDisabled());release();
+  await page.getByText('The albums changed. Refresh before moving.',{exact:true}).waitFor();assert(await missing.isDisabled(),'Originally disabled missing controls remain disabled after a failed action');assert(!(await destinationField.isDisabled()));assert.equal(await page.locator('[data-lm-pick]:checked').count(),3);
+  data=(await fixture.call('/api/lectures/manage','GET',null,manager.token)).body;assert.equal(data.albums.find(a=>a.id===source.id).tracks.length,3,'Conflict moves no selected recording');assert.equal(data.albums.find(a=>a.id===destination.id).tracks.length,1);
+  await page.unroute(fixture.endpoint+'/api/lectures/manage/move');await page.locator('[data-lm-refresh-album]').click();await page.getByText('Album refreshed.',{exact:true}).waitFor();assert((await destinationField.locator('option[value="'+destination.id+'"]').innerText()).endsWith('(Unpublished)'));
+  for(const id of [ONE,HIDDEN,MISSING])await page.locator('[data-lm-pick="'+id+'"]').check();await destinationField.selectOption(destination.id);assert.equal(await note.innerText(),'After moving, 0 recordings will be public and 3 will be hidden.');
+  await move.click();await page.locator('[data-lm-status]').filter({hasText:'3 recordings moved to'}).waitFor();assert.match(await page.locator('[data-lm-status]').innerText(),/0 recordings will be public and 3 will be hidden/);
+  data=(await fixture.call('/api/lectures/manage','GET',null,manager.token)).body;destination=data.albums.find(a=>a.id===destination.id);assert.equal(destination.published,false);assert.equal(destination.tracks.find(t=>t.id===ONE).published,false);assert.equal(destination.tracks.find(t=>t.id===HIDDEN).published,true);assert.equal(destination.tracks.find(t=>t.id===MISSING).missing,true);assert.deepEqual((await fixture.call('/api/lectures/library')).body.albums,[]);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.deepEqual(errors,[]);
+  const out=path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','lecture-move');fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,'move-result-375.png'),fullPage:true});
+  let releaseAccount;const accountHeld=new Promise(resolve=>releaseAccount=resolve);await page.route(fixture.endpoint+'/api/lectures/manage',async route=>{await accountHeld;await route.continue();});
+  const refresh=page.waitForRequest(request=>request.url()===fixture.endpoint+'/api/lectures/manage');await page.locator('[data-lm-refresh-album]').click();await refresh;
+  await page.evaluate(session=>{sessionStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));},fixture.viewer);releaseAccount();
+  await page.waitForFunction(()=>!document.querySelector('[data-lm-refresh-album]')?.disabled);assert.equal(await page.locator('[data-lm-album-title],[data-lm-track]').count(),0,'An account switch while refreshing clears the prior private draft immediately');await page.getByText('Access needed',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('lakewood-commons-calendar-session-v1')).token),fixture.viewer.token,'An old request must not clear the replacement account');await context.close();
+  console.log('PASS destination publication labels, mixed/missing/current-draft visibility, Move count, protected pending inputs, conflict preservation and accurate unpublished move result in the native375px manager.');
+ }finally{await browser?.close();await fixture?.dispose();await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);process.exitCode=1;});

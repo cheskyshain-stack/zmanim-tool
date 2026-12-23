@@ -1,3 +1,4 @@
+import { combineAbortSignals } from '../abort-signals.js';
 import { donationAddressUrl, donationAddressMatches, donationAddressFields } from '../donations/address-model.js';
 import { escText } from '../util.js';
 
@@ -48,7 +49,7 @@ export function wireDonationAddress(form, afterSelect = () => {}) {
       const controller = abort;
       input.setAttribute('aria-busy','true'); status.textContent = 'Looking up addresses…'; credit.hidden = false;
       try {
-        const response = await fetch(donationAddressUrl(query,code), { signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6500)]), credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer' });
+        const response = await fetch(donationAddressUrl(query,code), { signal:combineAbortSignals([controller.signal,AbortSignal.timeout(6500)]), credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer' });
         if (!response.ok) throw new Error('Address search unavailable');
         const results = donationAddressMatches(await response.json(),code,query);
         if (disposed || !form.isConnected || version !== revision || country.value !== code || input.value.trim() !== query || document.activeElement !== input) return;

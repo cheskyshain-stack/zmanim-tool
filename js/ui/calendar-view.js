@@ -218,11 +218,12 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
     };
     const close = () => {
       if (onClose && onClose() === false) return;
+      const wasOpen = el.open;
       el.close(); el.remove(); dialogs.delete(el);
       cancelAnimationFrame(focusFrame);
       window.visualViewport?.removeEventListener('resize', size);
       window.visualViewport?.removeEventListener('scroll', size);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      if (wasOpen && toolPageIsActive() && previous?.isConnected) previous.focus({ preventScroll: true });
     };
     el.querySelector('[data-cal-close]').addEventListener('click', close);
     el.addEventListener('cancel', event => { event.preventDefault(); close(); });
@@ -235,7 +236,10 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
     dialogs.add(el); document.body.appendChild(el); size();
     window.visualViewport?.addEventListener('resize', size);
     window.visualViewport?.addEventListener('scroll', size);
-    el.showModal();
+    // Prepared owner tools can load their contents without taking focus away
+    // from the active editor. A native modal becomes interactive on reveal.
+    el.calActivate = () => { if (!disposed && el.isConnected && !el.open && toolPageIsActive()) el.showModal(); };
+    el.calActivate();
     return { el, close, title: text => { el.querySelector('h2').textContent = text; } };
   }
 
@@ -1013,7 +1017,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
     updateToday(); fitReader();
   };
   document.addEventListener('prerenderingchange', activateCalendar, { once: true });
-  const activateTool = () => { if (toolPageIsActive()) { activateCalendar(); announceCalendarOpen(); announcements.resume(); } };
+  const activateTool = () => { if (toolPageIsActive()) { activateCalendar(); dialogs.forEach(el => el.calActivate?.()); announceCalendarOpen(); announcements.resume(); } };
   window.addEventListener('home-tool-activate',activateTool);
   document.addEventListener('visibilitychange', updateToday);
   window.addEventListener('resize', fitReader);

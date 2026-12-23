@@ -1,5 +1,5 @@
 import { calendarRequest, calendarSession } from './calendar/api.js';
-import { requireAccountAccess, watchAccountAccess } from './account-access.js';
+import { requireAccountAccess, watchAccountAccess, resetAccountAccess } from './account-access.js';
 import { escText, escAttr } from './util.js';
 import './account-presence.js';
 
@@ -26,8 +26,8 @@ async function lectureStatisticsEntry() {
   if (!account) return;
   let closed = false, revision = 0, preset = 30, snapshot = new Date().toISOString(), end = lectureDay(snapshot), start = lectureShiftDay(end,-29);
   const cache = new Map();
-  const current = () => !closed && calendarSession()?.token === account.token;
-  const close = () => { closed = true; revision++; cache.clear(); root.replaceChildren(); void requireAccountAccess(root,'owner'); };
+  const current = () => { if (closed) return false; if (calendarSession()?.token === account.token) return true; close(); return false; };
+  const close = () => { if (closed) return; closed = true; revision++; cache.clear(); resetAccountAccess(root,'owner'); };
   watchAccountAccess(root,'owner',account,close);
   function shell() {
     root.dataset.lectureStatisticsReady = '1';
@@ -53,7 +53,7 @@ async function lectureStatisticsEntry() {
       host.querySelectorAll('button,[data-ls-history-error]').forEach(node => node.remove());
       host.querySelector('tbody').insertAdjacentHTML('beforeend',value.plays.map(row => `<tr><td>${escText(lectureStamp(row.at))}</td><td>${lecturePercent(row.percent)}</td></tr>`).join(''));
       if (value.next) { const more = document.createElement('button'); more.textContent = 'Earlier plays'; more.addEventListener('click',() => void history(details,value.next)); host.append(more); }
-    } catch (error) { if (current() && revision === requested && details.isConnected) { host.querySelector('[data-ls-history-error]')?.remove(); const p = document.createElement('p'); p.dataset.lsHistoryError = ''; p.className = 'ls-error'; p.textContent = 'Play details are unavailable. '+error.message; host.append(p); if (button) button.disabled = false; else { const retry = document.createElement('button'); retry.textContent = 'Try again'; retry.addEventListener('click',() => void history(details)); host.append(retry); } } }
+    } catch (error) { if (current() && revision === requested && details.isConnected) { if ([401,403].includes(error.status)) { close(); return; } host.querySelector('[data-ls-history-error]')?.remove(); const p = document.createElement('p'); p.dataset.lsHistoryError = ''; p.className = 'ls-error'; p.textContent = 'Play details are unavailable. '+error.message; host.append(p); if (button) button.disabled = false; else { const retry = document.createElement('button'); retry.textContent = 'Try again'; retry.addEventListener('click',() => void history(details)); host.append(retry); } } }
   }
   function show(value) {
     const totals = value.totals, known = totals !== null;
@@ -74,7 +74,7 @@ async function lectureStatisticsEntry() {
       if (!Array.isArray(value.lectures) || value.lectures.some(row => !validLectureListeners(row.listeners,row.plays) || typeof row.title !== 'string' || typeof row.album !== 'string' || !/^[A-Za-z0-9_-]{10,120}$/.test(row.track) || !['plays','halfway','almostAll','below25','from25','from50','from75'].every(key => validLectureCount(row[key])) || !row.plays || !validLecturePercent(row.averagePercent) || !validLecturePercent(row.mostPercent) || row.below25+row.from25+row.from50+row.from75+row.almostAll !== row.plays)
         || value.totals && (value.lectures.reduce((sum,row) => sum+row.plays,0) !== value.totals.plays || value.lectures.length !== value.totals.lectures)) throw Error('The lecture breakdown could not be read.');
       snapshot = value.snapshotAt; cache.set(start+'/'+end+'/'+snapshot,value); show(value);
-    } catch (error) { if (current() && requested === revision) { root.querySelector('[data-ls-report]').replaceChildren(); root.querySelector('[data-ls-error]').textContent = 'Lecture statistics are unavailable. '+error.message+' Use Refresh to try again.'; } }
+    } catch (error) { if (current() && requested === revision) { if ([401,403].includes(error.status)) { close(); return; } root.querySelector('[data-ls-report]').replaceChildren(); root.querySelector('[data-ls-error]').textContent = 'Lecture statistics are unavailable. '+error.message+' Use Refresh to try again.'; } }
   }
   const newDay = () => {
     if (!current() || document.hidden || lectureDay(new Date()) === lectureDay(snapshot)) return;

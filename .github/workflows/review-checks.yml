@@ -1,0 +1,103 @@
+name: Review code and browser regressions
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TEST_ARTIFACT_ROOT: ${{ github.workspace }}/test-results
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/tv-display
+          path: .tv-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned service and browser test tools
+        run: |
+          npm ci --prefix worker/calendar --no-audit --no-fund
+          npm ci --prefix tests --no-audit --no-fund
+          npm ci --prefix .tv-source/tv --no-audit --no-fund
+      - name: Install browser engines on the disposable runner
+        working-directory: tests
+        run: |
+          npx --no-install playwright install --with-deps chromium firefox webkit
+          node <<'JS'
+          const fs=require('node:fs'),{chromium}=require('playwright');
+          fs.appendFileSync(process.env.GITHUB_ENV,'CHROME_BIN='+chromium.executablePath()+'\n');
+          JS
+      - name: Verify source models and loading contracts
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),{spawnSync}=require('node:child_process');
+          const files=fs.readdirSync('tests').filter(name=>name.endsWith('.mjs')&&name!=='traffic-fixture-from-legacy.mjs').sort().map(name=>'tests/'+name);
+          const result=spawnSync(process.execPath,['--test','--test-concurrency=2',...files],{stdio:'inherit'});
+          process.exit(result.status??1);
+          JS
+      - name: Build the reviewed public and offline output
+        id: build
+        run: |
+          python build-offline.py
+          node scripts/build-schedule-api.mjs
+          node .tv-source/tv/scripts/sync-congregation-source.mjs "$GITHUB_WORKSPACE"
+          npm --prefix .tv-source/tv run build
+      - name: Verify publication and account boundaries with isolated data
+        run: |
+          node tests/account-permissions-service.cjs
+          node tests/lecture-move-service.cjs
+          node tests/lecture-service.cjs
+      - name: Verify drafts, navigation, accessibility and loading in Chromium
+        env:
+          SHUL_TV_SOURCE: ${{ github.workspace }}/.tv-source
+        run: |
+          node tests/home-tools-resilience-browser.cjs
+          node tests/public-navigation-accessibility.cjs
+          node tests/home-card-contrast.cjs
+          node tests/tools-stale-drafts.cjs
+          node tests/account-permissions-browser.cjs
+          node tests/phone-book-browser.cjs
+          node tests/home-tools.cjs
+          node tests/tools-back-navigation.cjs
+          node tests/calendar-month-navigation.cjs
+          node tests/async-recovery-browser.cjs
+          TV_LEGACY_CHECKS=1 node tests/account-tv-browser.cjs
+      - name: Verify native audio and cached artwork regressions
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          node tests/lecture-move-browser.cjs
+          node tests/lecture-artwork-browser.cjs
+          node tests/lecture-autoplay-browser.cjs
+          node tests/lecture-trim-browser.cjs
+          node tests/lecture-browser.cjs
+      - name: Verify loading and account recovery in Firefox and WebKit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          UX_BROWSER=firefox node tests/public-navigation-accessibility.cjs
+          BROWSER_ENGINE=firefox node tests/async-recovery-browser.cjs
+          BROWSER_ENGINE=webkit node tests/async-recovery-browser.cjs
+      - name: Save synthetic browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-browser-evidence
+          path: test-results/
+          if-no-files-found: ignore

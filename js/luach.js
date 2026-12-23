@@ -126,6 +126,9 @@ function takeRestorePoint() {
 
 function watchForStaleTab() {
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  // A tool may contain an in-memory draft, including while a frame is opening.
+  // Only an explicitly approved navigation may refresh this route.
+  const mayRefresh = () => tabIsStale() && whereAmI() !== 'tools' && !main.classList.contains('is-tools') && !donationPanelOpen() && !publicDialogOpen();
   const markActive = () => { lastInteraction = Date.now(); };
   for (const type of ['pointerdown', 'touchstart', 'keydown', 'scroll', 'wheel']) {
     window.addEventListener(type, markActive, { passive: true, capture: true });
@@ -133,21 +136,21 @@ function watchForStaleTab() {
   // The only trigger that waits rather than acting the moment it is asked: everything
   // else below is already a safe moment on its own.
   setInterval(() => {
-    if (!tabIsStale() || donationPanelOpen() || publicDialogOpen()) return;
+    if (!mayRefresh()) return;
     if (Date.now() - lastInteraction < IDLE_BEFORE_REFRESH_MS) return;
     reloadInPlace();
   }, 60000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && tabIsStale() && !donationPanelOpen() && !publicDialogOpen()) reloadInPlace();
+    if (document.visibilityState === 'visible' && mayRefresh()) reloadInPlace();
   });
   window.addEventListener('pageshow', (ev) => {
     // persisted: restored from the back-forward cache, i.e. a tab that sat aside for a
     // while - not the ordinary pageshow every fresh load also fires, which openedAt being
     // brand new already keeps tabIsStale() from acting on.
-    if (ev.persisted && tabIsStale() && !donationPanelOpen() && !publicDialogOpen()) reloadInPlace();
+    if (ev.persisted && mayRefresh()) reloadInPlace();
   });
   window.addEventListener('focus', () => {
-    if (tabIsStale() && !donationPanelOpen() && !publicDialogOpen()) reloadInPlace();
+    if (mayRefresh()) reloadInPlace();
   });
 }
 
@@ -1248,8 +1251,16 @@ const PAGE_TITLE = {
  *  thing this change is undoing. */
 function stampPage(where) {
   document.title = PAGE_TITLE[where] || PAGE_TITLE[''];
+  main.setAttribute('aria-label', where ? document.title.split(' · ')[0] : 'Home');
   const canon = document.querySelector('link[rel="canonical"]');
   if (canon) canon.href = new URL(where ? `/${where}/` : '/', location.href).href;
+}
+
+/** Explicit page navigation announces its destination without changing scroll restoration. */
+function focusPageDestination() {
+  const destination = [...main.querySelectorAll('h1')].find(heading => heading.getClientRects().length && getComputedStyle(heading).visibility !== 'hidden') || main;
+  if (!destination.hasAttribute('tabindex')) destination.tabIndex = -1;
+  destination.focus({ preventScroll: true });
 }
 
 function route(published, { preserveWeekShowing = false } = {}) {
@@ -1296,7 +1307,7 @@ function route(published, { preserveWeekShowing = false } = {}) {
  *  does them better than this would. */
 function wireNav(published) {
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-  let displayed = pageNavigationSnapshot(), restoring = null, approved = null;
+  let displayed = pageNavigationSnapshot(), restoring = null, approved = null, approvedFocus = null;
   window.addEventListener('luach-navigation-change', () => { displayed = pageNavigationSnapshot(); });
   document.addEventListener('click', (ev) => {
     if (ev.defaultPrevented || ev.button !== 0) return;
@@ -1319,16 +1330,17 @@ function wireNav(published) {
     const target = url.pathname + (first === 'tools' ? url.search : isWebsitePreview() ? destination.search : '');
     if (a.matches('[data-tools-back],[data-tools-home],[data-tools-return]')) {
       approved = backToPageNavigation(target);
-      if (approved) return;
+      if (approved) { approvedFocus = approved; return; }
     } else pushPageNavigation(target);
     // The reader has already left for a new page - the address now says so - so a stale
     // tab reloads right here rather than rendering the old script's idea of that page.
     // See watchForStaleTab: this is one of the moments nothing is ever interrupted.
-    if (tabIsStale() && !donationPanelOpen()) return void location.reload();
+    if (tabIsStale() && !donationPanelOpen()) { homeTools.leave(); return void location.reload(); }
     route(published);
     // A tap that swaps the page but leaves the scroll where it was reads as a page that
     // did not answer: on a long week list the new page opens halfway down itself.
     window.scrollTo(0, 0);
+    focusPageDestination();
     if ((first === 'week' || first === 'donate') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const content = main.querySelector(first === 'week' ? '#week-host' : '.luach-give-page');
       content?.getAnimations().forEach(animation => animation.cancel());
@@ -1342,13 +1354,16 @@ function wireNav(published) {
     const previous = displayed, next = pageNavigationSnapshot();
     if (restoring && pageNavigationEntryId(next.state) === restoring) { restoring = null; displayed = next; return; }
     const wasApproved = approved && pageNavigationEntryId(next.state) === approved;
+    const focusApproved = approvedFocus && pageNavigationEntryId(next.state) === approvedFocus;
     approved = null;
+    approvedFocus = null;
     if (previous.url === next.url && homeTools.restoreHistory(next.state)) { displayed = next; return; }
     if (!wasApproved && !homeTools.canLeave()) { restoring = restorePageNavigation(previous); return; }
     displayed = next;
     // Back or forward is the same "already left for a new page" moment a menu tap is.
-    if (tabIsStale() && !donationPanelOpen()) return void location.reload();
+    if (tabIsStale() && !donationPanelOpen()) { homeTools.leave(); return void location.reload(); }
     route(published);
+    if (focusApproved) focusPageDestination();
   });
   window.dispatchEvent(new Event('luach-navigation-ready'));
 }

@@ -112,7 +112,7 @@ Cloudflare dashboard before rerunning activation.
 With Cloudflare access configured in Wrangler:
 
 ```sh
-npx wrangler@4.152.0 deploy --config worker/seats/wrangler.jsonc
+npx wrangler@4.177.0 deploy --config worker/seats/wrangler.jsonc
 ```
 
 Set `data/seats-sync.json` to `{"endpoint":"https://<returned-worker-address>"}`,

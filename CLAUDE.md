@@ -1,5 +1,7 @@
 # Working on this project
 
+A concise current route, architecture and access map is in [docs/site-architecture.md](docs/site-architecture.md). The audit and verification record is in [docs/site-audit-2026-12-23.md](docs/site-audit-2026-12-23.md). Later explicit user requirements below supersede historical workflows.
+
 Printable zmanim boards for קהל לב מנחם (Bais Medrash Lakewood Commons, 44 Coles Way,
 Lakewood NJ). Three charts: שבת קיץ, שבת חורף, and a Weekday chart. Ported 1:1 from
 `../Lakewood Commons Zmanim tables.xlsx`, the user's supplied reference workbook.
@@ -2962,3 +2964,16 @@ Managers keep Messages and Scheduled messages together on the visible toolbar.
 Adding events, choosing a month, account access, role previews, Google settings,
 review controls and sign-out belong under Calendar options (the three dots).
 Keep the original device-only preview and backup behavior when no service is set.
+
+
+## Reliability and accessibility audit, December23,2026
+
+Keep verified active tools and in-memory drafts through transient account-check failures and unrelated fresh grant/name/non-owner-label changes; no stale new-tool openings or background preparation. Clear on identity/owner-authority change, selected-scope loss,401/403, invalid identity or session expiry. Passive daily stale-page refresh defers throughout My tools. Explicit navigation keeps its existing draft guard.
+
+Public in-document links focus the destination heading/main only after successful explicit navigation, with preventScroll. Logical Back/Home can carry one-shot approved focus intent; hydration, background updates and ordinary browser history do not steal focus. The Home next-minyan text ink is #946f1e on its measured white card only; preserve all fonts, room weights, geometry and urgent-red states. The filter-recovery textarea has an accessible name. Offline help must not describe retired browser publishing.
+
+Use combineAbortSignals and awaitWithSignal from js/abort-signals.js for shared-request cancellation. Capture an API actor before waiting for settings and never apply an old response or401 to a different current account. Shared validated account settings have a10-second full-body deadline; read-only public tables/settings/catalog reads have20seconds. Failed shared promises clear for retry, and a canceled waiter never cancels another waiter's shared fetch. Table cache requires valid headers/rows. Published settings share raw input in flight only; do not cache per-date chart results or suppress later revalidation. Preserve HTML-filter diagnosis, caller-specific404 behavior and offline table inlining. Do not apply these short deadlines or automatic retries indiscriminately to streaming audio, exports or non-idempotent mutations.
+
+Lecture catalog errors provide Try again for settings, failed/invalid catalog and deadline failures without duplicating player listeners or replacing the audio element. Moves never change destination publication or unrelated recordings, and retain individual flags, revision checks, IDs and Drive sync preservation. Destination choices show Published/Unpublished and exact final public/hidden counts from current draft flags plus missing state; use Move N recordings for mixed selections. Release the backend first. The Pages deployment workflow waits for the deployed service to advertise lectureMovePublication:1 before publishing the updated frontend. This is deployment ordering, not a client-side runtime capability check.
+
+Regression tools are pinned under worker/calendar and tests; the PR-only review-checks workflow has no production credentials or deployment step. Browser test portability uses CHROME_BIN and TEST_ARTIFACT_ROOT, with BROWSER_ENGINE for cross-engine recovery checks. Keep the new abort/config/public-data, active-draft, navigation/accessibility and lecture-move regressions. The full home-tools.cjs integration suite requires SHUL_TV_SOURCE pointing to a built feature/tv-display checkout; review CI prepares that real source with the candidate canonical schedule, rather than testing against missing TV pages. The audit report explicitly distinguishes current reproduced defects, test-fixture drift, deferred architecture work and hardware/browser limitations.

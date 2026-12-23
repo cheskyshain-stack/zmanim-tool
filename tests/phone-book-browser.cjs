@@ -4,7 +4,7 @@ const {chromium}=require('playwright');
 const {createAccountFixture,empty}=require('./account-permissions-service.cjs');
 const key='lakewood-commons-calendar-session-v1';
 (async()=>{
- const root=path.resolve(__dirname,'../dist'),output='/workspace/artifacts/ches-phone-book-ranges/browser';fs.mkdirSync(output,{recursive:true});
+ const root=path.resolve(__dirname,'../dist'),output=path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','ches-phone-book-ranges/browser');fs.mkdirSync(output,{recursive:true});
  let fixture,browser;
  const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
@@ -23,7 +23,7 @@ const key='lakewood-commons-calendar-session-v1';
   entries[5].motherCell=entries[5].fatherCell;
   assert.equal((await fixture.call('/api/phone-book','PUT',{rows:entries,revision:0},fixture.owner.token)).status,200);
   const reader=await fixture.invite('DirectoryReader',{phoneBook:true});
-  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
   async function setup(width,session){
    const context=await browser.newContext({viewport:{width,height:800},serviceWorkers:'block'});
    await context.addInitScript(({key,session})=>{localStorage.setItem('zmanim-nocount','1');if(session)localStorage.setItem(key,JSON.stringify(session));if(navigator.connection)Object.defineProperty(navigator.connection,'saveData',{value:true,configurable:true});},{key,session});
@@ -119,11 +119,28 @@ const key='lakewood-commons-calendar-session-v1';
    await page.locator('[data-phone-back]').click();await page.locator('.site-phone-book-entry').waitFor({state:'hidden'});await context.close();
   }
   {
+   // A second request can clear A's session before this view's session check settles.
+   // Exercise both sign-out and replacement B without relying on storage events or the30s poll.
+   await fixture.grant(reader,{phoneBook:true});
+   for(const replacement of [null,fixture.owner]){
+    const {context,page}=await setup(375,reader);await openBook(page);await page.locator('.phone-book-row button').first().click();await page.locator('.phone-book-details').waitFor();
+    let release;const pending=new Promise(resolve=>release=resolve);
+    await page.route(fixture.endpoint+'/api/session',async route=>{if(route.request().method()!=='GET')return route.continue();await pending;return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':origin},json:{error:'Synthetic held access failure'}});});
+    const checked=page.waitForRequest(request=>request.url()===fixture.endpoint+'/api/session'&&request.method()==='GET');
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await checked;
+    await page.evaluate(async replacement=>{const api=await import('/js/calendar/api.js');api.calendarSession(replacement);},replacement);
+    release();await page.waitForFunction(()=>!document.querySelector('.phone-book-row,.phone-book-details'),null,{timeout:2000});
+    assert.equal(await page.locator('[data-phone-admin]').innerText(),'');assert.equal(await page.locator('[data-phone-search]').isDisabled(),true);
+    assert.equal(await page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)||'null')?.token||null,key),replacement?.token||null,'Clearing old private DOM never signs out replacement B');
+    await context.close();
+   }
+  }
+  {
    const {context,page}=await setup(375,fixture.viewer);await openInfo(page);assert(!await page.locator('[data-site-phone-book]').isVisible());
    await fixture.grant(fixture.viewer,{phoneBook:true});await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('[data-site-phone-book]').waitFor({state:'visible'});
    await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-row').first().waitFor();
    await fixture.call('/api/session','DELETE',null,fixture.viewer.token);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-   await page.getByText('Your session has ended. Sign in again.').waitFor();assert.equal(await page.locator('.phone-book-row').count(),0);await context.close();
+   await page.getByText(/^(Your session has ended\. Sign in again\.|Sign in again to open the phone book\.)$/).waitFor();assert.equal(await page.locator('.phone-book-row').count(),0);assert.equal(await page.locator('.phone-book-details').count(),0);await context.close();
   }
   {
    const {context,page}=await setup(375,fixture.owner);await openBook(page);await page.getByText('Update phone book',{exact:true}).click();

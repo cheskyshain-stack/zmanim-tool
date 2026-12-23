@@ -97,13 +97,27 @@ export function withoutRetiredDrasha(data) {
   return { ...data, rules, sheets };
 }
 
-/** Reads what is currently published, or null when nothing is. A 404 is the normal state
- *  before the first publish, not an error worth shouting about. */
+let publishedPending = null;
+
+/** Share only the current raw download, never a date-specific chart or completed settings. */
+function readPublishedDownload() {
+  if (!publishedPending) publishedPending = (async () => {
+    const response = await fetch('/data/published.json', { cache: 'no-cache', signal: AbortSignal.timeout(20000) });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { ok: false, status: response.status, text: '' };
+    }
+    return { ok: true, status: response.status, text: await response.text() };
+  })().finally(() => { publishedPending = null; });
+  return publishedPending;
+}
+
+/** Read current settings. Missing or blocked public schedules remain honest failures. */
 export async function loadPublished({ automatic = false, now = websiteNow() } = {}) {
   try {
-    const res = await fetch('/data/published.json', { cache: 'no-cache' });
+    const res = await readPublishedDownload();
     if (!res.ok) throw new Error('Schedule download failed: ' + res.status);
-    const text = await res.text();
+    const text = res.text;
     let data;
     try {
       data = JSON.parse(text);
@@ -145,10 +159,10 @@ export function getPublishToken() {
 }
 
 export async function fetchPublished() {
-  const res = await fetch('/data/published.json', { cache: 'no-cache' });
+  const res = await readPublishedDownload();
   if (res.status === 404) return { data: null };
   if (!res.ok) throw new Error('The shared schedule settings could not be loaded.');
-  return { data: await res.json() };
+  return { data: JSON.parse(res.text) };
 }
 
 export async function publishToSite() {
