@@ -1,3 +1,42 @@
+// ==== abort-signals.js ====
+/** Compose cancellation without requiring the newer AbortSignal.any API. */
+function combineAbortSignals(signals) {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any(signals);
+  const inputs = [...new Set(signals)];
+  if (inputs.some(signal => !signal || typeof signal.addEventListener !== 'function')) throw new TypeError('Expected abort signals.');
+  const controller = new AbortController(), listeners = [];
+  const abort = signal => {
+    if (controller.signal.aborted) return;
+    controller.abort(signal.reason);
+    for (const [input, listener] of listeners) input.removeEventListener('abort', listener);
+    listeners.length = 0;
+  };
+  for (const signal of inputs) {
+    if (signal.aborted) { abort(signal); break; }
+    const listener = () => abort(signal);
+    listeners.push([signal, listener]); signal.addEventListener('abort', listener, {once:true});
+  }
+  return controller.signal;
+}
+
+/** Cancel one consumer's wait, leaving a shared request available to other consumers. */
+function awaitWithSignal(promise, signal) {
+  const pending = Promise.resolve(promise);
+  if (!signal) return pending;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true; signal.removeEventListener('abort', abort); callback(value);
+    };
+    const abort = () => finish(reject, signal.reason === undefined ? new DOMException('The request was canceled.', 'AbortError') : signal.reason);
+    // Attach both handlers even if already canceled, so a late shared failure is handled.
+    pending.then(value => finish(resolve, value), error => finish(reject, error));
+    signal.addEventListener('abort', abort, {once:true});
+    if (signal.aborted) abort();
+  });
+}
+
 // ==== account-permissions.js ====
 /** Stored permissions are explicit. Older editor accounts retain their existing tools. */
 const ACCOUNT_PERMISSIONS = [
@@ -39,21 +78,37 @@ function validatedAccountPermissions(value, previous = {}) {
 // ==== calendar/api.js ====
 const CALENDAR_SESSION_KEY = 'lakewood-commons-calendar-session-v1';
 let calendarEndpoint = null;
+let calendarConfigPending = null;
 
 async function calendarConfig() {
   if (calendarEndpoint !== null) return calendarEndpoint;
   if (location.protocol === 'file:') return '';
-  const response = await fetch('/data/calendar.json', { cache: 'no-cache' });
-  if (!response.ok) throw new Error('Calendar connection settings could not be loaded. Reload to try again.');
-  const value = await response.json();
-  if (typeof value.endpoint !== 'string') throw new Error('Calendar connection settings are invalid.');
-  if (value.endpoint) {
-    const url = new URL(value.endpoint);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw new Error('The calendar requires a secure connection.');
-    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Calendar connection settings are invalid.');
-  }
-  calendarEndpoint = value.endpoint.replace(/\/$/, '');
-  return calendarEndpoint;
+  if (calendarConfigPending) return calendarConfigPending;
+  const timeout = AbortSignal.timeout(10000);
+  const pending = (async () => {
+    try {
+      const response = await awaitWithSignal(fetch('/data/calendar.json', { cache: 'no-cache', signal:timeout }), timeout);
+      if (!response.ok) throw new Error('Calendar connection settings could not be loaded. Try again.');
+      let value;
+      try { value = await awaitWithSignal(response.json(), timeout); }
+      catch (error) { if (timeout.aborted) throw error; throw new Error('Calendar connection settings are invalid.'); }
+      if (!value || typeof value.endpoint !== 'string') throw new Error('Calendar connection settings are invalid.');
+      if (value.endpoint) {
+        const url = new URL(value.endpoint);
+        if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw new Error('The calendar requires a secure connection.');
+        if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Calendar connection settings are invalid.');
+      }
+      calendarEndpoint = value.endpoint.replace(/\/$/, '');
+      return calendarEndpoint;
+    } catch (error) {
+      if (timeout.aborted) throw new Error('Calendar connection settings timed out. Try again.');
+      throw error;
+    }
+  })();
+  calendarConfigPending = pending;
+  const done = () => { if (calendarConfigPending === pending) calendarConfigPending = null; };
+  pending.then(done, done);
+  return pending;
 }
 
 function storedCalendarSession(storage) {
@@ -104,17 +159,30 @@ function calendarSessionWasCleared(event) {
 }
 
 async function calendarRequest(path, { method = 'GET', body, signal } = {}) {
-  const endpoint = await calendarConfig();
+  const token = calendarSession()?.token || '', deadline = signal || AbortSignal.timeout(20000);
+  const encoded = body ? JSON.stringify(body) : undefined;
+  const sameActor = () => {
+    if ((calendarSession()?.token || '') !== token) throw new DOMException('Your sign-in changed. Please try again.', 'AbortError');
+  };
+  if (deadline.aborted) throw deadline.reason;
+  let endpoint;
+  try { endpoint = await awaitWithSignal(calendarConfig(), deadline); }
+  catch (error) { sameActor(); throw error; }
+  sameActor();
   if (!endpoint) throw new Error('Shared calendar accounts have not been connected yet.');
-  const token = calendarSession()?.token;
-  const response = await fetch(endpoint + path, { method, signal: signal || AbortSignal.timeout(20000),
-    headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
-  let value;
-  try { value = await response.json(); } catch { throw new Error('The calendar service returned an unreadable response. Try again.'); }
+  let response, value;
+  try {
+    response = await awaitWithSignal(fetch(endpoint + path, { method, signal:deadline,
+      headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body:encoded } : {}), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' }), deadline);
+    sameActor();
+    try { value = await awaitWithSignal(response.json(), deadline); }
+    catch (error) { if (deadline.aborted) throw error; throw new Error('The calendar service returned an unreadable response. Try again.'); }
+    sameActor();
+  } catch (error) { sameActor(); throw error; }
   if (!response.ok) {
     if (response.status === 401 && method === 'GET' && token && storedCalendarSession('sessionStorage')?.token === token) calendarSession(null);
-    throw Object.assign(new Error(value.error || 'The calendar request could not be completed.'), { status: response.status });
+    throw Object.assign(new Error(value?.error || 'The calendar request could not be completed.'), { status: response.status });
   }
   return value;
 }
@@ -328,6 +396,13 @@ const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path
 const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
 const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasAccountPermission(user,permission);
 
+/** Discard the old private view before checking a changed account. A valid new
+ * account needs an explicit reload, rather than inheriting the old tool state. */
+function resetAccountAccess(root, permission) {
+  root.innerHTML = `<section class="account-gate"><h2>Reopen this tool</h2><p>Your access changed. Reload this page to continue with your current account.</p><a href="${escAttr(location.pathname + (location.search || ''))}" target="_self">Reload this page</a></section>`;
+  void requireAccountAccess(root, permission);
+}
+
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
 async function requireAccountAccess(root, permission, { quiet = false } = {}) {
   const path = location.pathname;
@@ -357,7 +432,7 @@ async function requireAccountAccess(root, permission, { quiet = false } = {}) {
 function watchAccountAccess(root, permission, account, onLost) {
   let stopped = false, checking = false;
   const stop = () => { stopped = true; clearInterval(timer); window.removeEventListener('focus', check); window.removeEventListener('storage', check); document.removeEventListener('visibilitychange', check); };
-  const lost = () => { stop(); if (onLost) onLost(); else requireAccountAccess(root, permission); };
+  const lost = () => { stop(); if (onLost) onLost(); else resetAccountAccess(root, permission); };
   const check = async () => {
     if (stopped || checking || document.hidden) return;
     if (calendarSession()?.token !== account.token) { lost(); return; }
@@ -365,7 +440,7 @@ function watchAccountAccess(root, permission, account, onLost) {
     try {
       const info = await calendarRequest('/api/session');
       if (!stopped && (calendarSession()?.token !== account.token || !toolAccess(info.user, permission))) lost();
-    } catch (error) { if (!stopped && error.status === 401) lost(); }
+    } catch (error) { if (!stopped && (calendarSession()?.token !== account.token || [401,403].includes(error.status))) lost(); }
     finally { checking = false; }
   };
   const timer = setInterval(check, 30000);
@@ -395,7 +470,7 @@ function installAccountPresence() {
     try {
       const endpoint = await calendarConfig();
       if (!endpoint || !active()) return;
-      await fetch(endpoint + '/api/presence', { method: 'POST', headers: { Authorization: 'Bearer ' + requested, 'Content-Type': 'application/json' }, body: '{}', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]) });
+      await fetch(endpoint + '/api/presence', { method: 'POST', headers: { Authorization: 'Bearer ' + requested, 'Content-Type': 'application/json' }, body: '{}', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: combineAbortSignals([abort.signal, AbortSignal.timeout(10000)]) });
     } catch { /* Activity recording must never prevent opening or using the website. */ }
     finally { if (pending === abort) pending = null; schedule(); }
   }
@@ -1051,6 +1126,7 @@ function showBlocked(host, { blockedUrl, what }) {
   const text = whitelistRequest(blockedUrl);
   const box = document.createElement('textarea');
   box.className = 'blocked-text';
+  box.setAttribute('aria-label', 'Message to send to your filter company');
   box.readOnly = true;
   box.rows = 1;
   box.value = text;
@@ -3517,13 +3593,27 @@ function withoutRetiredDrasha(data) {
   return { ...data, rules, sheets };
 }
 
-/** Reads what is currently published, or null when nothing is. A 404 is the normal state
- *  before the first publish, not an error worth shouting about. */
+let publishedPending = null;
+
+/** Share only the current raw download, never a date-specific chart or completed settings. */
+function readPublishedDownload() {
+  if (!publishedPending) publishedPending = (async () => {
+    const response = await fetch('/data/published.json', { cache: 'no-cache', signal: AbortSignal.timeout(20000) });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { ok: false, status: response.status, text: '' };
+    }
+    return { ok: true, status: response.status, text: await response.text() };
+  })().finally(() => { publishedPending = null; });
+  return publishedPending;
+}
+
+/** Read current settings. Missing or blocked public schedules remain honest failures. */
 async function loadPublished({ automatic = false, now = websiteNow() } = {}) {
   try {
-    const res = await fetch('/data/published.json', { cache: 'no-cache' });
+    const res = await readPublishedDownload();
     if (!res.ok) throw new Error('Schedule download failed: ' + res.status);
-    const text = await res.text();
+    const text = res.text;
     let data;
     try {
       data = JSON.parse(text);
@@ -3565,10 +3655,10 @@ function getPublishToken() {
 }
 
 async function fetchPublished() {
-  const res = await fetch('/data/published.json', { cache: 'no-cache' });
+  const res = await readPublishedDownload();
   if (res.status === 404) return { data: null };
   if (!res.ok) throw new Error('The shared schedule settings could not be loaded.');
-  return { data: await res.json() };
+  return { data: JSON.parse(res.text) };
 }
 
 async function publishToSite() {
@@ -16134,11 +16224,12 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     };
     const close = () => {
       if (onClose && onClose() === false) return;
+      const wasOpen = el.open;
       el.close(); el.remove(); dialogs.delete(el);
       cancelAnimationFrame(focusFrame);
       window.visualViewport?.removeEventListener('resize', size);
       window.visualViewport?.removeEventListener('scroll', size);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      if (wasOpen && toolPageIsActive() && previous?.isConnected) previous.focus({ preventScroll: true });
     };
     el.querySelector('[data-cal-close]').addEventListener('click', close);
     el.addEventListener('cancel', event => { event.preventDefault(); close(); });
@@ -16151,7 +16242,10 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     dialogs.add(el); document.body.appendChild(el); size();
     window.visualViewport?.addEventListener('resize', size);
     window.visualViewport?.addEventListener('scroll', size);
-    el.showModal();
+    // Prepared owner tools can load their contents without taking focus away
+    // from the active editor. A native modal becomes interactive on reveal.
+    el.calActivate = () => { if (!disposed && el.isConnected && !el.open && toolPageIsActive()) el.showModal(); };
+    el.calActivate();
     return { el, close, title: text => { el.querySelector('h2').textContent = text; } };
   }
 
@@ -16929,7 +17023,7 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     updateToday(); fitReader();
   };
   document.addEventListener('prerenderingchange', activateCalendar, { once: true });
-  const activateTool = () => { if (toolPageIsActive()) { activateCalendar(); announceCalendarOpen(); announcements.resume(); } };
+  const activateTool = () => { if (toolPageIsActive()) { activateCalendar(); dialogs.forEach(el => el.calActivate?.()); announceCalendarOpen(); announcements.resume(); } };
   window.addEventListener('home-tool-activate',activateTool);
   document.addEventListener('visibilitychange', updateToday);
   window.addEventListener('resize', fitReader);
@@ -17124,7 +17218,7 @@ function wireDonationAddress(form, afterSelect = () => {}) {
       const controller = abort;
       input.setAttribute('aria-busy','true'); status.textContent = 'Looking up addresses…'; credit.hidden = false;
       try {
-        const response = await fetch(donationAddressUrl(query,code), { signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6500)]), credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer' });
+        const response = await fetch(donationAddressUrl(query,code), { signal:combineAbortSignals([controller.signal,AbortSignal.timeout(6500)]), credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer' });
         if (!response.ok) throw new Error('Address search unavailable');
         const results = donationAddressMatches(await response.json(),code,query);
         if (disposed || !form.isConnected || version !== revision || country.value !== code || input.value.trim() !== query || document.activeElement !== input) return;
@@ -23784,7 +23878,7 @@ function renderProgram(container, platform = detectPlatform()) {
         <span class="dl-go">Download</span>
       </a>
     </div>
-    <p class="hint">It is the whole thing, not a cut down one: generating, typing over cells, rules, printing, backups. It keeps its work in the browser it is opened in, so the same folder on the same stick opens with your boards on the computer you last used it on and empty on a new one. Move work between them with <strong>Settings, Backup, Export</strong>. Publishing to the congregation's page needs the internet, so it does not work with none.</p>
+    <p class="hint">It is the whole thing, not a cut down one: generating, typing over cells, rules, printing, backups. It keeps its work in the browser it is opened in, so the same folder on the same stick opens with your boards on the computer you last used it on and empty on a new one. Move work between them with <strong>Settings, Backup, Export</strong>.</p>
 
     <details class="panel dl-programs">
       <summary>Or the program, which needs no browser either</summary>

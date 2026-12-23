@@ -1,3 +1,4 @@
+import { combineAbortSignals } from './abort-signals.js';
 import { calendarConfig, calendarRequest, calendarSession, rememberedCalendarSession, restoreCalendarSession, calendarSessionWasCleared } from './calendar/api.js';
 import { hasAccountPermission } from './account-permissions.js';
 import { PHONE_BOOK_FIELDS, phoneBookTelephone, phoneBookPhoneLabel } from './phone-book.js';
@@ -84,6 +85,11 @@ export function mountPhoneBook(root, {onBack}) {
   const clear = message => {
     request?.abort(); records = []; loaded = false; closeDetail(false); results.replaceChildren(); admin.replaceChildren(); controls(true); status.textContent = message;
   };
+  const current = () => {
+    if (active()) return true;
+    if (!stopped) clear('Sign in again to open the phone book.');
+    return false;
+  };
   const failure = error => {
     if (stopped) return;
     if (error.status === 401) { clear('Your session has ended. Sign in again.'); return; }
@@ -93,7 +99,7 @@ export function mountPhoneBook(root, {onBack}) {
     const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Try again'; retry.addEventListener('click',() => load()); status.append(' ',retry);
   };
   function paint(reset=false) {
-    if (!active() || !loaded) return;
+    if (!current() || !loaded) return;
     const rows = phoneBookListRows(records,{sort,query:search.value,ches:ches.value});
     results.innerHTML = rows.map(({row,index}) => rowHtml(row,index,sort,number)).join('');
     status.textContent = records.length ? rows.length ? `${rows.length} ${rows.length === 1 ? 'contact' : 'contacts'}` : 'No matches' : 'The phone book is being prepared.';
@@ -111,12 +117,12 @@ export function mountPhoneBook(root, {onBack}) {
       do {
         const query = new URLSearchParams({limit:'2000',offset:String(next)});
         if (snapshot !== null) query.set('revision',String(snapshot));
-        const data = await calendarRequest('/api/phone-book?' + query,{signal:AbortSignal.any([abort.signal,AbortSignal.timeout(15000)])});
-        if (!active() || abort.signal.aborted) return;
+        const data = await calendarRequest('/api/phone-book?' + query,{signal:combineAbortSignals([abort.signal,AbortSignal.timeout(15000)])});
+        if (!current() || abort.signal.aborted) return;
         if (!Array.isArray(data.rows) || all.length + data.rows.length > 2000 || snapshot !== null && data.revision !== snapshot || data.next !== null && data.next <= next) throw Error('Could not load the phone book. Please try again.');
         all.push(...data.rows); snapshot = data.revision; next = data.next;
       } while (next !== null);
-      if (!active() || abort.signal.aborted) return;
+      if (!current() || abort.signal.aborted) return;
       records = all; revision = snapshot; loaded = true; controls(false); paint(true);
       if (owner && !admin.childElementCount) drawAdmin();
     } catch (error) {
@@ -137,18 +143,18 @@ export function mountPhoneBook(root, {onBack}) {
       try {
         const {phoneBookReadSpreadsheet} = await import('./phone-book-import.js');
         const rows = await phoneBookReadSpreadsheet(file);
-        if (!active() || reading !== version) return;
+        if (!current() || reading !== version) return;
         pending = {rows,revision:importRevision}; note.textContent = `${pending.rows.length} ${pending.rows.length === 1 ? 'entry' : 'entries'} ready. Replacing will remove the previous entries.`; save.hidden = false;
-      } catch(error) { if (active() && reading === version) note.textContent = error.message; }
+      } catch(error) { if (current() && reading === version) note.textContent = error.message; }
     });
     save.addEventListener('click',async () => {
-      if (!pending || !active() || loading) return;
+      if (!current() || !pending || loading) return;
       save.disabled = true; input.disabled = true;
       try {
         await calendarRequest('/api/phone-book',{method:'PUT',body:pending});
-        if (!active()) return;
-        pending = null; save.hidden = true; input.value = ''; search.value = ''; ches.value = ''; await load(); note.textContent = 'Phone book updated.';
-      } catch(error) { if ([401,403].includes(error.status)) failure(error); else if (active()) note.textContent = error.message; }
+        if (!current()) return;
+        pending = null; save.hidden = true; input.value = ''; search.value = ''; ches.value = ''; await load(); if (current()) note.textContent = 'Phone book updated.';
+      } catch(error) { if (!current()) return; if ([401,403].includes(error.status)) failure(error); else note.textContent = error.message; }
       finally { save.disabled = false; input.disabled = false; }
     });
   }
@@ -161,7 +167,7 @@ export function mountPhoneBook(root, {onBack}) {
       if (!hasAccountPermission(info.user,'phoneBook')) { clear('Your account no longer has access to the phone book.'); return; }
       owner = info.user.role === 'owner'; if (!owner) admin.replaceChildren();
       if (loaded) controls(false);
-    } catch(error) { if ([401,403].includes(error.status)) failure(error); }
+    } catch(error) { if (!current()) return; if ([401,403].includes(error.status)) failure(error); }
   }
   const storage = event => {
     if (calendarSessionWasCleared(event)) calendarSession(null);

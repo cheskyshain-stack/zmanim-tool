@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{
 });
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await chromium.launch({channel:'chrome',headless:true});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',headless:true});
  try {
  const origin='http://127.0.0.1:'+server.address().port;
  const page=await browser.newPage({viewport:{width:393,height:852}});
@@ -20,6 +20,7 @@ const server=http.createServer((req,res)=>{
  await page.setViewportSize({width,height:852});
  for(const dest of ['week','donate']) {
  await page.goto(origin+'/?count=off');
+ if(await page.locator('.luach-announce[open]').count())await page.locator('.luach-announce-close').click();
  await page.locator('.luach-menu a[href="/'+dest+'/"]').click();
  const motion=await page.locator('#main').evaluate(e=>e.getAnimations({subtree:true}).length);
  if(!motion)throw Error('Missing opening animation '+dest);
@@ -41,7 +42,7 @@ const server=http.createServer((req,res)=>{
  }
  await page.screenshot({path:path.resolve(__dirname,'../../schedule-nav.png')});
  await page.emulateMedia({reducedMotion:'reduce'});
- await page.goto(origin+'/?count=off');await page.locator('.luach-menu a[href="/week/"]').click();
+ await page.goto(origin+'/?count=off');if(await page.locator('.luach-announce[open]').count())await page.locator('.luach-announce-close').click();await page.locator('.luach-menu a[href="/week/"]').click();
  if(await page.locator('#main').evaluate(e=>e.getAnimations({subtree:true}).length))throw Error('Reduced motion');
  console.log('Both pages animate on phone and desktop; reduced motion respected.');
  } finally {await browser.close();server.close();}

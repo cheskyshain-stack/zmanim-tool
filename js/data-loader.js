@@ -40,16 +40,23 @@ const FILES = [
  *  out of their own browser. Four conditional requests on a page load is a small price for not
  *  having a fault that will not go away. */
 async function loadOne(path) {
-  let res;
+  let res, text;
   try {
-    res = await fetch(path, { cache: 'no-cache' });
+    res = await fetch(path, { cache: 'no-cache', signal: AbortSignal.timeout(20000) });
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw Object.assign(new Error(`${path} answered ${res.status}`), { tableStatus: true });
+    }
+    text = await res.text();
   } catch (e) {
+    if (e.tableStatus) throw e;
     throw new Error(`${path} could not be reached (${e.message})`);
   }
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
   try {
-    return JSON.parse(text);
+    const table = JSON.parse(text);
+    if (!Array.isArray(table?.headers) || !table.headers.length || !Array.isArray(table.rows)
+      || !table.rows.length || table.rows.some(row => !Array.isArray(row))) throw new Error('Invalid calendar table.');
+    return table;
   } catch {
     const type = (res.headers.get('content-type') || 'no content type').split(';')[0].trim();
     const head = text.trim().slice(0, 80).replace(/\s+/g, ' ');
@@ -69,12 +76,16 @@ async function loadOne(path) {
 }
 
 let cached = null;
+let tablesPending = null;
 
 export async function loadTables() {
   if (cached) return cached;
-  const [parshaChutz, parshaEY, parshaNames, specialDays] = await Promise.all(FILES.map(loadOne));
-  cached = { parshaChutz, parshaEY, parshaNames, specialDays };
-  return cached;
+  if (!tablesPending) tablesPending = Promise.all(FILES.map(loadOne))
+    .then(([parshaChutz, parshaEY, parshaNames, specialDays]) => {
+      cached = { parshaChutz, parshaEY, parshaNames, specialDays };
+      return cached;
+    }).finally(() => { tablesPending = null; });
+  return tablesPending;
 }
 
 /** The whole sentence to put on the screen when these do not load, as plain text.

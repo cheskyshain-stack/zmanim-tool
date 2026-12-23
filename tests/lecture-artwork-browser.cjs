@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const {createLectureFixture,ROOT,CHILD,ONE}=require('./lecture-service.cjs');
-const root=path.resolve(__dirname,'../dist'),out='/workspace/artifacts/lecture-artwork',NEXT='synthetic-next-artwork-recording';
+const root=path.resolve(__dirname,'../dist'),out=path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','lecture-artwork'),NEXT='synthetic-next-artwork-recording';
 const downloads=new Map(),errors=[];let fixture,browser,service,holdPath,releaseHold;
 const listen=server=>new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const close=server=>new Promise(resolve=>server.close(resolve));
@@ -40,7 +40,7 @@ const imageData=(type,name)=>'data:image/'+type+';base64,'+fs.readFileSync(path.
   album=await cover(album,png);other=await cover(other,jpg);
   const coverPath=record=>'/api/lectures/covers/'+record.id+'/'+record.coverVersion;
   await listen(proxy);service='http://127.0.0.1:'+proxy.address().port;
-  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
   async function open(noSession=false){
    const context=await browser.newContext({viewport:{width:375,height:900},serviceWorkers:'block'});
    await context.addInitScript(noSession=>{if(location.protocol!=='http:')return;localStorage.setItem('zmanim-nocount','1');localStorage.setItem('lecture-flow-speech-cleanup','off');if(noSession)Object.defineProperty(navigator,'mediaSession',{value:undefined});if(navigator.connection)Object.defineProperty(navigator.connection,'saveData',{value:true});},noSession);

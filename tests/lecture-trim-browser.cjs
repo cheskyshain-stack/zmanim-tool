@@ -1,7 +1,7 @@
 // Native playback with synthetic Drive data and isolated accounts. No production writes.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {chromium}=require('playwright'),{createLectureFixture,ROOT,ONE}=require('./lecture-service.cjs');
-const origin='https://baismedrashoflakewoodcommons.org',service='https://trim-service.example.test',root=path.resolve(__dirname,'../dist'),out='/workspace/artifacts/lecture-trim';
+const origin='https://baismedrashoflakewoodcommons.org',service='https://trim-service.example.test',root=path.resolve(__dirname,'../dist'),out=path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','lecture-trim');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{
  fs.mkdirSync(out,{recursive:true});const f=await createLectureFixture(origin);let browser;
@@ -9,7 +9,7 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const manager=await f.invite('InlineTrimManager',{lectures:true});let data=await f.settled(),album=data.albums.find(a=>a.folderId===ROOT);
   album=(await f.call('/api/lectures/manage/albums/'+album.id+'/publish','POST',{revision:album.revision},f.owner.token)).body.album;
   const route='/api/lectures/manage/albums/'+album.id+'/tracks/'+ONE+'/trim',errors=[],packets=[];
-  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
   async function open(width,session){
    const context=await browser.newContext({viewport:{width,height:950},serviceWorkers:'block'});
    await context.addInitScript(session=>{if(session)localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session));if(navigator.connection)Object.defineProperty(navigator.connection,'saveData',{value:true});},session);

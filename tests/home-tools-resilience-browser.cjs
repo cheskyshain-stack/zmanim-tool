@@ -1,0 +1,76 @@
+// Current tools keep only already verified in-memory work through temporary failures.
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require('playwright'),{createAccountFixture}=require('./account-permissions-service.cjs');
+const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'../dist');
+(async()=>{let fixture,browser;const errors=[],bodyRequests=[];
+ const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost'),pathname=url.pathname;if(pathname==='/audit/session-body'){bodyRequests.push({method:req.method,kind:url.searchParams.get('kind')});res.writeHead(200,{'Content-Type':'application/json','Access-Control-Allow-Origin':req.headers.origin||'*','Access-Control-Allow-Headers':'Authorization'});res.flushHeaders();res.write('{"user":');const timer=setTimeout(()=>res.destroy(),url.searchParams.get('kind')==='body-abort'?80:20000);res.on('close',()=>clearTimeout(timer));return;}if(['/data/calendar.json','/data/seats-sync.json'].includes(pathname)){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(pathname.includes('seats')?{endpoint:fixture.seatsEndpoint,accounts:true,pinAccess:true}:{endpoint:fixture.calendarEndpoint}));}let file=path.resolve(root,'.'+pathname);if(file!==root&&!file.startsWith(root+path.sep))return res.writeHead(403).end();if(fs.existsSync(file)&&fs.statSync(file).isDirectory())file=path.join(file,'index.html');if(!fs.existsSync(file))return res.writeHead(404).end();res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
+ try{
+  fixture=await createAccountFixture(origin);fixture.calendarEndpoint=(await fixture.backend.ready).origin;fixture.seatsEndpoint=(await fixture.seats.ready).origin;
+  const manager=await fixture.invite('ResilientManager',{messages:true,calendar:true,scheduleMessages:true}),scheduled=await fixture.invite('ResilientScheduler',{scheduleMessages:true});
+  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium',args:['--no-sandbox']});
+  async function open(session,tool='messages',initial='normal'){
+   const context=await browser.newContext({viewport:{width:375,height:850},serviceWorkers:'block'});
+   await context.addInitScript(({session,key})=>{if(location.protocol!=='http:')return;localStorage.setItem('zmanim-nocount','1');localStorage.setItem(key,JSON.stringify(session));sessionStorage.setItem(key,JSON.stringify(session));if(navigator.connection)Object.defineProperty(navigator.connection,'saveData',{value:true});},{session,key});
+   await context.route('**/*',route=>[origin,fixture.calendarEndpoint,fixture.seatsEndpoint].some(host=>route.request().url().startsWith(host+'/'))?route.continue():route.abort());
+   // This fixture tests owner-dialog preparation, not the separate TV project.
+   if(session.user.role==='owner')await context.route(origin+'/tv/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div class="tv-stage"></div><main id="admin"><h1>Synthetic TV fixture</h1></main>'}));
+   const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));let mode=initial,release=null,checks=0;
+   await page.route(fixture.calendarEndpoint+'/api/session',async route=>{
+    if(route.request().frame()!==page.mainFrame())return route.continue();checks++;
+    if(mode==='hold')await new Promise(resolve=>{release=resolve;});
+    if(mode==='503')return route.fulfill({status:503,contentType:'application/json',body:'{"error":"Synthetic service interruption"}'});
+    if(mode==='network')return route.abort('failed');
+    if(['body-timeout','body-abort'].includes(mode))return route.continue({url:origin+'/audit/session-body?kind='+mode});
+    if(mode==='invalid-json')return route.fulfill({status:200,contentType:'application/json',body:'{"incomplete":'});
+    if(['401','403'].includes(mode))return route.fulfill({status:Number(mode),contentType:'application/json',body:'{"error":"Synthetic access ended"}'});
+    if(['malformed','owner-change','identity-change','name','reorder','null'].includes(mode)){
+     const result=(await fixture.call('/api/session','GET',null,session.token)).body;
+     if(mode==='malformed')result.user.permissions.phoneBook='yes';
+     if(mode==='owner-change')result.user.role='owner';
+     if(mode==='identity-change')result.user.id='other-synthetic-account';
+     if(mode==='name')result.user.name='Updated display name';
+     if(mode==='reorder')result.user.permissions=Object.fromEntries(Object.entries(result.user.permissions).reverse());
+     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(mode==='null'?null:result)});
+    }
+    return route.continue();
+   });
+   await page.goto(origin+'/tools/?tool='+tool);
+   if(initial==='normal'&&tool)await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();else if(initial==='normal')await page.locator('[data-tools-links]').waitFor();
+   return {context,page,setMode:value=>{mode=value;},release:()=>{mode='normal';release?.();},checks:()=>checks};
+  }
+  const first=await open(manager),{page}=first;const field=page.frameLocator('.luach-tool-frame.is-current').locator('.cal-announcement-compose textarea');await field.fill('Keep this exact unsent message');
+  await page.evaluate(()=>{window.originalFrame=document.querySelector('.luach-tool-frame.is-current');});
+  const same=async()=>{assert(await page.evaluate(()=>window.originalFrame===document.querySelector('.luach-tool-frame.is-current')),'The original editor iframe must survive');assert.equal(await field.inputValue(),'Keep this exact unsent message');};
+  const focus=async()=>{const before=first.checks();await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.waitForFunction(()=>document.querySelector('.luach-tools-page').dataset.toolsAccess!=='checking'&&!document.querySelector('[data-tools-connection-retry]').disabled);assert(first.checks()>before);};
+  await page.evaluate(()=>{const timeout=AbortSignal.timeout.bind(AbortSignal);AbortSignal.timeout=ms=>timeout(ms===10000?250:ms);});
+  for(const mode of ['503','network','body-timeout','body-abort']){
+   first.setMode(mode);await focus();if(mode.startsWith('body-'))assert.equal(await page.locator('.luach-tool-frame.is-current').count(),1,mode+' must preserve the verified active editor after HTTP200 body I/O fails');await page.locator('[data-tools-connection]:visible').waitFor();await same();assert.equal(await page.locator('.luach-tool-frame').count(),1,'Unused preparation is removed during stale authority');
+   await page.evaluate(()=>{const a=document.createElement('a');a.href='/tools/?tool=calendar';a.textContent='Synthetic new tool';document.querySelector('.luach-tools-page').append(a);a.click();a.remove();});await same();assert.equal(new URL(page.url()).searchParams.get('tool'),'messages');
+   first.setMode('hold');await page.locator('[data-tools-connection-retry]').click();await page.waitForFunction(()=>document.querySelector('[data-tools-connection-retry]').disabled);await same();
+   first.release();await page.locator('[data-tools-connection]').waitFor({state:'hidden'});await same();
+  }
+  for(const kind of ['body-timeout','body-abort'])assert(bodyRequests.some(request=>request.kind===kind&&request.method==='GET'),'The native fixture served a real HTTP200 partial body for '+kind);
+  await fixture.grant(manager,{messages:true,scheduleMessages:true,phoneBook:true});first.setMode('normal');await focus();await same();
+  await fixture.grant(manager,{messages:true,scheduleMessages:true});await focus();await same();
+  for(const mode of ['name','reorder','normal']){first.setMode(mode);await focus();await same();}
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await fixture.grant(manager,{});await focus();await page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);assert.equal((await fixture.call('/api/session','GET',null,manager.token)).status,200,'Removing a grant need not end the login');await first.context.close();
+
+  const role=await open(scheduled,'schedule-messages');const editor=role.page.frameLocator('.luach-tool-frame.is-current').locator('.tx-page textarea').first();await editor.fill('Keep a schedule draft across unrelated role labels');await role.page.evaluate(()=>window.originalFrame=document.querySelector('.luach-tool-frame.is-current'));
+  for(const calendar of [true,false]){await fixture.grant(scheduled,{scheduleMessages:true,calendar});await role.page.evaluate(()=>dispatchEvent(new Event('focus')));await role.page.waitForFunction(()=>document.querySelector('.luach-tools-page').dataset.toolsAccess==='verified');assert(await role.page.evaluate(()=>window.originalFrame===document.querySelector('.luach-tool-frame.is-current')));assert.equal(await editor.inputValue(),'Keep a schedule draft across unrelated role labels');}
+  await role.context.close();
+  const menu=await open(scheduled,'');const focused=menu.page.getByRole('link',{name:'Schedule messages',exact:true});await focused.focus();await menu.page.evaluate(()=>{window.originalLink=document.activeElement;dispatchEvent(new Event('focus'));});await menu.page.waitForFunction(()=>document.querySelector('.luach-tools-page').dataset.toolsAccess==='verified');assert(await menu.page.evaluate(()=>document.activeElement===window.originalLink&&window.originalLink.isConnected),'A healthy background recheck keeps the focused menu link');await menu.context.close();
+  const owner=await open(fixture.owner);await owner.page.locator('h1').evaluate(heading=>{heading.tabIndex=-1;heading.focus({preventScroll:true});});
+  for(const key of ['access','feedback']){const frame=owner.page.locator('.luach-tool-frame[data-home-tool-key="'+key+'"].is-ready');await frame.waitFor({state:'attached'});assert.equal(await frame.evaluate(el=>el.contentDocument.querySelectorAll('dialog[open]').length),0,'Prepared '+key+' dialog stays closed');assert(await owner.page.evaluate(()=>document.activeElement===document.querySelector('h1')),'Prepared '+key+' never steals parent focus');}
+  await owner.page.getByRole('link',{name:'Back to My tools',exact:true}).click();await owner.page.getByRole('link',{name:'People & access',exact:true}).click();await owner.page.frameLocator('.luach-tool-frame.is-current').locator('.cal-access-dialog[open] [data-cal-person-open]').first().waitFor();await owner.context.close();
+  const valid=await fixture.invite('DefinitiveManager',{messages:true});
+  for(const mode of ['401','403','invalid-json','malformed','null','identity-change','owner-change']){
+   const checked=await open(valid);checked.setMode(mode);await checked.page.evaluate(()=>dispatchEvent(new Event('focus')));await checked.page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);await checked.context.close();
+  }
+  const expired=await open(valid);expired.setMode('503');await expired.page.evaluate(key=>{const value=JSON.parse(sessionStorage.getItem(key));value.expires=Date.now()+250;sessionStorage.setItem(key,JSON.stringify(value));localStorage.setItem(key,JSON.stringify(value));dispatchEvent(new Event('focus'));},key);await expired.page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);await expired.context.close();
+  const changed=await open(valid);await changed.page.evaluate(({session,key})=>{sessionStorage.setItem(key,JSON.stringify(session));dispatchEvent(new Event('focus'));},{session:fixture.viewer,key});await changed.page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);await changed.context.close();
+  const initial=await open(valid,'messages','503');await initial.page.getByText('Could not check access',{exact:true}).waitFor();assert.equal(await initial.page.locator('.luach-tool-frame').count(),0,'A failed first check never uses cached permission hints');await initial.context.close();
+  assert.deepEqual(errors,[]);console.log('PASS exact tools/draft retention through temporary failures, HTTP200 body timeout/transport interruption, retry and unrelated grants/names/key order/role labels; prepared owner dialogs never steal focus and open on selection; blocked stale openings; definitive denial, completed malformed JSON/identity, revocation, token replacement, expiry and first-check gates.');
+ }finally{await browser?.close();await fixture?.dispose();await new Promise(resolve=>server.close(resolve));}
+})().catch(error=>{console.error(error);process.exitCode=1;});

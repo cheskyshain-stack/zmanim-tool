@@ -200,7 +200,7 @@ export class LectureLibrary extends DurableObject {
         if (from.revision !== body.fromRevision || to.revision !== body.toRevision) fail('The albums changed. Refresh before moving.',409);
         if (!Array.isArray(body.ids) || !body.ids.length || new Set(body.ids).size !== body.ids.length || body.ids.some(id => !from.tracks.some(t => t.id === id) || to.tracks.some(t => t.id === id))) fail('Choose recordings that are not already in the destination.');
         const chosen = from.tracks.filter(t => body.ids.includes(t.id));
-        const nextTo = { ...to,published:to.published || from.published && chosen.some(t => t.published),tracks:[...to.tracks,...chosen],revision:to.revision + 1 };
+        const nextTo = { ...to,tracks:[...to.tracks,...chosen],revision:to.revision + 1 };
         if (new TextEncoder().encode(JSON.stringify(nextTo)).length > 120000) fail('The destination album is too large.',413);
         await txn.put(albumKey(from.id),{ ...from,tracks:from.tracks.filter(t => !body.ids.includes(t.id)),movedIds:[...new Set([...(from.movedIds || []),...body.ids])],revision:from.revision + 1 });
         await txn.put(albumKey(to.id),nextTo); return json({ moved:chosen.length });

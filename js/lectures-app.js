@@ -4,9 +4,32 @@ import { installLectureTrimEditor } from './lecture-trim-editor.js';
 import { installLectureTracking } from './lecture-tracking.js';
 import { connectSpeechCleanup } from './lecture-clarity.js';
 import { lectureMediaArtwork } from './lecture-media-artwork.js';
+import { awaitWithSignal, combineAbortSignals } from './abort-signals.js';
 import './account-presence.js';
 
-function lectureListen(endpoint) {
+function lectureLoadingMessage() {
+    document.getElementById('lecture-retry')?.remove();
+    const message = document.getElementById('message'); message.hidden = false; message.textContent = 'Loading lectures…';
+}
+
+function lectureRetryMessage(message, retry, focus = false) {
+    const status = document.getElementById('message'); status.hidden = false; status.textContent = message;
+    document.getElementById('lecture-retry')?.remove();
+    const button = document.createElement('button'); button.id = 'lecture-retry'; button.type = 'button'; button.textContent = 'Try again';
+    button.addEventListener('click', () => { if (!button.disabled) { button.disabled = true; void retry(true); } });
+    status.after(button);
+    if (focus && document.visibilityState === 'visible') button.focus({preventScroll:true});
+}
+
+function lectureCatalogValid(value) {
+    const track = item => item && typeof item.title === 'string' && item.title.trim() && (item.id === undefined || typeof item.id === 'string') && (item.media === undefined || typeof item.media === 'string');
+    return value && Array.isArray(value.lectures) && Array.isArray(value.albums)
+        && value.lectures.every(item => track(item) && typeof item.id === 'string' && (item.album === undefined || typeof item.album === 'string'))
+        && value.albums.every(album => album && typeof album.id === 'string' && typeof album.title === 'string' && album.title.trim()
+            && (album.cover === undefined || typeof album.cover === 'string') && Array.isArray(album.tracks) && album.tracks.every(track));
+}
+
+function lectureListen(endpoint, focusLoaded = false) {
     const lookup = id => document.getElementById(id);
     const audio = lookup("audio");
     audio.crossOrigin = "anonymous";
@@ -37,6 +60,7 @@ function lectureListen(endpoint) {
     let trackButtons = new Map();
     let lastStored = 0;
     let seeking = false;
+    let libraryRevision = 0, libraryAbort = null;
     let trimEditor, endTimer = null, clipEnded = false, editResumeAt = 0, playbackRequested = false, startFromBeginning = false;
     const bounds = () => lecturePlaybackWindow(trimEditor?.editing() ? trimEditor.previewTrim() : active?.trim,audio.duration);
     const timeline = () => trimEditor?.editing() ? lecturePlaybackWindow(null,audio.duration) : bounds();
@@ -496,21 +520,35 @@ function lectureListen(endpoint) {
         history.replaceState(null, "", route);
         draw();
     });
-    fetch(endpoint + "/api/lectures/library", { cache: "no-store", credentials: "omit" })
-        .then(response => {
-            if (!response.ok) throw new Error("Lectures could not be loaded.");
-            return response.json();
-        })
-        .then(({ lectures: standalone, albums: published }) => {
-            albums = buildCatalog(standalone, published);
-            loaded = true;
-            showRoute();
-        })
-        .catch(error => { message.textContent = error.message; });
+    async function loadLibrary(focus = false) {
+        if (loaded) return;
+        focusLoaded ||= focus;
+        const revision = ++libraryRevision; libraryAbort?.abort(); libraryAbort = new AbortController();
+        const signal = combineAbortSignals([libraryAbort.signal,AbortSignal.timeout(20000)]);
+        lectureLoadingMessage();
+        try {
+            const response = await awaitWithSignal(fetch(endpoint + '/api/lectures/library', {cache:'no-store',credentials:'omit',signal}),signal);
+            if (!response.ok) throw new Error('Lectures could not be loaded. Please try again.');
+            let catalog;
+            try { catalog = await awaitWithSignal(response.json(),signal); }
+            catch { throw new Error('The lecture list could not be read. Please try again.'); }
+            if (revision !== libraryRevision) return;
+            if (!lectureCatalogValid(catalog)) throw new Error('The lecture list could not be read. Please try again.');
+            albums = buildCatalog(catalog.lectures,catalog.albums); loaded = true; showRoute();
+            if (focusLoaded && document.visibilityState === 'visible') (lookup('featured-title') || heading).focus({preventScroll:true});
+        } catch (error) {
+            if (revision === libraryRevision) lectureRetryMessage(signal.aborted ? 'Lectures took too long to load. Please try again.' : error.message,loadLibrary,focusLoaded);
+        }
+    }
+    void loadLibrary();
 }
 
-async function lecturePlayerEntry() {
-  try { const endpoint = await calendarConfig(); if (!endpoint) throw new Error('The lecture library is being set up.'); lectureListen(endpoint); }
-  catch (error) { document.getElementById('message').textContent = error.message; }
+let lectureEntryPending = false;
+async function lecturePlayerEntry(focus = false) {
+  if (lectureEntryPending) return;
+  lectureEntryPending = true; let started = false; lectureLoadingMessage();
+  try { const endpoint = await calendarConfig(); if (!endpoint) throw new Error('The lecture library is being set up.'); started = true; lectureListen(endpoint,focus); }
+  catch (error) { lectureRetryMessage(started ? 'The lecture player could not start. Reload to try again.' : error.message,started ? () => location.reload() : lecturePlayerEntry,focus); }
+  finally { lectureEntryPending = false; }
 }
 if (document.getElementById('listening-library')) void lecturePlayerEntry();

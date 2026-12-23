@@ -1,3 +1,4 @@
+import { combineAbortSignals } from './abort-signals.js';
 import { calendarConfig, calendarSession, rememberedCalendarSession, calendarSessionWasCleared } from './calendar/api.js';
 
 /** A passive, private count never opens the feed or marks messages read. */
@@ -30,7 +31,7 @@ export function installUpdatesBadges(main) {
     const current = () => !disposed && !controller.signal.aborted && currentToken() === requested;
     try {
       const endpoint = await calendarConfig(); if (!endpoint || !current()) return;
-      const response = await fetch(endpoint + '/api/announcements/status', { headers: { Authorization: 'Bearer ' + requested }, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) });
+      const response = await fetch(endpoint + '/api/announcements/status', { headers: { Authorization: 'Bearer ' + requested }, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: combineAbortSignals([controller.signal, AbortSignal.timeout(10000)]) });
       if (!response.ok) throw new Error('Count unavailable');
       const value = await response.json();
       if (!Number.isSafeInteger(value.unread) || !Number.isSafeInteger(value.total) || value.unread < 0 || value.unread > value.total) throw new Error('Invalid count');

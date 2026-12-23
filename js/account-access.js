@@ -1,10 +1,17 @@
 import { calendarRequest, calendarSession, restoreCalendarSession } from './calendar/api.js';
 import { hasAccountPermission } from './account-permissions.js';
-import { escText } from './util.js';
+import { escText, escAttr } from './util.js';
 
 export const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
 export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
 const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasAccountPermission(user,permission);
+
+/** Discard the old private view before checking a changed account. A valid new
+ * account needs an explicit reload, rather than inheriting the old tool state. */
+export function resetAccountAccess(root, permission) {
+  root.innerHTML = `<section class="account-gate"><h2>Reopen this tool</h2><p>Your access changed. Reload this page to continue with your current account.</p><a href="${escAttr(location.pathname + (location.search || ''))}" target="_self">Reload this page</a></section>`;
+  void requireAccountAccess(root, permission);
+}
 
 /** Validate the shared account before opening a delegated tool. Never trust stored switches. */
 export async function requireAccountAccess(root, permission, { quiet = false } = {}) {
@@ -35,7 +42,7 @@ export async function requireAccountAccess(root, permission, { quiet = false } =
 export function watchAccountAccess(root, permission, account, onLost) {
   let stopped = false, checking = false;
   const stop = () => { stopped = true; clearInterval(timer); window.removeEventListener('focus', check); window.removeEventListener('storage', check); document.removeEventListener('visibilitychange', check); };
-  const lost = () => { stop(); if (onLost) onLost(); else requireAccountAccess(root, permission); };
+  const lost = () => { stop(); if (onLost) onLost(); else resetAccountAccess(root, permission); };
   const check = async () => {
     if (stopped || checking || document.hidden) return;
     if (calendarSession()?.token !== account.token) { lost(); return; }
@@ -43,7 +50,7 @@ export function watchAccountAccess(root, permission, account, onLost) {
     try {
       const info = await calendarRequest('/api/session');
       if (!stopped && (calendarSession()?.token !== account.token || !toolAccess(info.user, permission))) lost();
-    } catch (error) { if (!stopped && error.status === 401) lost(); }
+    } catch (error) { if (!stopped && (calendarSession()?.token !== account.token || [401,403].includes(error.status))) lost(); }
     finally { checking = false; }
   };
   const timer = setInterval(check, 30000);

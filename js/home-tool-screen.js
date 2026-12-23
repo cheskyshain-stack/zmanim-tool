@@ -30,7 +30,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
   const host = page.querySelector('[data-tool-screen]');
   const entries = new Map();
   const priority = ['access','messages','calendar','lectures','seating','scheduleMessages','yahrzeits','tvView','tv','lectureStatistics','feedback'];
-  let active = null, permitted = [], scheduled = null;
+  let active = null, permitted = [], scheduled = null, paused = false;
   const current = entry => entries.get(entry.task.id) === entry;
   function remove(entry) {
     entry.observer?.disconnect(); clearTimeout(entry.timer);
@@ -46,7 +46,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     for (const entry of entries.values()) remove(entry);
   }
   function schedule() {
-    if (scheduled !== null) return;
+    if (paused || scheduled !== null) return;
     scheduled = setTimeout(() => {
       scheduled = null;
       let loading = [...entries.values()].filter(entry => entry !== active && !entry.ready && !entry.failed).length;
@@ -57,9 +57,17 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     },0);
   }
   function warm(tasks) {
-    permitted = [...tasks].sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
+    paused = false; permitted = [...tasks].sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
     for (const entry of entries.values()) if (!tasks.some(task => task.id === entry.task.id)) remove(entry);
     schedule();
+  }
+  function forgetPrepared() {
+    clearTimeout(scheduled); scheduled = null; permitted = [];
+    for (const entry of entries.values()) if (entry !== active) remove(entry);
+  }
+  function pausePreparation() {
+    paused = true; forgetPrepared();
+    if (active && !active.used) remove(active);
   }
   function suspend() {
     // A used editor is saved/discarded normally, then prepared fresh for the next visit.
@@ -96,7 +104,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     return !!doc.querySelector('.tv-stage');
   }
   function reveal(entry) {
-    if (active !== entry || !entry.ready || !current(entry)) return;
+    if (active !== entry || !entry.ready || !current(entry) || paused && !entry.used) return;
     const next = entry.frame;
     entry.status.hidden = true; next.inert = false; next.removeAttribute('aria-hidden');
     if (!entry.used) {
@@ -140,7 +148,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     return !!(active?.ready && saved?.task === active.task.id && active.restoreHistory?.(saved));
   }
   function open(task) {
-    if (active?.task.id === task.id) return;
+    if (paused || active?.task.id === task.id) return;
     if (active) suspend();
     active = entries.get(task.id) || create(task);
     active.frame.classList.add('is-current'); active.status.hidden = active.ready;
@@ -151,7 +159,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     status.hidden = true;
     const text = document.createElement('p'); text.textContent = 'Opening ' + task.label + '…'; status.append(text);
     const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Try again'; retry.hidden = true;
-    retry.addEventListener('click', () => { const entry = entries.get(task.id); if (entry) remove(entry); open(task); }); status.append(retry); host.append(status);
+    retry.addEventListener('click', () => { if (paused) return; const entry = entries.get(task.id); if (entry) remove(entry); open(task); }); status.append(retry); host.append(status);
     const next = document.createElement('iframe'); next.className = 'luach-tool-frame';
     next.dataset.homeToolKey = task.key; next.dataset.toolId = task.id; next.dataset.toolActive = 'false';
     const entry = {task,frame:next,status,observer:null,timer:null,ready:false,failed:false,used:false}; entries.set(task.id,entry);
@@ -199,5 +207,5 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     entry.timer = setTimeout(() => { if (current(entry) && !entry.ready) { entry.failed = true; text.textContent = 'This tool is taking longer to open.'; retry.hidden = false; schedule(); } }, 25000);
     return entry;
   }
-  return { open, warm, suspend, clear, canLeave, restoreHistory, current:() => active?.task || null };
+  return { open, warm, suspend, clear, forgetPrepared, pausePreparation, canLeave, restoreHistory, current:() => active?.task || null };
 }

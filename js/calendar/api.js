@@ -1,20 +1,38 @@
+import { awaitWithSignal } from '../abort-signals.js';
+
 const CALENDAR_SESSION_KEY = 'lakewood-commons-calendar-session-v1';
 let calendarEndpoint = null;
+let calendarConfigPending = null;
 
 export async function calendarConfig() {
   if (calendarEndpoint !== null) return calendarEndpoint;
   if (location.protocol === 'file:') return '';
-  const response = await fetch('/data/calendar.json', { cache: 'no-cache' });
-  if (!response.ok) throw new Error('Calendar connection settings could not be loaded. Reload to try again.');
-  const value = await response.json();
-  if (typeof value.endpoint !== 'string') throw new Error('Calendar connection settings are invalid.');
-  if (value.endpoint) {
-    const url = new URL(value.endpoint);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw new Error('The calendar requires a secure connection.');
-    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Calendar connection settings are invalid.');
-  }
-  calendarEndpoint = value.endpoint.replace(/\/$/, '');
-  return calendarEndpoint;
+  if (calendarConfigPending) return calendarConfigPending;
+  const timeout = AbortSignal.timeout(10000);
+  const pending = (async () => {
+    try {
+      const response = await awaitWithSignal(fetch('/data/calendar.json', { cache: 'no-cache', signal:timeout }), timeout);
+      if (!response.ok) throw new Error('Calendar connection settings could not be loaded. Try again.');
+      let value;
+      try { value = await awaitWithSignal(response.json(), timeout); }
+      catch (error) { if (timeout.aborted) throw error; throw new Error('Calendar connection settings are invalid.'); }
+      if (!value || typeof value.endpoint !== 'string') throw new Error('Calendar connection settings are invalid.');
+      if (value.endpoint) {
+        const url = new URL(value.endpoint);
+        if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) throw new Error('The calendar requires a secure connection.');
+        if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Calendar connection settings are invalid.');
+      }
+      calendarEndpoint = value.endpoint.replace(/\/$/, '');
+      return calendarEndpoint;
+    } catch (error) {
+      if (timeout.aborted) throw new Error('Calendar connection settings timed out. Try again.');
+      throw error;
+    }
+  })();
+  calendarConfigPending = pending;
+  const done = () => { if (calendarConfigPending === pending) calendarConfigPending = null; };
+  pending.then(done, done);
+  return pending;
 }
 
 function storedCalendarSession(storage) {
@@ -65,17 +83,30 @@ export function calendarSessionWasCleared(event) {
 }
 
 export async function calendarRequest(path, { method = 'GET', body, signal } = {}) {
-  const endpoint = await calendarConfig();
+  const token = calendarSession()?.token || '', deadline = signal || AbortSignal.timeout(20000);
+  const encoded = body ? JSON.stringify(body) : undefined;
+  const sameActor = () => {
+    if ((calendarSession()?.token || '') !== token) throw new DOMException('Your sign-in changed. Please try again.', 'AbortError');
+  };
+  if (deadline.aborted) throw deadline.reason;
+  let endpoint;
+  try { endpoint = await awaitWithSignal(calendarConfig(), deadline); }
+  catch (error) { sameActor(); throw error; }
+  sameActor();
   if (!endpoint) throw new Error('Shared calendar accounts have not been connected yet.');
-  const token = calendarSession()?.token;
-  const response = await fetch(endpoint + path, { method, signal: signal || AbortSignal.timeout(20000),
-    headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
-  let value;
-  try { value = await response.json(); } catch { throw new Error('The calendar service returned an unreadable response. Try again.'); }
+  let response, value;
+  try {
+    response = await awaitWithSignal(fetch(endpoint + path, { method, signal:deadline,
+      headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body:encoded } : {}), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' }), deadline);
+    sameActor();
+    try { value = await awaitWithSignal(response.json(), deadline); }
+    catch (error) { if (deadline.aborted) throw error; throw new Error('The calendar service returned an unreadable response. Try again.'); }
+    sameActor();
+  } catch (error) { sameActor(); throw error; }
   if (!response.ok) {
     if (response.status === 401 && method === 'GET' && token && storedCalendarSession('sessionStorage')?.token === token) calendarSession(null);
-    throw Object.assign(new Error(value.error || 'The calendar request could not be completed.'), { status: response.status });
+    throw Object.assign(new Error(value?.error || 'The calendar request could not be completed.'), { status: response.status });
   }
   return value;
 }
