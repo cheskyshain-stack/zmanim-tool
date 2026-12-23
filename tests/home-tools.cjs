@@ -5,6 +5,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
 (async()=>{
  const root=path.resolve(__dirname,'../dist'),out=process.env.HOME_TOOLS_OUTPUT||path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','home-tools');fs.mkdirSync(out,{recursive:true});let fixture,tv;
  const tvSource=process.env.SHUL_TV_SOURCE,tvRoot=tvSource&&path.join(tvSource,'tv/dist');
+ if(!tvRoot||!fs.existsSync(tvRoot))throw Error('Set SHUL_TV_SOURCE to a built feature/tv-display checkout for this full tools integration test.');
  const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(tv&&['/api/display/','/tv/controls/api/','/tv/api/'].some(prefix=>url.pathname.startsWith(prefix))){

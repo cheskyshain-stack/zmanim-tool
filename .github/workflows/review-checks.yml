@@ -21,6 +21,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/tv-display
+          path: .tv-source
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -31,6 +36,7 @@ jobs:
         run: |
           npm ci --prefix worker/calendar --no-audit --no-fund
           npm ci --prefix tests --no-audit --no-fund
+          npm ci --prefix .tv-source/tv --no-audit --no-fund
       - name: Install browser engines on the disposable runner
         working-directory: tests
         run: |
@@ -48,15 +54,20 @@ jobs:
           process.exit(result.status??1);
           JS
       - name: Build the reviewed public and offline output
+        id: build
         run: |
           python build-offline.py
           node scripts/build-schedule-api.mjs
+          node .tv-source/tv/scripts/sync-congregation-source.mjs "$GITHUB_WORKSPACE"
+          npm --prefix .tv-source/tv run build
       - name: Verify publication and account boundaries with isolated data
         run: |
           node tests/account-permissions-service.cjs
           node tests/lecture-move-service.cjs
           node tests/lecture-service.cjs
       - name: Verify drafts, navigation, accessibility and loading in Chromium
+        env:
+          SHUL_TV_SOURCE: ${{ github.workspace }}/.tv-source
         run: |
           node tests/home-tools-resilience-browser.cjs
           node tests/public-navigation-accessibility.cjs
@@ -68,7 +79,9 @@ jobs:
           node tests/tools-back-navigation.cjs
           node tests/calendar-month-navigation.cjs
           node tests/async-recovery-browser.cjs
+          TV_LEGACY_CHECKS=1 node tests/account-tv-browser.cjs
       - name: Verify native audio and cached artwork regressions
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           node tests/lecture-move-browser.cjs
           node tests/lecture-artwork-browser.cjs
@@ -76,6 +89,7 @@ jobs:
           node tests/lecture-trim-browser.cjs
           node tests/lecture-browser.cjs
       - name: Verify loading and account recovery in Firefox and WebKit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           UX_BROWSER=firefox node tests/public-navigation-accessibility.cjs
           BROWSER_ENGINE=firefox node tests/async-recovery-browser.cjs

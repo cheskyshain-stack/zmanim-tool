@@ -5,7 +5,7 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
 const runtime=path.resolve(__dirname,'../worker/calendar'),{build}=require(require.resolve('esbuild',{paths:[runtime]})),{Miniflare,convertV4MiniflareOptions}=require(require.resolve('miniflare',{paths:[runtime]}));
 (async()=>{
  const source=process.env.SHUL_TV_SOURCE;if(!source)throw Error('Set SHUL_TV_SOURCE to the TV checkout.');
- const tvRoot=path.join(source,'tv'),root=path.join(tvRoot,'dist'),out='/workspace/artifacts/account-permissions';fs.mkdirSync(out,{recursive:true});
+ const tvRoot=path.join(source,'tv'),root=path.join(tvRoot,'dist'),out=path.join(process.env.TEST_ARTIFACT_ROOT||'/workspace/artifacts','account-permissions');fs.mkdirSync(out,{recursive:true});
  const fixture=await createAccountFixture('https://baismedrashoflakewoodcommons.org');
  const manager=await fixture.invite('TVmanager',{tv:true});
  const bundle=await build({entryPoints:[path.join(tvRoot,'src/worker.js')],bundle:true,format:'esm',platform:'browser',write:false});
@@ -22,7 +22,7 @@ const runtime=path.resolve(__dirname,'../worker/calendar'),{build}=require(requi
   }catch(error){res.writeHead(500).end(error.message);}
  });
  let origin;await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));origin='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium'}),errors=[];
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/chromium'}),errors=[];
  try{
   const context=await browser.newContext({viewport:{width:375,height:850},serviceWorkers:'block'});await context.addInitScript(session=>localStorage.setItem('lakewood-commons-calendar-session-v1',JSON.stringify(session)),manager);
   const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.on('response',async response=>{if(response.url().includes('/api/')&&response.status()>=400)console.log('Fixture response',response.status(),response.url(),await response.text());});await page.goto(origin+'/tv/controls/');await page.getByRole('heading',{name:'Manage Shul Screen View',exact:true}).waitFor();await page.locator('[data-new=announcement]').waitFor().catch(async error=>{console.log(await page.locator('body').innerText(),errors);await page.screenshot({path:path.join(out,'tv-failure.png')});throw error;});assert.equal(await page.locator('#permissions').count(),0,'People permissions stay in Shul Updates');assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth));
