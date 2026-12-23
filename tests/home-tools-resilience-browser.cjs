@@ -42,11 +42,31 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
   const first=await open(manager),{page}=first;const field=page.frameLocator('.luach-tool-frame.is-current').locator('.cal-announcement-compose textarea');await field.fill('Keep this exact unsent message');
   await page.evaluate(()=>{window.originalFrame=document.querySelector('.luach-tool-frame.is-current');});
   const same=async()=>{assert(await page.evaluate(()=>window.originalFrame===document.querySelector('.luach-tool-frame.is-current')),'The original editor iframe must survive');assert.equal(await field.inputValue(),'Keep this exact unsent message');};
-  const focus=async()=>{const before=first.checks();await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.waitForFunction(()=>document.querySelector('.luach-tools-page').dataset.toolsAccess!=='checking'&&!document.querySelector('[data-tools-connection-retry]').disabled);assert(first.checks()>before);};
-  await page.evaluate(()=>{const timeout=AbortSignal.timeout.bind(AbortSignal);AbortSignal.timeout=ms=>timeout(ms===10000?250:ms);});
+  const settled=(target,expected)=>target.page.waitForFunction(state=>
+   document.querySelector('.luach-tools-page').dataset.toolsAccess===state &&
+   !document.querySelector('[data-tools-connection-retry]').disabled,expected);
+  const focus=async(target=first,expected='verified')=>{
+   await settled(target,'verified');
+   const before=target.checks(), tab=target.page;
+   await Promise.all([
+    tab.waitForRequest(req=>req.frame()===tab.mainFrame() && req.url()===fixture.calendarEndpoint+'/api/session'),
+    tab.evaluate(()=>dispatchEvent(new Event('focus')))
+   ]);
+   await settled(target,expected);
+   assert(target.checks()>before,'Each focus check must reach the session endpoint');
+  };
   for(const mode of ['503','network','body-timeout','body-abort']){
-   first.setMode(mode);await focus();if(mode.startsWith('body-'))assert.equal(await page.locator('.luach-tool-frame.is-current').count(),1,mode+' must preserve the verified active editor after HTTP200 body I/O fails');await page.locator('[data-tools-connection]:visible').waitFor();await same();assert.equal(await page.locator('.luach-tool-frame').count(),1,'Unused preparation is removed during stale authority');
+   // Only shorten the deliberate stalled-body case. Real retries and healthy
+   // authorization checks must retain the application's normal deadline.
+   if(mode==='body-timeout')await page.evaluate(()=>{
+    const timeout=AbortSignal.timeout;
+    AbortSignal.timeout=ms=>timeout.call(AbortSignal,ms===10000?250:ms);
+    window.restoreDeadline=()=>{AbortSignal.timeout=timeout;delete window.restoreDeadline;};
+   });
+   first.setMode(mode);await focus(first,'stale');if(mode.startsWith('body-'))assert.equal(await page.locator('.luach-tool-frame.is-current').count(),1,mode+' must preserve the verified active editor after HTTP200 body I/O fails');await page.locator('[data-tools-connection]:visible').waitFor();await same();assert.equal(await page.locator('.luach-tool-frame').count(),1,'Unused preparation is removed during stale authority');
    await page.evaluate(()=>{const a=document.createElement('a');a.href='/tools/?tool=calendar';a.textContent='Synthetic new tool';document.querySelector('.luach-tools-page').append(a);a.click();a.remove();});await same();assert.equal(new URL(page.url()).searchParams.get('tool'),'messages');
+   await settled(first,'stale');
+   if(mode==='body-timeout')await page.evaluate(()=>window.restoreDeadline());
    first.setMode('hold');await page.locator('[data-tools-connection-retry]').click();await page.waitForFunction(()=>document.querySelector('[data-tools-connection-retry]').disabled);await same();
    first.release();await page.locator('[data-tools-connection]').waitFor({state:'hidden'});await same();
   }
@@ -58,9 +78,9 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
   await fixture.grant(manager,{});await focus();await page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);assert.equal((await fixture.call('/api/session','GET',null,manager.token)).status,200,'Removing a grant need not end the login');await first.context.close();
 
   const role=await open(scheduled,'schedule-messages');const editor=role.page.frameLocator('.luach-tool-frame.is-current').locator('.tx-page textarea').first();await editor.fill('Keep a schedule draft across unrelated role labels');await role.page.evaluate(()=>window.originalFrame=document.querySelector('.luach-tool-frame.is-current'));
-  for(const calendar of [true,false]){await fixture.grant(scheduled,{scheduleMessages:true,calendar});await role.page.evaluate(()=>dispatchEvent(new Event('focus')));await role.page.waitForFunction(()=>document.querySelector('.luach-tools-page').dataset.toolsAccess==='verified');assert(await role.page.evaluate(()=>window.originalFrame===document.querySelector('.luach-tool-frame.is-current')));assert.equal(await editor.inputValue(),'Keep a schedule draft across unrelated role labels');}
+  for(const calendar of [true,false]){await fixture.grant(scheduled,{scheduleMessages:true,calendar});await focus(role);assert(await role.page.evaluate(()=>window.originalFrame===document.querySelector('.luach-tool-frame.is-current')));assert.equal(await editor.inputValue(),'Keep a schedule draft across unrelated role labels');}
   await role.context.close();
-  const menu=await open(scheduled,'');const focused=menu.page.getByRole('link',{name:'Schedule messages',exact:true});await focused.focus();await menu.page.evaluate(()=>{window.originalLink=document.activeElement;dispatchEvent(new Event('focus'));});await menu.page.waitForFunction(()=>document.querySelector('.luach-tools-page').dataset.toolsAccess==='verified');assert(await menu.page.evaluate(()=>document.activeElement===window.originalLink&&window.originalLink.isConnected),'A healthy background recheck keeps the focused menu link');await menu.context.close();
+  const menu=await open(scheduled,'');const focused=menu.page.getByRole('link',{name:'Schedule messages',exact:true});await focused.focus();await menu.page.evaluate(()=>{window.originalLink=document.activeElement;});await focus(menu);assert(await menu.page.evaluate(()=>document.activeElement===window.originalLink&&window.originalLink.isConnected),'A healthy background recheck keeps the focused menu link');await menu.context.close();
   const owner=await open(fixture.owner);await owner.page.locator('h1').evaluate(heading=>{heading.tabIndex=-1;heading.focus({preventScroll:true});});
   for(const key of ['access','feedback']){const frame=owner.page.locator('.luach-tool-frame[data-home-tool-key="'+key+'"].is-ready');await frame.waitFor({state:'attached'});assert.equal(await frame.evaluate(el=>el.contentDocument.querySelectorAll('dialog[open]').length),0,'Prepared '+key+' dialog stays closed');assert(await owner.page.evaluate(()=>document.activeElement===document.querySelector('h1')),'Prepared '+key+' never steals parent focus');}
   await owner.page.getByRole('link',{name:'Back to My tools',exact:true}).click();await owner.page.getByRole('link',{name:'People & access',exact:true}).click();await owner.page.frameLocator('.luach-tool-frame.is-current').locator('.cal-access-dialog[open] [data-cal-person-open]').first().waitFor();await owner.context.close();
