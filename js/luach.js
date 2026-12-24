@@ -359,6 +359,8 @@ const DONATE = {
     { title: 'Keren Zichron Zechariah', moreDetails: 'Learning programs for our youth', daf: true, href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
     {
       title: 'Chasunah Fund',
+      // Leave empty until the fund's own secure Card · ACH page is confirmed.
+      href: '',
       daf: true,
       dafProvider: THE_DONORS_FUND,
       dafDesignation: 'Bais Medrash of Lakewood Commons-Wedding Fund',

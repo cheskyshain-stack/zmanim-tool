@@ -6,6 +6,8 @@ const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '../dist');
 const live = process.env.LIVE_ORIGIN;
+// Pin the approved destination independently. Empty means the button must be absent.
+const chasunahPaymentUrl = '';
 const campaignDetails = [
   'Aliyos · Hall · Ner tamid · Membership · Other',
   'Tzorchei Yom Tov · Ravs Fund · Kimcha Dpischa · Matanos Le’evyonim · Other',
@@ -41,7 +43,7 @@ const server = http.createServer((req, res) => {
       await context.route('**/*', route => {
         const url = route.request().url();
         if (url.startsWith(origin + '/')) return route.continue();
-        if (url.startsWith('https://secure.cardknox.com/')) {
+        if (url.startsWith('https://secure.cardknox.com/') || url === chasunahPaymentUrl) {
           merchantLoads++;
           return route.fulfill({ contentType: 'text/html', body: '<!doctype html><label>Name <input id="donor-name"></label>' });
         }
@@ -199,9 +201,28 @@ const server = http.createServer((req, res) => {
       }
       const chasunah = campaigns.last(), loadsBeforeChasunah = merchantLoads;
       await chasunah.getByRole('button', {name:'Chasunah Fund'}).click();
-      assert.deepEqual(await page.locator('.luach-payment-tab:visible').allTextContents(), ['DAF', 'Zelle']);
-      assert.equal(await chasunah.locator('.luach-campaign-more, .luach-give-go, [data-method="card"], iframe').count(), 0);
+      const methods = chasunahPaymentUrl ? ['Card · ACH', 'DAF', 'Zelle'] : ['DAF', 'Zelle'];
+      assert.deepEqual(await page.locator('.luach-payment-tab:visible').allTextContents(), methods);
+      assert.equal(await chasunah.locator('.luach-campaign-more, iframe').count(), 0);
       assert.equal(await chasunah.locator('.luach-payment-panel:visible').count(), 0);
+      assert.equal(merchantLoads, loadsBeforeChasunah);
+      const chasunahCard = chasunah.locator('[data-method="card"]');
+      if (chasunahPaymentUrl) {
+        assert.equal(new URL(chasunahPaymentUrl).protocol, 'https:');
+        assert.equal(await chasunah.locator('.luach-give-go').getAttribute('href'), chasunahPaymentUrl);
+        const destinations = await campaigns.locator('.luach-give-go').evaluateAll(links => links.map(link => link.href));
+        assert.equal(destinations.filter(url => url === new URL(chasunahPaymentUrl).href).length, 1, 'The fund needs its own payment page');
+        await chasunahCard.click();
+        const frame = chasunah.locator('iframe');
+        assert.equal(await frame.getAttribute('src'), new URL(chasunahPaymentUrl).href);
+        assert.equal(await frame.getAttribute('title'), 'Chasunah Fund donation form');
+        assert.equal(await chasunah.locator('.luach-frame-out').getAttribute('href'), new URL(chasunahPaymentUrl).href);
+        await chasunah.frameLocator('iframe').locator('#donor-name').fill('Chasunah draft');
+        assert.equal(merchantLoads, loadsBeforeChasunah + 1);
+      } else {
+        assert.equal(await chasunahCard.count(), 0);
+        assert.equal(await chasunah.locator('.luach-give-go, .luach-give-frame').count(), 0);
+      }
       await chasunah.getByRole('button', {name:'DAF',exact:true}).click();
       const chasunahDaf = chasunah.locator('.luach-payment-panel:has(.luach-daf-providers)');
       assert(await chasunahDaf.isVisible());
@@ -228,7 +249,14 @@ const server = http.createServer((req, res) => {
       await panel.getByRole('button', {name:'Copy email'}).click();
       await panel.getByRole('button', {name:'Copied',exact:true}).waitFor();
       assert.deepEqual(await page.evaluate(() => window.copyWrites), ['26-4527675','donations@neileich.org','lcsimchas@gmail.com']);
-      assert.equal(merchantLoads, loadsBeforeChasunah, 'Neither Chasunah Fund option loads a card form');
+      if (chasunahPaymentUrl) {
+        await chasunahCard.click();
+        assert.equal(await chasunah.frameLocator('iframe').locator('#donor-name').inputValue(), 'Chasunah draft');
+        await chasunah.getByRole('button', {name:'Close the donation form'}).click();
+        assert.equal(await chasunah.locator('iframe').count(), 0);
+        await chasunah.getByRole('button', {name:'Zelle'}).click();
+      }
+      assert.equal(merchantLoads, loadsBeforeChasunah + Number(Boolean(chasunahPaymentUrl)), 'DAF and Zelle do not load a card form');
       await campaigns.first().locator('.luach-campaign-toggle').click();
       assert(!await panel.isVisible(), 'Switching campaigns hides the Zelle address');
       await page.reload();
@@ -263,7 +291,7 @@ const server = http.createServer((req, res) => {
         assert(Math.abs(top - 72) < 2);
         await page.screenshot({path:path.join(process.env.ARTIFACT_DIR,'neileich-zelle-screen.png')});
       }
-      results.push({width,height,layouts,details:'optional copy, keyboard, no scroll or merchant load; entered fields retained',clipboard:'EIN once, Zelle and retry verified',forms:'all five, method switching retains entries'});
+      results.push({width,height,layouts,details:'optional copy, keyboard, no scroll or merchant load; entered fields retained',clipboard:'EIN once, Zelle and retry verified',forms:'method switching retains entries',chasunahMethods:methods});
       await context.close();
     }
     assert.deepEqual(errors, []);

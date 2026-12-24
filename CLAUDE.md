@@ -1694,7 +1694,11 @@ Export/Import in Settings moves it between devices.
   Use “Choose a campaign” in the existing subtitle line below Donate so the prompt
   does not add another row or extra scrolling.
   Opening a campaign closes the others. The first five offer Card · ACH and DAF.
-  Neileich also offers Zelle. Chasunah Fund is sixth and offers DAF and Zelle only.
+  Neileich also offers Zelle. Chasunah Fund is sixth. Its empty `href` keeps
+  Card · ACH hidden and leaves DAF and Zelle available. When the owner supplies
+  the payment page, verify the HTTPS destination, fund name, supported methods
+  and embedding before setting `href` and the expected URL in `tests/daf-copy.cjs`.
+  Never substitute another campaign's payment link.
   Its Zelle address is `lcsimchas@gmail.com`. Leave out More details until a description is provided.
   The first five have a small More details disclosure. Its plain text starts
   hidden and resets to collapsed when closing, reopening or switching campaigns. Only
