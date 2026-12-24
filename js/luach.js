@@ -248,7 +248,7 @@ const giveIcon = (key, cls) =>
  *  a merchant form; selecting a payment method reveals that form or recipient details.
  *  What is inside differs by way:
  *
- *  Each campaign enables its own payment options. A merchant `href` enables Card · ACH,
+ *  A merchant `href` enables Card · ACH, or just Card when `cardOnly` is set.
  *  `daf` enables the provider list, and `zelle` supplies the address for Copy email.
  *  Only show a bank recipient name when supplied for that specific campaign.
  *
@@ -359,8 +359,8 @@ const DONATE = {
     { title: 'Keren Zichron Zechariah', moreDetails: 'Learning programs for our youth', daf: true, href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
     {
       title: 'Chasunah Fund',
-      // Leave empty until the fund's own secure Card · ACH page is confirmed.
-      href: '',
+      href: 'https://secure.cardknox.com/lakewoodcommonsweddingfund',
+      cardOnly: true,
       daf: true,
       dafProvider: THE_DONORS_FUND,
       dafDesignation: 'Bais Medrash of Lakewood Commons-Wedding Fund',
@@ -847,7 +847,9 @@ function renderChartPage(published) {
 function donateAccountHtml(acc, index) {
   const prefix = `campaign-${index}`;
   const ways = [];
-  if (acc.href) ways.push(DONATE.card);
+  if (acc.href) ways.push(acc.cardOnly
+    ? { ...DONATE.card, title: 'Card', blurb: 'Credit or debit card' }
+    : DONATE.card);
   if (acc.daf) ways.push({
     ...DONATE.daf,
     providers: acc.dafProvider ? [acc.dafProvider] : DONATE.daf.providers,
@@ -880,7 +882,8 @@ function donateCardHtml(acc) {
   const website = acc.websiteHref
     ? ` data-website-href="${escAttr(acc.websiteHref)}" data-website-label="${escAttr(acc.websiteLabel || 'Visit website')}"`
     : '';
-  return `<a class="luach-give-go luach-reopen-form" href="${escAttr(acc.href)}"${website} target="_blank" rel="noopener noreferrer">Open secure card or bank form</a>
+  const label = acc.cardOnly ? 'Open secure card form' : 'Open secure card or bank form';
+  return `<a class="luach-give-go luach-reopen-form" href="${escAttr(acc.href)}"${website} target="_blank" rel="noopener noreferrer">${label}</a>
     <div class="luach-give-frame" hidden></div>`;
 }
 
