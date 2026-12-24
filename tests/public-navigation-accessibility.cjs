@@ -43,8 +43,15 @@ const {createSiteUXFixture}=require('./site-ux-fixture.cjs');
    assert.equal(new URL(page.url()).searchParams.get('tool'),'messages',JSON.stringify({url:page.url(),confirmations}));assert.equal(await draft.inputValue(),'Keep this exact synthetic draft');assert.equal(await focusCalls(page),beforeCancel);assert.equal(confirmations,1);
    assert(await page.locator('.luach-tool-frame.is-current').evaluate(node=>node===window.uxActiveFrame));assert.equal(await page.evaluate(()=>history.length),length);
    page.off('dialog',dismiss);
+   // Canceling Back can start a session check as focus returns from the editor.
+   // A second focus event during that check intentionally reuses the in-flight request.
+   await page.locator('.luach-tools-page[data-tools-access="verified"]').waitFor();
    let fail=true;await page.route(site.fixture.endpoint+'/api/session',route=>route.request().frame()===page.mainFrame()&&fail?route.fulfill({status:503,contentType:'application/json',headers:{'Access-Control-Allow-Origin':site.origin},body:JSON.stringify({error:'Synthetic retryable outage'})}):route.continue());
-   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('[data-tools-connection]:not([hidden])').waitFor();
+   await Promise.all([
+    page.waitForResponse(r=>r.url()===site.fixture.endpoint+'/api/session'&&r.request().frame()===page.mainFrame()&&r.status()===503),
+    page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+   ]);
+   await page.locator('[data-tools-connection]:not([hidden])').waitFor();
    for(const height of[900,320]){
     await page.setViewportSize({width,height});const geometry=await page.evaluate(()=>{const bar=document.querySelector('.luach-tools-page-bar').getBoundingClientRect(),notice=document.querySelector('[data-tools-connection]').getBoundingClientRect(),frame=document.querySelector('.luach-tool-frame.is-current').getBoundingClientRect();return{bar:bar.bottom,noticeTop:notice.top,noticeBottom:notice.bottom,frameTop:frame.top,frameBottom:frame.bottom,frameHeight:frame.height,viewport:innerHeight,scroll:document.documentElement.scrollWidth,width:innerWidth,retry:document.querySelector('[data-tools-connection-retry]').getBoundingClientRect().height};});
     assert(geometry.noticeTop>=geometry.bar-1&&geometry.frameTop>=geometry.noticeBottom-1&&geometry.frameBottom<=geometry.viewport+1&&geometry.frameHeight>0,JSON.stringify(geometry));assert(geometry.retry>=44);assert(geometry.scroll<=geometry.width+1);
