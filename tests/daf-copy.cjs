@@ -205,9 +205,15 @@ const server = http.createServer((req, res) => {
       await chasunah.getByRole('button', {name:'DAF',exact:true}).click();
       const chasunahDaf = chasunah.locator('.luach-payment-panel:has(.luach-daf-providers)');
       assert(await chasunahDaf.isVisible());
-      assert.match(await chasunahDaf.innerText(), /Designate your gift for Chasunah Fund\./);
-      assert.deepEqual(await chasunahDaf.locator('.luach-daf-provider img').evaluateAll(images => images.map(img => img.alt)),
-        ['The Donors Fund', 'Pledger', 'OJC Fund', 'Matbia']);
+      assert.equal(await chasunahDaf.getByRole('heading').innerText(), 'The Donors Fund');
+      assert.equal(await chasunahDaf.locator('.luach-payment-intro').innerText(),
+        'When making your donation, select “Bais Medrash of Lakewood Commons-Wedding Fund”.');
+      assert.equal(await chasunahDaf.locator('a').count(), 1);
+      const donorsFund = chasunahDaf.getByRole('link', {name:'The Donors Fund', exact:true});
+      assert.equal(await donorsFund.getAttribute('href'), 'https://www.thedonorsfund.org/portal/sign-in');
+      assert.equal(await donorsFund.getAttribute('target'), '_blank');
+      assert.equal(await donorsFund.getAttribute('data-tax-id'), '26-4527675');
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.equal(await chasunahDaf.getByRole('button', {name:'Copy EIN'}).getAttribute('data-copy'), '26-4527675');
       if (process.env.ARTIFACT_DIR) await page.screenshot({path:path.join(process.env.ARTIFACT_DIR, `chasunah-daf-${width}.png`)});
       const panel = chasunah.locator('.luach-payment-panel.is-zelle');

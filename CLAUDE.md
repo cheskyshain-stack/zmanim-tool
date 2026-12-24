@@ -1724,7 +1724,9 @@ Export/Import in Settings moves it between devices.
   motion, stop on manual scrolling or navigation, and add only the bottom scroll room
   needed to align the last campaign. `tests/donation-campaign-scroll.cjs` checks the
   animation duration, alignment, interruption and navigation cleanup.
-  DAF shows four matching full-width provider rows in this
+  Chasunah Fund DAF offers only The Donors Fund. Instruct donors to select
+  “Bais Medrash of Lakewood Commons-Wedding Fund” when making their donation.
+  DAF for the first five campaigns shows four matching full-width provider rows in this
   order: The Donors Fund, Pledger, OJC Fund and Matbia. iMaaser is removed from
   every campaign at the user's request, including the donation page's search description.
   Use their local original logos in compact 56px rows with 34px logo boxes, a gold arrow
