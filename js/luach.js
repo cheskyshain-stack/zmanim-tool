@@ -248,16 +248,9 @@ const giveIcon = (key, cls) =>
  *  a merchant form; selecting a payment method reveals that form or recipient details.
  *  What is inside differs by way:
  *
- *  `accounts` is one or more payment pages, which is what the card and ACH way holds: the
- *  shul and the building fund bill through two separate merchant pages, so each is named
- *  and gets its own Donate. A `href` opens in a new tab if nothing wires it up, and
- *  wireDonateFrames catches the click and brings the form onto this page instead. The tab
- *  is the floor rather than the intent: this site can be installed to a home screen and run
- *  in a window with no address bar, and a payment page in there would have no URL and no
- *  padlock to check it by, so the frame carries the host name itself.
- *
- *  `funds` records the designations available inside a merchant's form. `zelle` on an
- *  account is its confirmed recipient email, scoped to that campaign.
+ *  Each campaign enables its own payment options. A merchant `href` enables Card · ACH,
+ *  `daf` enables the provider list, and `zelle` supplies the address for Copy email.
+ *  Only show a bank recipient name when supplied for that specific campaign.
  *
  *  `copy` is something to be typed into another app rather than somewhere to go, which is
  *  what Zelle and The Donors' Fund are: `label` says what it is and `value` is the thing
@@ -314,80 +307,83 @@ const DONATE = {
   thanks: 'Choose a campaign',
   legal: 'New Jersey 501(c)(3) nonprofit',
   deductible: 'Donations are tax deductible to the extent permitted by law.',
-  ways: [
+  campaigns: [
     {
-      title: 'Card \u00b7 ACH',
-      blurb: 'Credit card, debit card, or bank account',
-      icon: 'card',
-      accounts: [
-        {
-          title: 'Bais Medrash',
-          moreDetails: 'Aliyos · Hall · Ner tamid · Membership · Other',
-          href: 'https://secure.cardknox.com/bmoflakewoodcommons1',
-          funds: [
-            { label: 'Aliyos', icon: 'book' },
-            { label: 'Membership', icon: 'people' },
-            { label: 'Hall', icon: 'building' },
-            { label: 'Mikva', icon: 'drop' },
-            { label: 'Ner tamid', icon: 'flame' },
-            { label: 'Rabbi Fendel\u2019s learning programs' },
-            { label: 'Eiruv' },
-            { label: 'Tzorchei Yom Tov' },
-            { label: 'Ravs Fund' },
-            { label: 'Kimcha Dpischa' },
-            { label: 'Matanos Le\u2019evyonim' },
-          ],
-        },
-        {
-          title: 'Ravs Fund',
-          moreDetails: 'Tzorchei Yom Tov · Ravs Fund · Kimcha Dpischa · Matanos Le’evyonim · Other',
-          // Zelle is temporarily paused. Restore only when the user requests it.
-          href: 'https://secure.cardknox.com/ravsfundtzorcheishchuna',
-        },
-        {
-          title: 'Eiruv / Building Fund',
-          moreDetails: 'Eiruv · Building Fund',
-          href: 'https://secure.cardknox.com/lckerenhabinyan',
-        },
-        {
-          title: 'Neileich',
-          moreDetails: 'Community programs for our youth',
-          zelle: 'donations@neileich.org',
-          href: 'https://secure.cardknox.com/neileich',
-          websiteHref: 'https://www.neileich.org/',
-          websiteLabel: 'Visit Neileich\u2019s full website',
-        },
-        { title: 'Keren Zichron Zechariah', moreDetails: 'Learning programs for our youth', href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
+      title: 'Bais Medrash',
+      moreDetails: 'Aliyos · Hall · Ner tamid · Membership · Other',
+      daf: true,
+      href: 'https://secure.cardknox.com/bmoflakewoodcommons1',
+      funds: [
+        { label: 'Aliyos', icon: 'book' },
+        { label: 'Membership', icon: 'people' },
+        { label: 'Hall', icon: 'building' },
+        { label: 'Mikva', icon: 'drop' },
+        { label: 'Ner tamid', icon: 'flame' },
+        { label: 'Rabbi Fendel\u2019s learning programs' },
+        { label: 'Eiruv' },
+        { label: 'Tzorchei Yom Tov' },
+        { label: 'Ravs Fund' },
+        { label: 'Kimcha Dpischa' },
+        { label: 'Matanos Le\u2019evyonim' },
       ],
     },
     {
-      title: 'Zelle',
-      how: 'Send through Zelle in your banking app.',
-      note: 'Please include the purpose in your Zelle note.',
-      icon: 'zelle',
-      recipient: 'Bais Medrash of Lakewood Commons',
-      copy: { label: '', buttonLabel: 'Copy email' },
+      title: 'Ravs Fund',
+      moreDetails: 'Tzorchei Yom Tov · Ravs Fund · Kimcha Dpischa · Matanos Le’evyonim · Other',
+      // Zelle is temporarily paused. Restore only when the user requests it.
+      daf: true,
+      href: 'https://secure.cardknox.com/ravsfundtzorcheishchuna',
     },
     {
-      // An outside donor-advised fund, not something the shul holds. Somebody with money
-      // already in their own Donors' Fund account gives to the shul out of it, so the
-      // words are about spending an account they have rather than opening one here.
-      title: 'DAF',
-      blurb: 'Donor Advised Fund',
-      icon: 'shul',
-      iconImage: '/assets/daf-providers-transparent.png',
-      // Local provider artwork keeps the complete list available without another host.
-      providers: [
-        { name: 'The Donors Fund', url: 'https://www.thedonorsfund.org/portal/sign-in', logo: '/assets/daf-donors-fund.svg' },
-        { name: 'Pledger', url: 'https://pledgercharitable.org/', logo: '/assets/daf-pledger.svg' },
-        { name: 'OJC Fund', url: 'https://portal.ojcfund.org/Account/Login', logo: '/assets/daf-ojc.png' },
-        { name: 'Matbia', url: 'https://app.matbia.org/welcomebox', logo: '/assets/daf-matbia.svg' },
-      ],
-      how: 'Search using the shul\u2019s EIN.',
-      copy: { label: 'EIN', value: SHUL_TAX_ID, buttonLabel: 'Copy EIN' },
-      taxId: SHUL_TAX_ID,
+      title: 'Eiruv / Building Fund',
+      moreDetails: 'Eiruv · Building Fund',
+      daf: true,
+      href: 'https://secure.cardknox.com/lckerenhabinyan',
     },
+    {
+      title: 'Neileich',
+      moreDetails: 'Community programs for our youth',
+      zelle: 'donations@neileich.org',
+      zelleRecipient: 'Bais Medrash of Lakewood Commons',
+      daf: true,
+      href: 'https://secure.cardknox.com/neileich',
+      websiteHref: 'https://www.neileich.org/',
+      websiteLabel: 'Visit Neileich\u2019s full website',
+    },
+    { title: 'Keren Zichron Zechariah', moreDetails: 'Learning programs for our youth', daf: true, href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
+    { title: 'Chasunah Fund', zelle: 'lcsimchas@gmail.com' },
   ],
+  card: {
+    title: 'Card \u00b7 ACH',
+    blurb: 'Credit card, debit card, or bank account',
+    icon: 'card',
+  },
+  zelle: {
+    title: 'Zelle',
+    how: 'Send through Zelle in your banking app.',
+    note: 'Please include the purpose in your Zelle note.',
+    icon: 'zelle',
+    copy: { label: '', buttonLabel: 'Copy email' },
+  },
+  daf: {
+    // An outside donor-advised fund, not something the shul holds. Somebody with money
+    // already in their own Donors' Fund account gives to the shul out of it, so the
+    // words are about spending an account they have rather than opening one here.
+    title: 'DAF',
+    blurb: 'Donor Advised Fund',
+    icon: 'shul',
+    iconImage: '/assets/daf-providers-transparent.png',
+    // Local provider artwork keeps the complete list available without another host.
+    providers: [
+      { name: 'The Donors Fund', url: 'https://www.thedonorsfund.org/portal/sign-in', logo: '/assets/daf-donors-fund.svg' },
+      { name: 'Pledger', url: 'https://pledgercharitable.org/', logo: '/assets/daf-pledger.svg' },
+      { name: 'OJC Fund', url: 'https://portal.ojcfund.org/Account/Login', logo: '/assets/daf-ojc.png' },
+      { name: 'Matbia', url: 'https://app.matbia.org/welcomebox', logo: '/assets/daf-matbia.svg' },
+    ],
+    how: 'Search using the shul\u2019s EIN.',
+    copy: { label: 'EIN', value: SHUL_TAX_ID, buttonLabel: 'Copy EIN' },
+    taxId: SHUL_TAX_ID,
+  },
 };
 
 
@@ -836,13 +832,17 @@ function renderChartPage(published) {
 /** Campaigns come first; each owns its payment choices and recipient details. */
 function donateAccountHtml(acc, index) {
   const prefix = `campaign-${index}`;
-  const card = DONATE.ways.find(way => way.icon === 'card');
-  const daf = DONATE.ways.find(way => way.providers);
-  const zelle = DONATE.ways.find(way => way.icon === 'zelle');
-  const ways = [card, daf, ...(typeof acc.zelle === 'string' && acc.zelle ? [{ ...zelle, copy: { ...zelle.copy, value: acc.zelle } }] : [])];
+  const ways = [];
+  if (acc.href) ways.push(DONATE.card);
+  if (acc.daf) ways.push(DONATE.daf);
+  if (acc.zelle) ways.push({
+    ...DONATE.zelle,
+    recipient: acc.zelleRecipient,
+    copy: { ...DONATE.zelle.copy, value: acc.zelle },
+  });
   const moreDetails = acc.websiteHref
     ? `<a href="${escAttr(acc.websiteHref)}" target="_blank" rel="noopener noreferrer">${escAttr(acc.moreDetails)}</a>`
-    : escAttr(acc.moreDetails);
+    : escAttr(acc.moreDetails || '');
   return `<div class="luach-give-account luach-campaign" data-campaign="${prefix}">
     <h2 class="luach-campaign-heading"><button type="button" class="luach-fund-row luach-campaign-toggle" id="${prefix}-heading" aria-expanded="false" aria-controls="${prefix}-details">
       <span class="luach-account-title">${escAttr(acc.title)}</span>
@@ -852,7 +852,7 @@ function donateAccountHtml(acc, index) {
       <div class="luach-payment-tabs" role="group" aria-label="Payment method for ${escAttr(acc.title)}" style="--payment-methods:${ways.length}">
           ${ways.map(way => donateTabHtml(way, prefix)).join('')}
       </div>
-      <details class="luach-campaign-more"><summary>More details ${giveIcon('chev', 'luach-campaign-more-arrow')}</summary><p>${moreDetails}</p></details>
+      ${moreDetails ? `<details class="luach-campaign-more"><summary>More details ${giveIcon('chev', 'luach-campaign-more-arrow')}</summary><p>${moreDetails}</p></details>` : ''}
       ${ways.map(way => donateWayHtml(way, prefix, acc)).join('')}
     </div>
   </div>`;
@@ -1003,7 +1003,7 @@ function wireDonateCampaigns(root) {
     wireDonateTabs(campaign);
     const toggle = campaign.querySelector('.luach-campaign-toggle');
     const more = campaign.querySelector('.luach-campaign-more');
-    more.querySelector('summary').addEventListener('click', event => {
+    more?.querySelector('summary').addEventListener('click', event => {
       event.preventDefault();
       donationScrollCleanup?.();
       donationOpeningCleanup?.();
@@ -1021,9 +1021,9 @@ function wireDonateCampaigns(root) {
           const active = item === campaign && opening;
           item.querySelector('.luach-campaign-toggle').setAttribute('aria-expanded', String(active));
           item.querySelector('.luach-campaign-details').hidden = !active;
-          item.querySelector('.luach-campaign-more').open = false;
+          item.querySelector('.luach-campaign-more')?.removeAttribute('open');
         }
-        if (opening && campaign.querySelector('[data-method="card"]').getAttribute('aria-expanded') === 'true'
+        if (opening && campaign.querySelector('[data-method="card"][aria-expanded="true"]')
           && !campaign.querySelector('.luach-frame')) campaign.querySelector('.luach-give-go').click();
         fitDonationScrollRoom(root, opening ? toggle : null);
       }, { panels: false });
@@ -1181,7 +1181,6 @@ function renderDonatePage(published) {
   stopNextUp();
   main.style.removeProperty('--donation-scroll-room');
   const s = resolveSettings(published.settings);
-  const campaigns = DONATE.ways.find(way => way.accounts).accounts;
   main.className = 'is-give';
   main.innerHTML = `${backBar('donate')}
     <div class="luach-home luach-give-page">
@@ -1190,7 +1189,7 @@ function renderDonatePage(published) {
         <p class="luach-give-thanks">${escAttr(DONATE.thanks)}</p>
       </header>
       <section class="luach-payments luach-campaigns" aria-label="Donation campaigns">
-        ${campaigns.map(donateAccountHtml).join('')}
+        ${DONATE.campaigns.map(donateAccountHtml).join('')}
       </section>
       ${siteFooterHtml(s, `<div class="luach-give-legal">
         <p>${escAttr(DONATE.legal)} <span class="luach-give-ein">· EIN: <bdi>${SHUL_TAX_ID}</bdi></span></p>

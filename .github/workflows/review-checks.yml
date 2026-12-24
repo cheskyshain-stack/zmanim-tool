@@ -60,6 +60,10 @@ jobs:
           node scripts/build-schedule-api.mjs
           node .tv-source/tv/scripts/sync-congregation-source.mjs "$GITHUB_WORKSPACE"
           npm --prefix .tv-source/tv run build
+      - name: Check donation options, clipboard and scrolling with isolated payment forms
+        run: |
+          CHROME_PATH="$CHROME_BIN" node tests/daf-copy.cjs
+          CHROME_PATH="$CHROME_BIN" node tests/donation-campaign-scroll.cjs
       - name: Verify publication and account boundaries with isolated data
         run: |
           node tests/account-permissions-service.cjs

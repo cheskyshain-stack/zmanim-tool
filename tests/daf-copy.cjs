@@ -55,13 +55,13 @@ const server = http.createServer((req, res) => {
       await campaigns.first().waitFor();
       await page.evaluate(() => document.fonts.ready);
       assert.deepEqual(await campaigns.locator('.luach-account-title').allTextContents(),
-        ['Bais Medrash', 'Ravs Fund', 'Eiruv / Building Fund', 'Neileich', 'Keren Zichron Zechariah']);
+        ['Bais Medrash', 'Ravs Fund', 'Eiruv / Building Fund', 'Neileich', 'Keren Zichron Zechariah', 'Chasunah Fund']);
       assert.equal(await page.locator('.luach-campaign-toggle[aria-expanded="true"]').count(), 0);
       assert.equal(await page.locator('.luach-payment-tab:visible').count(), 0, 'Payment choices start collapsed');
       assert.equal(await page.locator('.luach-campaign-more:visible').count(), 0, 'More details adds nothing to the collapsed campaign rows');
       assert.equal(await page.locator('.luach-campaign-more[open]').count(), 0, 'Campaign descriptions start hidden');
       assert.equal(await page.locator('.luach-frame').count(), 0, 'No merchant forms load before a method is selected');
-      assert.equal(await page.locator('[data-method="zelle"]').count(), 1);
+      assert.equal(await page.locator('[data-method="zelle"]').count(), 2);
       assert.equal(await campaigns.nth(1).locator('[data-method="zelle"],.is-zelle').count(), 0, 'Ravs Fund Zelle is temporarily unavailable');
       assert(!(await page.content()).includes('donations@baismedrashoflakewoodcommons.org'), 'The paused address is absent from the page');
       if (process.env.ARTIFACT_DIR && width === 375) await page.screenshot({ path: path.join(process.env.ARTIFACT_DIR, 'campaigns-collapsed.png'), fullPage: true });
@@ -70,7 +70,7 @@ const server = http.createServer((req, res) => {
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => window.copyWrites.push(text) } });
       });
       const layouts = [];
-      for (let index = 0; index < 5; index++) {
+      for (let index = 0; index < campaignDetails.length; index++) {
         const campaign = campaigns.nth(index), toggle = campaign.locator('.luach-campaign-toggle');
         const card = campaign.locator('[data-method="card"]'), daf = campaign.locator('[data-method="shul"]');
         const title = await campaign.locator('.luach-account-title').innerText();
@@ -197,7 +197,25 @@ const server = http.createServer((req, res) => {
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         layouts.push({title, position, methods:index === 3 ? 3 : 2});
       }
-      assert.deepEqual(await page.evaluate(() => window.copyWrites), ['26-4527675','donations@neileich.org']);
+      const chasunah = campaigns.last(), loadsBeforeZelle = merchantLoads;
+      await chasunah.getByRole('button', {name:'Chasunah Fund'}).click();
+      assert.deepEqual(await page.locator('.luach-payment-tab:visible').allTextContents(), ['Zelle']);
+      assert.equal(await chasunah.locator('.luach-campaign-more, .luach-give-go, .luach-daf-provider, iframe').count(), 0);
+      assert.equal(await chasunah.locator('.luach-payment-panel').count(), 1);
+      const panel = chasunah.locator('.luach-payment-panel.is-zelle');
+      assert(!await panel.isVisible());
+      await chasunah.getByRole('button', {name:'Zelle'}).click();
+      assert(await panel.isVisible());
+      assert.equal(await panel.locator('.luach-copy-value').innerText(), 'lcsimchas@gmail.com');
+      assert.equal(await panel.locator('.luach-zelle-recipient').count(), 0, 'No unconfirmed account name for this address');
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (process.env.ARTIFACT_DIR) await page.screenshot({path:path.join(process.env.ARTIFACT_DIR, `chasunah-zelle-${width}.png`)});
+      await panel.getByRole('button', {name:'Copy email'}).click();
+      await panel.getByRole('button', {name:'Copied',exact:true}).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.copyWrites), ['26-4527675','donations@neileich.org','lcsimchas@gmail.com']);
+      assert.equal(merchantLoads, loadsBeforeZelle, 'Chasunah Fund only shows Zelle');
+      await campaigns.first().locator('.luach-campaign-toggle').click();
+      assert(!await panel.isVisible(), 'Switching campaigns hides the Zelle address');
       await page.reload();
       await campaigns.first().waitFor();
       assert.equal(await page.locator('.luach-payment-tab:visible').count(),0);

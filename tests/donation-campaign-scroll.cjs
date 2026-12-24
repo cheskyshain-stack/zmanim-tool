@@ -62,7 +62,7 @@ const server = http.createServer((req, res) => {
       assert(opening.filter(sample=>sample.height>1 && sample.height<fullHeight-1).length>=3,'The campaign visibly unfolds over several frames');
       assert(opening.every((sample,index)=>!index || sample.height>=opening[index-1].height-.5),'The opening grows smoothly');
       assert.equal(await page.locator('.luach-campaign-details.is-opening').count(),0,'Opening cleanup removes clipping');
-      await page.locator('.luach-campaign').last().locator('[data-method="shul"]').click();
+      await page.locator('.luach-campaign').last().locator('[data-method="zelle"]').click();
       await page.waitForTimeout(440);
       const aligned=await alignment(), samples=await page.evaluate(()=>window.scrollSamples);
       assert(Math.abs(aligned.top-aligned.cap-8)<2,JSON.stringify(aligned));
@@ -87,7 +87,7 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.locator('.luach-campaign-details.is-opening').count(),0);
       await open();
       await page.locator('.luach-campaign-toggle').last().click();
-      await page.locator('.luach-campaign').last().locator('[data-method="shul"]').click();
+      await page.locator('.luach-campaign').last().locator('[data-method="zelle"]').click();
       await page.waitForTimeout(70);
       await page.mouse.wheel(0,-80);
       await page.waitForTimeout(100);
@@ -97,7 +97,7 @@ const server = http.createServer((req, res) => {
       assert((await alignment()).top>80,'The interrupted reveal does not finish later');
       await open();
       await page.locator('.luach-campaign-toggle').last().click();
-      await page.locator('.luach-campaign').last().locator('[data-method="shul"]').click();
+      await page.locator('.luach-campaign').last().locator('[data-method="zelle"]').click();
       await page.waitForTimeout(70);
       await page.locator('.luach-back').click();
       await page.locator('main.is-home').waitFor();

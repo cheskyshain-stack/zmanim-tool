@@ -1690,12 +1690,13 @@ Export/Import in Settings moves it between devices.
   Retain the native dialog, close button, Escape/backdrop dismissal, existing
   announcement window and per-browser/per-part seen marker. Date previews do
   not mark announcements seen. Keep notices off paper and the chart link working.
-- Donations start with all five campaign names and all payment choices collapsed.
+- Donations start with all six campaign names and all payment choices collapsed.
   Use “Choose a campaign” in the existing subtitle line below Donate so the prompt
   does not add another row or extra scrolling.
-  Opening a campaign closes the others, reveals Card · ACH and DAF, and reveals Zelle
-  only for Neileich while Ravs Fund Zelle is temporarily paused. Each open campaign also
-  has a small More details disclosure below its payment choices. Its plain text starts
+  Opening a campaign closes the others. The first five offer Card · ACH and DAF.
+  Neileich also offers Zelle. Chasunah Fund is sixth and offers only Zelle through
+  `lcsimchas@gmail.com`. Leave out More details until a description is provided.
+  The first five have a small More details disclosure. Its plain text starts
   hidden and resets to collapsed when closing, reopening or switching campaigns. Only
   an explicit More details click reveals it. It shows the approved payment-page purposes: Bais Medrash has Aliyos,
   Hall, Ner tamid, Membership and Other; Ravs Fund has Tzorchei Yom Tov, Ravs Fund,
@@ -1734,12 +1735,12 @@ Export/Import in Settings moves it between devices.
   Keep the condensed nonprofit information and plain EIN inside the contact footer
   at the bottom. The footer follows expanded forms and uses spare height above it
   when the page is short. Switching methods preserves entered payment forms.
-  Zelle is available inside Neileich, after Card · ACH and DAF, using its
+  Zelle appears after Card · ACH and DAF inside Neileich. Both Zelle options use the
   real brand mark in `GIVE_ICONS`. Store the recipient email on each campaign:
   Neileich uses `donations@neileich.org`. Ravs Fund Zelle is temporarily removed
   at the user's request. Its paused address is `donations@baismedrashoflakewoodcommons.org`;
   restore it only when the user requests it. Keep Ravs Fund Card · ACH and DAF available.
-  Show the recipient name, banking-app instructions,
+  Show a recipient name only if supplied for that address. Keep the banking-app instructions,
   Copy email button and shared reminder: Please include the purpose in your Zelle note.
   Keep the email selectable and let its copy row wrap on phones.
 - `main:not(.is-sheet-view)` is capped at 62rem and left aligned against the sidebar.
