@@ -25,7 +25,11 @@ const {chromium}=require('playwright'),{createLectureFixture,ROOT}=require('./le
    const {context,page}=await open(width);await page.goto(origin+'/lectures/');await page.locator('.track-button').first().waitFor();await fit(page);
    assert.equal(await page.locator('.track-button').count(),2);assert.equal(await page.getByRole('link',{name:'Manage',exact:true}).count(),0,'Management is only in My tools');
    await page.screenshot({path:path.join(out,'album-'+width+'.png'),fullPage:true});
-   await page.locator('.track-button').first().click();await page.waitForFunction(()=>document.getElementById('audio').duration>99&&!document.getElementById('audio').paused);
+   const current=page.locator('.track-button[aria-current="true"]');
+   assert.equal(await current.count(),0,'An unplayed album has no highlighted lecture');
+   const second=page.locator('.track-button').nth(1), title=await second.locator('.track-title').textContent();
+   await second.click();await page.waitForFunction(()=>document.getElementById('audio').duration>99&&!document.getElementById('audio').paused);
+   const playingColor=await current.evaluate(row=>getComputedStyle(row).backgroundColor);
    await page.waitForFunction(()=>document.getElementById('cleanup-status').textContent==='Reducing background noise');
    const beforeOpen=await page.locator('#audio').evaluate(a=>a.currentTime);await page.locator('#player-open').click();assert.equal(await page.locator('#audio').evaluate(a=>a.paused),false,'Opening the full player keeps playback running');assert(Math.abs(await page.locator('#audio').evaluate(a=>a.currentTime)-beforeOpen)<2,'Opening the bar while playing does not seek');await page.locator('#player-close').click();
    await page.locator('#player-play').click();await page.evaluate(()=>{const audio=document.getElementById('audio');audio.currentTime=40;});await page.waitForFunction(()=>Math.abs(document.getElementById('audio').currentTime-40)<.1);
@@ -39,7 +43,18 @@ const {chromium}=require('playwright'),{createLectureFixture,ROOT}=require('./le
    await page.screenshot({path:path.join(out,'full-player-'+width+'.png')});await fit(page);
    await page.getByRole('button',{name:'Close full player',exact:true}).click();assert.equal(await page.locator('#lecture-player-dialog').evaluate(d=>d.open),false);
    await page.locator('#browse-albums').click();await page.locator('.album-card-link').waitFor();assert(Math.abs(await page.locator('#audio').evaluate(a=>a.currentTime)-47)<.1,'Album browsing keeps the same audio element and position');
-   await page.locator('.album-card-link').click();await page.locator('.track-button').first().waitFor();await page.reload();await page.getByRole('button',{name:'Continue listening',exact:true}).click();await page.waitForFunction(()=>Math.abs(document.getElementById('audio').currentTime-47)<2);assert.equal(await page.locator('#speed').inputValue(),'1.5');
+   await page.locator('.album-card-link').click();await page.locator('.track-button').first().waitFor();await page.reload();
+   const resume=page.getByRole('button',{name:'Continue listening',exact:true});await resume.waitFor();
+   assert.equal(await current.count(),1,'The resume row is highlighted before playback starts');
+   assert.equal(await current.getAttribute('aria-label'),'Play '+title);
+   assert.equal(await current.getAttribute('data-playing'),'false');
+   assert.equal(await current.evaluate(row=>getComputedStyle(row).backgroundColor),playingColor);
+   assert(await page.locator('#audio').evaluate(a=>a.paused&&!a.src),'Opening the album does not load or play audio');
+   await page.locator('#filter').fill('First lecture');assert.equal(await current.count(),0);
+   await page.locator('#filter').fill('');assert.equal(await current.locator('.track-title').textContent(),title);
+   await page.screenshot({path:path.join(out,'continue-'+width+'.png'),fullPage:true});
+   await resume.click();await page.waitForFunction(()=>Math.abs(document.getElementById('audio').currentTime-47)<2);assert.equal(await page.locator('#speed').inputValue(),'1.5');
+   assert.equal(await current.getAttribute('aria-label'),'Pause '+title);
    await context.close();checks.push({width,player:true,cleanup:true});
   }
   const fallback=await open(375,null,true);await fallback.page.goto(origin+'/lectures/');await fallback.page.locator('.track-button').first().click();await fallback.page.waitForFunction(()=>document.getElementById('audio').duration>99&&!document.getElementById('audio').paused);await fallback.page.waitForFunction(()=>document.getElementById('cleanup-status').textContent.includes('Playing original audio'));await fallback.context.close();

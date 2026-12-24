@@ -83,8 +83,15 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     const first = packets.find(packet => packet.track === ONE), second = packets.find(packet => packet.track === NEXT);
     assert.notEqual(first.id,second.id); assert.equal(second.duration,10); assert(second.ranges[0][0]<1,'Automatic playback starts at the saved trim, rather than the old bookmark');
     await page.locator('#player-close').click(); await page.locator('#browse-albums').click();
+    await page.evaluate(({id,tracks}) => {
+      localStorage.setItem('lecture-flow-last-album-track-'+id,tracks[0].id);
+      localStorage.setItem('lecture-flow-position-'+tracks[0].id,'25');
+    },other);
     await page.locator('.album-card-link[href*="'+other.id+'"]').click();
+    const bookmarked = page.locator('.track-button[aria-current="true"]');
+    assert.equal(await bookmarked.count(),1,'The album shows its own saved lecture while another album is paused');
     await page.locator('#player-open').click(); await seek(page,9.4); await page.locator('#full-player-play').click(); await playing(page,LAST,3);
+    assert.equal(await bookmarked.getAttribute('data-playing'),'false','A saved row keeps its play icon while another album plays');
     assert.equal(await page.locator('#full-player-title').textContent(),'4 Last lecture','Continuation uses the playing album, skips unpublished recordings and ignores the visible album/search');
     await page.locator('#full-player-play').click(); await seek(page,4.7); await page.locator('#full-player-play').click();
     await page.waitForFunction(() => {const a=document.getElementById('audio');return a.paused && a.currentTime>=7.95;}); await sleep(300);
