@@ -351,7 +351,7 @@ const DONATE = {
       websiteLabel: 'Visit Neileich\u2019s full website',
     },
     { title: 'Keren Zichron Zechariah', moreDetails: 'Learning programs for our youth', daf: true, href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
-    { title: 'Chasunah Fund', zelle: 'lcsimchas@gmail.com' },
+    { title: 'Chasunah Fund', daf: true, zelle: 'lcsimchas@gmail.com' },
   ],
   card: {
     title: 'Card \u00b7 ACH',

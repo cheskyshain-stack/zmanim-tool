@@ -197,14 +197,23 @@ const server = http.createServer((req, res) => {
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         layouts.push({title, position, methods:index === 3 ? 3 : 2});
       }
-      const chasunah = campaigns.last(), loadsBeforeZelle = merchantLoads;
+      const chasunah = campaigns.last(), loadsBeforeChasunah = merchantLoads;
       await chasunah.getByRole('button', {name:'Chasunah Fund'}).click();
-      assert.deepEqual(await page.locator('.luach-payment-tab:visible').allTextContents(), ['Zelle']);
-      assert.equal(await chasunah.locator('.luach-campaign-more, .luach-give-go, .luach-daf-provider, iframe').count(), 0);
-      assert.equal(await chasunah.locator('.luach-payment-panel').count(), 1);
+      assert.deepEqual(await page.locator('.luach-payment-tab:visible').allTextContents(), ['DAF', 'Zelle']);
+      assert.equal(await chasunah.locator('.luach-campaign-more, .luach-give-go, [data-method="card"], iframe').count(), 0);
+      assert.equal(await chasunah.locator('.luach-payment-panel:visible').count(), 0);
+      await chasunah.getByRole('button', {name:'DAF',exact:true}).click();
+      const chasunahDaf = chasunah.locator('.luach-payment-panel:has(.luach-daf-providers)');
+      assert(await chasunahDaf.isVisible());
+      assert.match(await chasunahDaf.innerText(), /Designate your gift for Chasunah Fund\./);
+      assert.deepEqual(await chasunahDaf.locator('.luach-daf-provider img').evaluateAll(images => images.map(img => img.alt)),
+        ['The Donors Fund', 'Pledger', 'OJC Fund', 'Matbia']);
+      assert.equal(await chasunahDaf.getByRole('button', {name:'Copy EIN'}).getAttribute('data-copy'), '26-4527675');
+      if (process.env.ARTIFACT_DIR) await page.screenshot({path:path.join(process.env.ARTIFACT_DIR, `chasunah-daf-${width}.png`)});
       const panel = chasunah.locator('.luach-payment-panel.is-zelle');
       assert(!await panel.isVisible());
       await chasunah.getByRole('button', {name:'Zelle'}).click();
+      assert(!await chasunahDaf.isVisible());
       assert(await panel.isVisible());
       assert.equal(await panel.locator('.luach-copy-value').innerText(), 'lcsimchas@gmail.com');
       assert.equal(await panel.locator('.luach-zelle-recipient').count(), 0, 'No unconfirmed account name for this address');
@@ -213,7 +222,7 @@ const server = http.createServer((req, res) => {
       await panel.getByRole('button', {name:'Copy email'}).click();
       await panel.getByRole('button', {name:'Copied',exact:true}).waitFor();
       assert.deepEqual(await page.evaluate(() => window.copyWrites), ['26-4527675','donations@neileich.org','lcsimchas@gmail.com']);
-      assert.equal(merchantLoads, loadsBeforeZelle, 'Chasunah Fund only shows Zelle');
+      assert.equal(merchantLoads, loadsBeforeChasunah, 'Neither Chasunah Fund option loads a card form');
       await campaigns.first().locator('.luach-campaign-toggle').click();
       assert(!await panel.isVisible(), 'Switching campaigns hides the Zelle address');
       await page.reload();
