@@ -1694,7 +1694,9 @@ Export/Import in Settings moves it between devices.
   Use “Choose a campaign” in the existing subtitle line below Donate so the prompt
   does not add another row or extra scrolling.
   Opening a campaign closes the others. The first five offer Card · ACH and DAF.
-  Neileich also offers Zelle. Chasunah Fund is sixth and offers DAF and Zelle only.
+  Neileich also offers Zelle. Chasunah Fund is sixth and offers Card, DAF and Zelle.
+  Its own payment page is https://secure.cardknox.com/lakewoodcommonsweddingfund.
+  Keep `cardOnly` set unless that form also offers a bank payment option.
   Its Zelle address is `lcsimchas@gmail.com`. Leave out More details until a description is provided.
   The first five have a small More details disclosure. Its plain text starts
   hidden and resets to collapsed when closing, reopening or switching campaigns. Only
