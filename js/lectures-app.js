@@ -215,19 +215,19 @@ function lectureListen(endpoint, focusLoaded = false) {
         lookup('player-previous').disabled = index <= 0;
         lookup('player-next').disabled = index < 0 || index >= (album?.tracks.length || 0) - 1;
         if (navigator.mediaSession) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+        const track = currentAlbum && selectedIn(currentAlbum);
+        const saved = track && Number(preference("lecture-flow-position-" + track.id)) > 0;
+        const highlighted = active?.albumId === currentAlbum?.id ? active : (saved ? track : null);
         for (const [id, entry] of trackButtons) {
-            const selected = active?.id === id;
-            const audible = playing && selected;
+            const audible = playing && active?.id === id;
             entry.button.dataset.playing = String(audible);
             entry.button.setAttribute("aria-label", (audible ? "Pause " : "Play ") + entry.track.title);
-            if (selected) entry.button.setAttribute("aria-current", "true");
+            if (highlighted?.id === id) entry.button.setAttribute("aria-current", "true");
             else entry.button.removeAttribute("aria-current");
         }
         if (featuredAction) {
-            const track = selectedIn(currentAlbum);
             const selected = active?.id === track.id;
             const audible = playing && selected;
-            const saved = Number(preference("lecture-flow-position-" + track.id)) > 0;
             featuredAction.button.dataset.playing = String(audible);
             featuredAction.label.textContent = audible ? "Pause"
                 : (selected && !audio.ended && audio.currentTime > 0) || saved ? "Continue listening"
