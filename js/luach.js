@@ -301,6 +301,12 @@ new ResizeObserver(updateFootDots).observe(main);
 new MutationObserver(updateFootDots).observe(main, { childList: true, subtree: true });
 document.fonts.ready.then(updateFootDots);
 
+const THE_DONORS_FUND = {
+  name: 'The Donors Fund',
+  url: 'https://www.thedonorsfund.org/portal/sign-in',
+  logo: '/assets/daf-donors-fund.svg',
+};
+
 const DONATE = {
   name: 'Donate',
   heading: 'Donate',
@@ -351,7 +357,13 @@ const DONATE = {
       websiteLabel: 'Visit Neileich\u2019s full website',
     },
     { title: 'Keren Zichron Zechariah', moreDetails: 'Learning programs for our youth', daf: true, href: 'https://secure.cardknox.com/kerenzichronzechariah', cta: 'Donate' },
-    { title: 'Chasunah Fund', daf: true, zelle: 'lcsimchas@gmail.com' },
+    {
+      title: 'Chasunah Fund',
+      daf: true,
+      dafProvider: THE_DONORS_FUND,
+      dafDesignation: 'Bais Medrash of Lakewood Commons-Wedding Fund',
+      zelle: 'lcsimchas@gmail.com',
+    },
   ],
   card: {
     title: 'Card \u00b7 ACH',
@@ -375,7 +387,7 @@ const DONATE = {
     iconImage: '/assets/daf-providers-transparent.png',
     // Local provider artwork keeps the complete list available without another host.
     providers: [
-      { name: 'The Donors Fund', url: 'https://www.thedonorsfund.org/portal/sign-in', logo: '/assets/daf-donors-fund.svg' },
+      THE_DONORS_FUND,
       { name: 'Pledger', url: 'https://pledgercharitable.org/', logo: '/assets/daf-pledger.svg' },
       { name: 'OJC Fund', url: 'https://portal.ojcfund.org/Account/Login', logo: '/assets/daf-ojc.png' },
       { name: 'Matbia', url: 'https://app.matbia.org/welcomebox', logo: '/assets/daf-matbia.svg' },
@@ -834,7 +846,11 @@ function donateAccountHtml(acc, index) {
   const prefix = `campaign-${index}`;
   const ways = [];
   if (acc.href) ways.push(DONATE.card);
-  if (acc.daf) ways.push(DONATE.daf);
+  if (acc.daf) ways.push({
+    ...DONATE.daf,
+    providers: acc.dafProvider ? [acc.dafProvider] : DONATE.daf.providers,
+    designation: acc.dafDesignation,
+  });
   if (acc.zelle) ways.push({
     ...DONATE.zelle,
     recipient: acc.zelleRecipient,
@@ -879,13 +895,16 @@ function donateWayHtml(way, prefix, account) {
     : '';
   const providers = (way.providers || []).map(p => `<a class="luach-daf-provider" data-tax-id="${escAttr(way.taxId || '')}" href="${escAttr(p.url)}" target="_blank" rel="noopener noreferrer"><img src="${escAttr(p.logo)}" alt="${escAttr(p.name)}" loading="lazy" referrerpolicy="no-referrer"><svg class="luach-daf-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>`).join('');
   const card = way.icon === 'card';
-  const heading = providers ? 'Choose a provider' : `Give with ${way.title}`;
-  const intro = providers ? `${way.how} Designate your gift for ${account.title}.` : way.how || way.blurb;
+  const heading = way.providers?.length === 1 ? way.providers[0].name
+    : providers ? 'Choose a provider' : `Give with ${way.title}`;
+  const intro = way.designation
+    ? `When making your donation, select “<strong>${escAttr(way.designation)}</strong>”.`
+    : escAttr(providers ? `${way.how} Designate your gift for ${account.title}.` : way.how || way.blurb);
   return `<div class="luach-payment-panel${way.icon === 'zelle' ? ' is-zelle' : card ? ' is-card' : ''}" role="region" id="${prefix}-panel-${way.icon}" aria-labelledby="${prefix}-tab-${way.icon}" tabindex="-1" hidden>
     ${card ? donateCardHtml(account) : `
     ${way.icon === 'zelle' ? `<span class="luach-zelle-roundel" aria-hidden="true">${giveIcon('zelle', 'luach-zelle-logo')}</span>` : ''}
     <h2 class="luach-payment-heading">${escAttr(heading)}</h2>
-    <p class="luach-payment-intro">${escAttr(intro)}</p>
+    <p class="luach-payment-intro">${intro}</p>
     ${way.recipient ? `<p class="luach-zelle-recipient">${escAttr(way.recipient)}</p>` : ''}
     ${copy}
     ${way.note ? `<p class="luach-payment-note">${escAttr(way.note)}</p>` : ''}
