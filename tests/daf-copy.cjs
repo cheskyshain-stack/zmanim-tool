@@ -39,13 +39,16 @@ const server = http.createServer((req, res) => {
         try { localStorage.setItem('zmanim-nocount', '1'); } catch {}
       });
       let merchantLoads = 0;
-      // Check our embed lifecycle with an inert merchant form, without sending any payment data.
+      // Cardknox focuses a billing field below the fold during initialization.
+      // Reproduce that in a separate origin without sending any payment data.
       await context.route('**/*', route => {
         const url = route.request().url();
         if (url.startsWith(origin + '/')) return route.continue();
         if (url.startsWith('https://secure.cardknox.com/')) {
           merchantLoads++;
-          return route.fulfill({ contentType: 'text/html', body: '<!doctype html><label>Name <input id="donor-name"></label>' });
+          return route.fulfill({ contentType: 'text/html', body: `<!doctype html>
+            <body style="padding-top:95vh;height:200vh"><label>Name <input id="donor-name"></label>
+            <script>document.querySelector('input').focus()</script>` });
         }
         return route.abort();
       });
@@ -54,6 +57,17 @@ const server = http.createServer((req, res) => {
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(origin + '/donate/?count=off&donation_check=' + Date.now());
       const campaigns = page.locator('.luach-campaign');
+      const checkCardHeading = async campaign => {
+        await campaign.locator('.luach-frame-load').waitFor({state:'detached'});
+        await campaign.frameLocator('iframe').locator('#donor-name').waitFor();
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const position = await campaign.locator('.luach-campaign-toggle').evaluate(node => ({
+          top: node.getBoundingClientRect().top, cap: document.querySelector('.luach-bar').getBoundingClientRect().bottom,
+        }));
+        assert(Math.abs(position.top - position.cap - 8) < 2,
+          `${await campaign.locator('.luach-account-title').innerText()} after billing autofocus at ${width}px: ${JSON.stringify(position)}`);
+        return position;
+      };
       await campaigns.first().waitFor();
       await page.evaluate(() => document.fonts.ready);
       assert.deepEqual(await campaigns.locator('.luach-account-title').allTextContents(),
@@ -116,9 +130,7 @@ const server = http.createServer((req, res) => {
         assert.equal(merchantLoads, loadsBefore, 'Reopening or switching campaigns with details does not load payment forms');
         assert.equal(await card.innerText(), 'Card · ACH');
         await card.click();
-        const position = await toggle.evaluate(node => ({ top: node.getBoundingClientRect().top,
-          cap: document.querySelector('.luach-bar').getBoundingClientRect().bottom }));
-        assert(Math.abs(position.top - position.cap - 8) < 2, title + ' is aligned below the header: ' + JSON.stringify(position));
+        const position = await checkCardHeading(campaign);
         const frame = page.frameLocator('.luach-frame');
         assert.equal(await page.locator('.luach-frame').count(), 1);
         assert.equal(await campaign.locator('iframe').getAttribute('src'), await campaign.locator('.luach-give-go').getAttribute('href'));
@@ -215,6 +227,7 @@ const server = http.createServer((req, res) => {
       assert.equal(destinations.filter(url => url === chasunahPaymentUrl).length, 1, 'The fund needs its own payment page');
       if (process.env.ARTIFACT_DIR) await page.screenshot({path:path.join(process.env.ARTIFACT_DIR, `chasunah-options-${width}.png`)});
       await chasunahCard.click();
+      await checkCardHeading(chasunah);
       const chasunahFrame = chasunah.locator('iframe');
       assert.equal(await chasunahFrame.getAttribute('src'), chasunahPaymentUrl);
       assert.equal(await chasunahFrame.getAttribute('title'), 'Chasunah Fund donation form');

@@ -1724,8 +1724,11 @@ Export/Import in Settings moves it between devices.
   Campaign clicks reveal choices in place without scrolling. Only a payment-method
   selection scrolls that campaign to 8px below the fixed public header in 360ms. Honor reduced
   motion, stop on manual scrolling or navigation, and add only the bottom scroll room
-  needed to align the last campaign. `tests/donation-campaign-scroll.cjs` checks the
-  animation duration, alignment, interruption and navigation cleanup.
+  needed to align the last campaign. Cardknox can focus a billing field before its
+  first load finishes. Keep the campaign aligned during that initial focus, including
+  when reopening the form after closing it. Release the position on user input or
+  when the loading cover comes off. `tests/donation-campaign-scroll.cjs` checks slow
+  forms, reopening, animation duration, interruption and navigation cleanup.
   Chasunah Fund DAF offers only The Donors Fund. Instruct donors to select
   “Bais Medrash of Lakewood Commons-Wedding Fund” when making their donation.
   DAF for the first five campaigns shows four matching full-width provider rows in this

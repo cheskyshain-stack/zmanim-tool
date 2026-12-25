@@ -73,7 +73,7 @@ let chartViewCleanup = null;
  *  background tab's timers are throttled or paused by the browser and a long setTimeout is
  *  not reliable sleep there.
  *
- *  Held back while a donation panel is open (see wireDonateFrames): pulling the page out
+ *  Held back while a donation panel is open (see mountDonationForm): pulling the page out
  *  from under somebody mid-payment is a worse cost than a day-old price sitting on screen
  *  a little longer. */
 const REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -883,7 +883,7 @@ function donateCardHtml(acc) {
     ? ` data-website-href="${escAttr(acc.websiteHref)}" data-website-label="${escAttr(acc.websiteLabel || 'Visit website')}"`
     : '';
   const label = acc.cardOnly ? 'Open secure card form' : 'Open secure card or bank form';
-  return `<a class="luach-give-go luach-reopen-form" href="${escAttr(acc.href)}"${website} target="_blank" rel="noopener noreferrer">${label}</a>
+  return `<a class="luach-give-go luach-reopen-form" aria-expanded="false" href="${escAttr(acc.href)}"${website} target="_blank" rel="noopener noreferrer">${label}</a>
     <div class="luach-give-frame" hidden></div>`;
 }
 
@@ -926,11 +926,12 @@ function donateTabHtml(way, prefix) {
 }
 
 /** Payment choices reveal one method, without replacing an entered payment form. */
-function wireDonateTabs(root) {
+function wireDonateTabs(root, openCard) {
   const tabs = [...root.querySelectorAll('.luach-payment-tab')];
   const select = (tab, focus = false) => {
     donationScrollCleanup?.();
     donationOpeningCleanup?.();
+    let form;
     keepPosition(root, () => {
       for (const item of tabs) {
         const active = item === tab;
@@ -938,11 +939,18 @@ function wireDonateTabs(root) {
         root.querySelector(`#${item.getAttribute('aria-controls')}`).hidden = !active;
       }
       if (focus) tab.focus({ preventScroll: true });
-      if (tab.dataset.method === 'card' && !root.querySelector('.luach-frame')) root.querySelector('.luach-give-go').click();
+      if (tab.dataset.method === 'card') form = openCard(root);
       fitDonationScrollRoom(root.closest('main'), root.querySelector('.luach-campaign-toggle'));
     }, { focus: false });
-    revealDonationCampaign(root.querySelector('.luach-campaign-toggle'));
+    revealDonationCampaign(root.querySelector('.luach-campaign-toggle'), form);
   };
+  // Reopening after X is the same action as choosing Card. Modified clicks
+  // still take the donor straight to the secure page in a separate tab.
+  root.querySelector('.luach-reopen-form')?.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    select(root.querySelector('[data-method="card"]'), true);
+  });
   for (const tab of tabs) {
     tab.addEventListener('click', () => select(tab));
     tab.addEventListener('keydown', event => {
@@ -981,26 +989,26 @@ function animateDonationOpening(panel) {
   animation.onfinish = finish;
 }
 
+function donationHeadingPosition(target) {
+  const offset = document.querySelector('.luach-bar')?.getBoundingClientRect().bottom || 0;
+  return Math.max(0, scrollY + target.getBoundingClientRect().top - offset - 8);
+}
+
 function fitDonationScrollRoom(root, target) {
   root.style.removeProperty('--donation-scroll-room');
   if (!target || target.getAttribute('aria-expanded') !== 'true') return;
-  const offset = document.querySelector('.luach-bar')?.getBoundingClientRect().bottom || 0;
-  const destination = Math.max(0, scrollY + target.getBoundingClientRect().top - offset - 8);
+  const destination = donationHeadingPosition(target);
   const needed = Math.max(0, destination - (document.scrollingElement.scrollHeight - innerHeight));
   root.style.setProperty('--donation-scroll-room', `${Math.ceil(needed)}px`);
 }
 
 /** A short, cancellable reveal puts the campaign immediately below the fixed cap. */
-function revealDonationCampaign(target) {
+function revealDonationCampaign(target, form) {
   donationScrollCleanup?.();
-  const offset = document.querySelector('.luach-bar')?.getBoundingClientRect().bottom || 0;
-  const destination = Math.max(0, scrollY + target.getBoundingClientRect().top - offset - 8);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    window.scrollTo({ top: destination, behavior: 'instant' });
-    return;
-  }
+  const destination = donationHeadingPosition(target);
   const from = scrollY, started = performance.now();
   const controller = new AbortController();
+  const { signal } = controller;
   let animation;
   const finish = () => {
     cancelAnimationFrame(animation);
@@ -1009,22 +1017,50 @@ function revealDonationCampaign(target) {
   };
   donationScrollCleanup = finish;
   for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown', 'resize', 'pagehide']) {
-    window.addEventListener(event, finish, { capture: true, passive: true, signal: controller.signal });
+    window.addEventListener(event, finish, { capture: true, passive: true, signal });
+  }
+  const guardWhileLoading = () => {
+    // Cardknox focuses a billing field during startup. The browser can scroll
+    // the whole page to it well after our reveal, even before the iframe loads.
+    if (!form?.ready) return finish();
+    const { frame, ready } = form;
+    const correctFocusScroll = () => {
+      if (document.activeElement !== frame || !frame.isConnected) return;
+      const top = donationHeadingPosition(target);
+      if (Math.abs(scrollY - top) > 1) window.scrollTo({ top, behavior: 'instant' });
+    };
+    window.addEventListener('scroll', correctFocusScroll, { passive: true, signal });
+    ready.then(() => {
+      if (signal.aborted) return;
+      correctFocusScroll();
+      finish();
+    });
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    window.scrollTo({ top: destination, behavior: 'instant' });
+    return guardWhileLoading();
   }
   const move = now => {
     if (!target.isConnected) return finish();
     const progress = Math.min(1, (now - started) / 360);
     window.scrollTo({ top: from + (destination - from) * (1 - (1 - progress) ** 3), behavior: 'instant' });
     if (progress < 1) animation = requestAnimationFrame(move);
-    else finish();
+    else guardWhileLoading();
   };
   animation = requestAnimationFrame(move);
 }
 
 function wireDonateCampaigns(root) {
   const campaigns = [...root.querySelectorAll('.luach-campaign')];
+  let activeForm;
+  const openCard = campaign => {
+    if (activeForm?.campaign === campaign) return activeForm;
+    activeForm?.close();
+    activeForm = mountDonationForm(campaign, () => { activeForm = null; });
+    return activeForm;
+  };
   for (const campaign of campaigns) {
-    wireDonateTabs(campaign);
+    wireDonateTabs(campaign, openCard);
     const toggle = campaign.querySelector('.luach-campaign-toggle');
     const more = campaign.querySelector('.luach-campaign-more');
     more?.querySelector('summary').addEventListener('click', event => {
@@ -1047,8 +1083,7 @@ function wireDonateCampaigns(root) {
           item.querySelector('.luach-campaign-details').hidden = !active;
           item.querySelector('.luach-campaign-more')?.removeAttribute('open');
         }
-        if (opening && campaign.querySelector('[data-method="card"][aria-expanded="true"]')
-          && !campaign.querySelector('.luach-frame')) campaign.querySelector('.luach-give-go').click();
+        if (opening && campaign.querySelector('[data-method="card"][aria-expanded="true"]')) openCard(campaign);
         fitDonationScrollRoom(root, opening ? toggle : null);
       }, { panels: false });
       if (opening) animateDonationOpening(campaign.querySelector('.luach-campaign-details'));
@@ -1127,78 +1162,59 @@ function donateFrameHtml(href, label, websiteHref = '', websiteLabel = 'Visit we
     <p class="luach-frame-help">Nothing showing? <a ${out}>Open the form in a new tab</a>.</p>`;
 }
 
-/** Bring the payment page onto this page rather than sending the donor to a tab.
- *
- *  The link is left as a link and its click intercepted, so this is the enhancement and the
- *  tab is the floor. A modified or middle click is left alone: someone asking for a tab
- *  outright should get one. Only one form is ever loaded, and closing empties the panel, so
- *  a card's form is not sitting live behind another card's. */
-function wireDonateFrames(root) {
-  const panels = [...root.querySelectorAll('.luach-give-frame')];
-  const frameFits = new Map();
-  // Scoped to the account and not to the card, which is the whole of a bug this had: the
-  // card and ACH way holds multiple payment pages, so asking the card for "the" frame
-  // handed every Donate button the first one. Pressing Building Fund opened its form in the panel
-  // belonging to Give to the Shul, under that heading, which on a page about money is not a
-  // cosmetic mix-up.
-  const accountOf = (el) => el.closest('.luach-give-account');
-  const shut = (panel) => {
-    frameFits.get(panel)?.disconnect();
-    frameFits.delete(panel);
-    panel.hidden = true;
-    panel.innerHTML = '';
-    const go = accountOf(panel).querySelector('.luach-give-go');
-    if (go) go.setAttribute('aria-expanded', 'false');
+/** Mount one secure form. Keep it intact across payment choices and rotations. */
+function mountDonationForm(campaign, onClose) {
+  const go = campaign.querySelector('.luach-give-go');
+  const panel = campaign.querySelector('.luach-give-frame');
+  const title = campaign.querySelector('.luach-account-title').textContent.trim();
+  panel.innerHTML = donateFrameHtml(go.href, `${title} donation form`, go.dataset.websiteHref, go.dataset.websiteLabel);
+  panel.hidden = false;
+  go.setAttribute('aria-expanded', 'true');
+  // Cardknox needs a 360px viewport even on narrow phones.
+  const wrap = panel.querySelector('.luach-frame-wrap');
+  const fit = width => {
+    if (width > 0) wrap.style.setProperty('--luach-frame-scale', Math.min(1, width / 360));
   };
-  for (const go of root.querySelectorAll('.luach-give-go')) {
-    const card = go.closest('.luach-payment-panel');
-    const panel = accountOf(go).querySelector('.luach-give-frame');
-    if (!panel) continue;
+  fit(wrap.clientWidth);
+  const observer = new ResizeObserver(([entry]) => {
+    if (!panel.isConnected) { observer.disconnect(); return; }
+    fit(entry.contentRect.width);
+  });
+  observer.observe(wrap);
+
+  const frame = panel.querySelector('.luach-frame');
+  const cover = panel.querySelector('.luach-frame-load');
+  let finishLoading;
+  const ready = new Promise(resolve => { finishLoading = resolve; });
+  const form = { campaign, frame, close, ready };
+  // Stop protecting the heading as soon as the form is usable. If a provider
+  // never fires load, the existing timeout still exposes the new-tab fallback.
+  const uncover = () => {
+    clearTimeout(timeout);
+    frame.removeEventListener('load', uncover);
+    cover.remove();
+    form.ready = null;
+    finishLoading();
+  };
+  const timeout = setTimeout(uncover, 20000);
+  frame.addEventListener('load', uncover, { once: true });
+
+  function close() {
+    if (form.ready) uncover();
+    observer.disconnect();
+    panel.hidden = true;
+    panel.replaceChildren();
     go.setAttribute('aria-expanded', 'false');
-    go.addEventListener('click', (e) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      e.preventDefault();
-      keepPosition(root, () => {
-        const opening = panel.hidden;
-        for (const other of panels) if (other !== panel && !other.hidden) shut(other);
-        if (!opening) { shut(panel); return; }
-        // The account's own name where there is one, so the merchant forms are told apart
-        // by anything reading the frame's title out.
-        const title = accountOf(go).querySelector('.luach-account-title')
-          || card.querySelector('.luach-payment-heading');
-        panel.innerHTML = donateFrameHtml(go.href, `${title ? title.textContent.trim() : DONATE.name} donation form`, go.dataset.websiteHref, go.dataset.websiteLabel);
-        panel.hidden = false;
-        go.setAttribute('aria-expanded', 'true');
-        // Cardknox's narrow layouts still need 360px for their fixed-width sections.
-        // Resize the viewport rather than touching cross-origin payment content, and
-        // keep the same live frame when the phone rotates so entered fields survive.
-        const wrap = panel.querySelector('.luach-frame-wrap');
-        const fit = (width) => {
-          if (width > 0) wrap.style.setProperty('--luach-frame-scale', Math.min(1, width / 360));
-        };
-        fit(wrap.clientWidth);
-        const observer = new ResizeObserver(([entry]) => {
-          if (!panel.isConnected) { observer.disconnect(); return; }
-          fit(entry.contentRect.width);
-        });
-        observer.observe(wrap);
-        frameFits.set(panel, observer);
-        panel.querySelector('.luach-frame-shut').addEventListener('click', () => keepPosition(root, () => {
-          shut(panel); go.focus({ preventScroll: true });
-        }));
-        // Uncover the form once it is there. A cross-origin frame tells us nothing about what
-        // it holds, but load still fires on the element, which is all this needs to know.
-        // The timer is for the case where it never does: better a blank frame under the help
-        // line asking whether anything is showing than a spinner turning for ever, which
-        // claims something is still on its way when nothing is.
-        const frame = panel.querySelector('.luach-frame');
-        const cover = panel.querySelector('.luach-frame-load');
-        const uncover = () => cover.remove();
-        frame.addEventListener('load', uncover, { once: true });
-        setTimeout(uncover, 20000);
-      });
-    });
+    onClose();
   }
+  panel.querySelector('.luach-frame-shut').addEventListener('click', () => {
+    donationScrollCleanup?.();
+    keepPosition(campaign, () => {
+      close();
+      go.focus({ preventScroll: true });
+    });
+  });
+  return form;
 }
 
 function renderDonatePage(published) {
@@ -1220,7 +1236,6 @@ function renderDonatePage(published) {
         <p>${escAttr(DONATE.deductible)}</p>
       </div>`)}
     </div>`;
-  wireDonateFrames(main);
   wireDonateCampaigns(main);
   wireDonateCopy(main);
   openTheDoor();

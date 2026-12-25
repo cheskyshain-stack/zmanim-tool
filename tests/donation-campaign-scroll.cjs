@@ -25,6 +25,7 @@ const server = http.createServer((req, res) => {
     for (const width of [375,1440]) {
       const context = await browser.newContext({viewport:{width,height:900},reducedMotion:'no-preference'});
       await context.addInitScript(() => {
+        if (window.top !== window) return;
         localStorage.setItem('zmanim-nocount','1');
         window.scrollSamples=[];
         addEventListener('scroll',()=>window.scrollSamples.push({time:performance.now(),y:scrollY}));
@@ -40,6 +41,47 @@ const server = http.createServer((req, res) => {
       const alignment=()=>page.locator('.luach-campaign-toggle[aria-expanded="true"]').evaluate(node=>({
         top:node.getBoundingClientRect().top,cap:document.querySelector('.luach-bar').getBoundingClientRect().bottom,y:scrollY,
       }));
+      // Let the automatic reveal finish, then focus the billing field while a
+      // slow resource keeps the cross-origin form's load event pending.
+      const formUrl='https://secure.cardknox.com/lakewoodcommonsweddingfund';
+      const last=page.locator('.luach-campaign').last();
+      const assertAligned=async message=>{
+        const position=await alignment();
+        assert(Math.abs(position.top-position.cap-8)<2,message+' '+JSON.stringify(position));
+      };
+      const form=Promise.withResolvers();
+      const resource=Promise.withResolvers();
+      await page.route(formUrl,async route=>{
+        await form.promise;
+        await route.fulfill({contentType:'text/html',body:`<!doctype html>
+          <body style="height:200vh;padding-top:95vh"><input aria-label="Name">
+          <script>document.querySelector('input').focus()</script><img src="/slow-image">`});
+      });
+      await page.route('https://secure.cardknox.com/slow-image',async route=>{
+        await resource.promise;
+        await route.fulfill({status:204});
+      });
+      await open();
+      await last.locator('.luach-campaign-toggle').click();
+      await last.locator('[data-method="card"]').click();
+      await page.waitForTimeout(450);
+      await assertAligned('Card heading before autofocus');
+      form.resolve();
+      await last.frameLocator('iframe').locator('input:focus').waitFor();
+      await page.waitForTimeout(100);
+      assert(await last.locator('.luach-frame-load').isVisible());
+      await assertAligned('Card heading during autofocus');
+      resource.resolve();
+      await last.locator('.luach-frame-load').waitFor({state:'detached'});
+      await assertAligned('Card heading after load');
+      await page.evaluate(()=>window.scrollBy(0,100));
+      await page.waitForTimeout(120);
+      assert((await alignment()).top<0,'Scrolling to billing fields stays put after the form opens');
+      await last.locator('.luach-frame-shut').click();
+      await last.locator('.luach-reopen-form').click();
+      await last.frameLocator('iframe').locator('input:focus').waitFor();
+      await page.waitForTimeout(450);
+      await assertAligned('Reopening the secure form also aligns the campaign');
       await open();
       await page.locator('.luach-campaign-toggle').last().evaluate(toggle => {
         toggle.addEventListener('click', () => {
