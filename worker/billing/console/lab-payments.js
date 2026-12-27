@@ -121,7 +121,7 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
                                 <div class="line">
                                     <div><small class="${i.due<today ? 'late' : ''}">Due ${day(i.due)}</small>
                                         ${i.amount!==i.open?`<small>Original amount ${usd(i.amount)}</small>`:''}
-                                        ${plan ? `<small>Scheduled · ${day(plan.nextDate)}</small>`:''}</div>
+                                        ${plan ? `<small>${plan.held?'On hold for gateway review':'Scheduled · '+day(plan.nextDate)}</small>`:''}</div>
                                     ${i.held?'<small>Contact the office</small>':
                                         `<a class="action primary" href="${home}/pay/${i.id}">Pay invoice</a>`}
                                 </div>
@@ -273,8 +273,10 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
 
     function plans() {
         const sorted = [...schedules].sort((a,b)=>(a.nextDate||'z').localeCompare(b.nextDate||'z'));
-        const cancel = s => active(s)?`<button type="button" class="link late" data-cancel-plan="${s.id}">Cancel plan</button>`:'';
-        const next = s => active(s)?day(s.nextDate):s.canceled?'Canceled':'Ended';
+        const cancel = s => active(s)?`${s.held && office.lab.accounting && !member?
+            `<a class="link" href="#gateway">Review gateway</a> <button type="button" class="link" data-resume-plan="${s.id}">Resume</button> `:''}<button type="button" class="link late" data-cancel-plan="${s.id}">Cancel plan</button>`:'';
+        const next = s => active(s)?(s.held?'On hold since '+day(s.held):day(s.nextDate)):s.canceled?'Canceled':'Ended';
+        const progress = s => (s.processed-s.skipped)+' of '+s.occurrences+(s.skipped?' ('+s.skipped+' skipped)':'');
         if (!member && sorted.length) return `<section><h2>Scheduled payments</h2>
             <div class="card plab-history"><table class="plab-register">
             <thead><tr><th>Next date</th><th>Household</th><th>Frequency</th><th>Purpose</th><th>Processed</th><th class="plab-amt">Amount</th><th>Action</th></tr></thead>
@@ -283,23 +285,34 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
                 <td><a class="link" href="#member/${s.householdId}">${household(s.householdId)}</a></td>
                 <td>${planLabel(s)}</td>
                 <td>${esc(s.description)}<small>${fund(s.fund)}</small></td>
-                <td>${s.processed} of ${s.occurrences}</td>
+                <td>${progress(s)}</td>
                 <td class="plab-amt">${usd(s.amount)}</td>
                 <td>${cancel(s)}</td>
             </tr>`).join('')}</tbody></table></div></section>`;
         return `<section><h2>Scheduled payments</h2><div class="card plab-history">
             ${sorted.map(s=>`<article class="entry">
                 <div class="line"><b>${esc(s.description)}</b><b>${usd(s.amount)}</b></div>
-                <small>${fund(s.fund)} · ${planLabel(s)} · ${s.processed} of ${s.occurrences} processed</small>
+                <small>${fund(s.fund)} · ${planLabel(s)} · ${progress(s)} processed</small>
                 <small>Plan #${s.id} · ${s.kind==='invoice'?'Invoice #'+s.invoiceId:'Donation'}</small>
                 <div class="line">
-                    <small>${active(s)?'Next · ':''}${next(s)}</small>${cancel(s)}
+                    <small>${active(s)&&!s.held?'Next · ':''}${next(s)}</small>${cancel(s)}
                 </div>
             </article>`).join('') || empty('No scheduled payments.')}
         </div></section>`;
     }
 
     function bindPlans() {
+        for (const b of root.querySelectorAll('[data-resume-plan]')) {
+            b.onclick = () => {
+                const plan = schedules.find(s=>s.id===Number(b.dataset.resumePlan));
+                confirmAction('Resume future installments',`${household(plan.householdId)} · ${esc(plan.description)}
+                    · ${usd(plan.amount)} · ${planLabel(plan)}. Skip all dates through ${day(today)}.
+                    Only future dates on the original plan will run. If none remain, the plan ends.
+                    No catch-up payment will be taken.`,
+                    {type:'resume',scheduleId:plan.id,householdId:plan.householdId,expectedHeld:plan.held,asOf:today},
+                    ()=>refresh('Plan reviewed. No past payments were collected.'),'Confirm');
+            };
+        }
         for (const b of root.querySelectorAll('[data-cancel-plan]')) {
             b.onclick = () => {
                 const plan = schedules.find(s=>s.id===Number(b.dataset.cancelPlan));
