@@ -6,7 +6,7 @@ import {sandbox,workspaces} from './lab.mjs';
 import {BillingError,check} from './policy.mjs';
 
 const assets=['app.js','bulk.js','groups.js','style.css','lab.js','lab.css','lab-payments.js','lab-payments.css',
-    'lab-contacts.js','lab-contacts.css','lab-reports.js','lab-reports.css','lab-diagnostics.js'];
+    'lab-contacts.js','lab-contacts.css','lab-reports.js','lab-reports.css','lab-diagnostics.js','lab-books.js','lab-books.css','lab-gateway.js','lab-gateway.css'];
 export function labServer(){
     const labs=new Map();
     const server=createServer(async(req,res)=>{
