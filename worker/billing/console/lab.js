@@ -1,3 +1,5 @@
+import {mountBooks} from './lab-books.js';
+import {mountGateway} from './lab-gateway.js';
 import {mountContacts} from './lab-contacts.js';
 import {mountPayments} from './lab-payments.js';
 import {mountReports} from './lab-reports.js';
@@ -16,6 +18,8 @@ const links=[
     ['schedules','Schedules','M3 6h18v15H3zM3 11h18M8 3v5M16 3v5M8 15h3M14 15h2'],
     ['contacts','Contacts','M6 3h14v18H6zM3 7h4M3 12h4M3 17h4M11 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0M10 16q3-4 6 0'],
     ['notices','Statements & notices','M2 5h20v14H2zM2 5l10 8L22 5'],
+    ['gateway','Gateway activity','M3 6h17M16 2l4 4-4 4M21 18H4m4-4-4 4 4 4'],
+    ['books','Accounting','M4 3h16v18H4zM8 3v18M12 8h5M12 12h5M12 16h5'],
     ['reports','Reports','M4 21V3M3 20h18M8 16v-5M13 16V5M18 16V8'],
     ['funds','Funds','M2 9 12 3l10 6ZM5 13v5M12 13v5M19 13v5M2 21h20'],
     ['member','Member portal','M3 20v-1a9 6 0 0 1 18 0v1M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0'],
@@ -37,10 +41,13 @@ function createMenu(open) {
     byId('create-list').hidden=!open;
     byId('create').setAttribute('aria-expanded',String(open));
 }
+function visibleLinks(lab) {
+    return links.filter(([key])=>key==='issues'?lab.owner:['books','gateway'].includes(key)?lab.accounting:true);
+}
 function setup(ctx,section) {
     current=ctx;
     const {esc,office,day}=ctx;
-    const allowed=links.filter(([route])=>route!=='issues'||office.lab.owner);
+    const allowed=visibleLinks(office.lab);
     byId('office-nav').innerHTML=allowed.map(([route,label,path])=>
         `<a href="#${route}" id="nav-${route}" aria-current="${(navAliases[section]||section)===route?'page':'false'}">
           ${icon(path)}<span>${label}</span>${route==='issues'&&office.lab.pending?`<b>${office.lab.pending}</b>`:''}</a>`
@@ -70,7 +77,7 @@ function setup(ctx,section) {
     function closeSearch(){results.hidden=true;search.value='';}
     search.oninput=search.onfocus=()=>{
         const term=search.value.toLowerCase().trim();
-        const items=[...allowed.map(([path,label])=>[path,label]),...current.office.households.map(h=>['household/'+h.id,h.name+' · #'+h.id])];
+        const items=[...visibleLinks(current.office.lab).map(([path,label])=>[path,label]),...current.office.households.map(h=>['household/'+h.id,h.name+' · #'+h.id])];
         const found=items.filter(([,label])=>label.toLowerCase().includes(term))
             .sort((a,b)=>Number(b[1].toLowerCase().startsWith(term))-Number(a[1].toLowerCase().startsWith(term))).slice(0,9);
         const number=/^(?:invoice *|inv *)?#?([1-9]\d{0,8})$/.exec(term)?.[1];
@@ -126,9 +133,14 @@ export const demo={
             if(!current())return true;
             await (['contacts','notices'].includes(section)?mountContacts:mountPayments)(ctx);
         } else if(['reports','invoices'].includes(section))await mountReports(ctx);
+        else if(section==='books'||section==='gateway') {
+            if(!office.lab.accounting)screen.innerHTML='<h1>Accounting access required</h1><p>Ask the owner to enable Accounting in the demo settings. Your other tools are still available.</p>';
+            else if(section==='books')await mountBooks(ctx);
+            else await mountGateway(ctx);
+        }
         else if(section==='issues' && office.lab.owner)await issuesPage(ctx);
         else if(section==='clock')clock(ctx);
-        else if(section==='settings')settings(ctx);
+        else if(section==='settings')await settings(ctx);
         else if(section==='activity')await activity(ctx);
         else await home(ctx,section==='manager');
         return true;
@@ -174,6 +186,10 @@ async function home(ctx,manager) {
             ['schedules','Active schedules',queue.length],['reports/aging','A/R aging',usd(report.overdue)+' overdue']]))}
           ${panel('Payments',list([['payments','Test payments',attempts],['payments','Payment plans',plans],
             ['donations','Donations',usd(donations)],['funds','Funds',office.funds.length]]))}
+          ${office.lab.accounting?panel('Accounting',list([
+              ['books','General ledger','Open'],['books/chart','Chart of accounts','View'],['books/journal','Journal entry','New'],
+              ['gateway','Gateway activity','Review'],['books/bank','Bank reconciliation','Match'],['books/trial','Trial balance','View'],
+              ['books/income','Income statement','View'],['books/balance','Balance sheet','View'],['books/close','Close period','Review']])):''}
           ${panel('Communications',list([['notices','Statements & reminders','Preview'],['notices/outbox','Demo outbox',notices],['clock','Advance demo date',day(office.today)]]))}
           ${panel('Office controls',list([['reports','Financial reports','Open'],['activity','Activity log','View'],
             ...(office.lab.owner?[['issues','Open error reports',office.lab.pending]]:[]),['settings','Connections & access','Manage']]))}
@@ -206,7 +222,7 @@ function clock(ctx) {
     screen.innerHTML=`<div class="title"><h1>Demo date</h1><p>Today in ${ctx.esc(office.lab.title)} is ${day(now)}.</p></div>
       <section class="card pad lab-advance">
         <h2>Run scheduled activity</h2>
-        <p>Move the shared demo forward to issue invoices, simulate card payments and prepare email and text previews. The date stays put between tests. No real messages or payments leave the demo.</p>
+        <p>Move the shared demo forward to issue invoices, check for external gateway activity, simulate card payments and prepare email and text previews. The date stays put between tests. No real messages or payments leave the demo.</p>
         <p>${next?'Next invoice run · '+day(next):'No invoices scheduled.'}</p>
         <div class="actions">${[ [addDays(now,1),'Tomorrow'],[addDays(now,7),'One week'],[occurrence(now,'monthly',1),'One month'],[occurrence(now,'quarterly',1),'One quarter']].map(([iso,label])=>`<button data-day="${iso}">${label}</button>`).join('')}</div>
         <form id="advance-form"><label>Process through<input type="date" required min="${addDays(now,1)}" max="${addDays(now,93)}" value="${addDays(now,1)}"></label>
@@ -226,24 +242,25 @@ function clock(ctx) {
         alert.textContent='Processing scheduled activity…';
         try {
             const r=await post('lab/clock',{from:now,to:date.value});
-            if(ctx.current())refresh(`Through ${day(r.today)} · ${plural(r.invoices,'invoice')}, ${plural(r.approved,'approved payment')}, ${r.declined} declined, ${plural(r.notices,'message preview')}.`);
+            if(ctx.current())refresh(`Through ${day(r.today)} · ${plural(r.invoices,'invoice')}, ${plural(r.approved,'approved payment')}, ${r.declined} declined, ${plural(r.notices,'message preview')}.${r.gateway?' Gateway activity updated.':''}${r.held?' '+r.held+' payment plan(s) on hold. Review Gateway activity.':''}`);
         }catch(err){alert.textContent=err.message;if(ctx.current())byId('advance').disabled=false;}
     };
 }
 
-function settings({screen,office,esc}) {
+async function settings({screen,office,esc,read,post,current}) {
     const {owner,title,space}=office.lab;
     const place=space==='commons'?'maple':'commons';
     screen.innerHTML=`<div class="title"><h1>Settings</h1><p>${esc(title)} · Demo environment</p></div>
       <div class="manager-grid lab-settings-grid">
         ${panel('Workspace',`<div class="pad"><strong>${esc(title)}</strong><p>Each demo shul has a separate ledger, directory, test cards, clock and activity log.</p>
            ${owner?`<button id="switch-office">Switch to ${place==='maple'?'Maple Hill Shul':'Lakewood Commons'}</button>`:''}</div>`)}
-        ${panel('Access',`<div class="pad"><strong>${owner?'Office owner':'Demo tester'}</strong>
+        ${panel('Access',`<div class="pad"><strong>${owner?'Office owner':office.lab.accounting?'Demo accountant':'Demo tester'}</strong>
           <p>The owner can grant Shul office demo in My tools → People &amp; access. This permission covers fictional records only.</p>
-          <p>The member portal lets staff test a family’s view. It does not sign in actual members.</p></div>`)}
+          <p>The member portal lets staff test a fictional household. No real members are signed in.</p>
+          ${owner&&space==='commons'?'<button type="button" id="go-roles" class="link">Manage accounting access ↓</button>':''}</div>`)}
         ${panel('Cardknox',`<div class="pad"><strong>Simulator · No gateway connected</strong>
           <p>Use the approved or declined test card in the member portal. Saved test cards only work in this demo. A future gateway connection requires server-side sandbox credentials and a verified customer match.</p>
-          <a class="link" href="#member">Try a test card →</a></div>`)}
+          <a class="link" href="#member">Try a test card →</a>${office.lab.accounting?'<p><a class="link" href="#gateway">Review gateway activity →</a></p>':''}</div>`)}
         ${panel('Email and text',`<div class="pad"><strong>Preview only</strong><p>Invoice notices, due reminders and quarterly statements go to the demo outbox. Test delivery preferences in Contacts.</p><a class="link" href="#notices">Manage notices →</a></div>`)}
         ${panel('Diagnostics',`<div class="pad"><p>The demo records errors with the date, page, browser and a masked screen layout. It leaves out text, field values, identifiers and credentials. It keeps the 100 latest reports.</p>
         ${owner?'<a class="link" href="#issues">Review errors →</a>':''}</div>`)}
@@ -253,12 +270,57 @@ function settings({screen,office,esc}) {
         url.searchParams.set('space',place);url.hash='desk';
         location.replace(url.href);
     };
+    if(!owner||space!=='commons')return;
+    const area=document.createElement('section');
+    area.id='demo-roles';
+    area.className='card pad';
+    area.tabIndex=-1;
+    area.innerHTML='<h2>Accounting access</h2><p>Choose which testers can post journal entries, match simulated payments and close demo periods. Live billing access is separate. Changes to a tester’s tools reset this extra permission.</p><p role="status">Checking eligible testers…</p>';
+    screen.append(area);
+    byId('go-roles').onclick=()=>{area.focus();area.scrollIntoView({block:'center'});};
+    const status=area.querySelector('[role=status]');
+    try {
+        const team=(await read('lab/team')).filter(a=>typeof a.name==='string');
+        if(!current())return;
+        status.textContent=team.length?'':'Give a tester Shul office demo access in People & access first.';
+        for(const person of team){
+            const row=document.createElement('div');
+            row.className='line pad';
+            const name=person.name;
+            row.innerHTML='<strong></strong><button type="button" role="switch"></button>';
+            const button=row.querySelector('button');
+            function render(){
+                row.querySelector('strong').textContent=name+(person.operator?' · #'+person.operator:'');
+                button.setAttribute('aria-checked',String(person.enabled));
+                button.setAttribute('aria-label','Accounting access for '+name);
+                button.textContent=person.enabled?'Accounting on':'Accounting off';
+                button.classList.toggle('primary',person.enabled);
+            }
+            button.onclick=async()=>{
+                if(button.disabled)return;
+                const {id,accessRevision,revision,enabled}=person;
+                if(!confirm((enabled?'Remove':'Grant')+' demo accounting access for '+name+'?'))return;
+                button.disabled=true;
+                try {
+                    const updated=await post('lab/team',{id,accessRevision,revision,enabled:!enabled});
+                    if(!current())return;
+                    Object.assign(person,updated);
+                    render();
+                    status.textContent='Saved. The tester can refresh their demo to see the change.';
+                    button.disabled=false;
+                } catch(error) {
+                    status.textContent=error.message+' Reopen Settings to check this permission.';
+                }
+            };
+            render();area.append(row);
+        }
+    }catch{status.textContent='The tester list could not load. Reopen Settings to retry.';}
 }
 async function activity({screen,office,esc,day,read,current}){
     const events=await read('lab/log');
     if(!current())return;
     screen.innerHTML=`<div class="title"><h1>Activity log</h1><p>${esc(office.lab.title)} · Most recent 150 actions</p></div>
         <div class="card lab-table-wrap"><table class="lab-table"><thead><tr><th>Recorded</th><th>Demo date</th><th>Role</th><th>Action</th><th>Details</th></tr></thead><tbody>
-        ${events.map(e=>`<tr><td>${esc(new Date(e.recorded).toLocaleString())}</td><td>${day(e.day)}</td><td>${esc(e.actor)}</td><td>${esc(e.action.replace(/([a-z])([A-Z])/g,'$1 $2'))}</td><td>${esc(e.summary)}</td></tr>`).join('')}
+        ${events.map(e=>`<tr><td>${esc(new Date(e.recorded).toLocaleString())}</td><td>${day(e.day)}</td><td>${esc(e.actor)}${e.operator?' #'+e.operator:''}</td><td>${esc(e.action.replace(/([a-z])([A-Z])/g,'$1 $2'))}</td><td>${esc(e.summary)}</td></tr>`).join('')}
         </tbody></table></div>`;
 }
