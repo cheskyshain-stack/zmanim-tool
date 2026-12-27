@@ -133,7 +133,7 @@ jobs:
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
             const info=response.ok?await response.clone().json():null;
             const probe=await fetch(endpoint+'/api/info?billing-release='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
-            if(probe.ok && (await probe.json()).billingReady===true && info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
+            if(probe.ok && (await probe.json()).billingGroups===true && info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -151,7 +151,7 @@ jobs:
           assert.equal(info.accountPermissions,true);
           assert.equal(info.accountEmailChecks,1);
           const billing=await fetch(endpoint+'/api/info?billing-release='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
-          assert.deepEqual(await billing.json(),{billingReady:true});
+          assert.deepEqual(await billing.json(),{billingReady:true,billingGroups:true});
           await requireMailDomain('gmail.com');
           await assert.rejects(()=>requireMailDomain('account-email-check.invalid'),error=>error.status===400);
           console.log('Verified free mail-domain lookups without creating accounts or sending emails.');

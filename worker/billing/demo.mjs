@@ -8,12 +8,13 @@ import { seedSamples } from './samples.mjs';
 const assets=new Map([
     ['/', ['console/index.html','text/html']],
     ['/bulk.js', ['console/bulk.js','text/javascript']],
+    ['/groups.js', ['console/groups.js','text/javascript']],
     ['/transport.js', ['console/transport.js','text/javascript']],
     ['/app.js', ['console/app.js','text/javascript']],
     ['/style.css', ['console/style.css','text/css']],
     ['/calendar.mjs', ['calendar.mjs','text/javascript']],
 ]);
-const demoCommands = new Set(['importHouseholds','bulkSchedule','household','invoice','payment','split','credit','apply','unapply',
+const demoCommands = new Set(['importHouseholds','bulkSchedule','groupChange','createGroup','household','invoice','payment','split','credit','apply','unapply',
     'refund','void','voidPayment','return','cancelCredit','schedule','pause','stop','run','hold','writeOff','reconcile']);
 
 async function input(req) {

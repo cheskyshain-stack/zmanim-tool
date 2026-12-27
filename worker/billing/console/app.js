@@ -1,4 +1,5 @@
 import { request, isSite, canManage } from './transport.js';
+import { mountGroups } from './groups.js';
 import { mountBulk } from "./bulk.js";
 import { addDays, previewSchedule } from "./calendar.mjs";
 
@@ -41,14 +42,16 @@ async function read(path) {
     return result.json();
 }
 
-async function load(message = '') {
+async function load(message = '', month = '') {
     if (!main.isConnected) return;
     const id = ++requestId;
     const route = location.hash;
     const accountId = route.match(/^#household\/([1-9]\d*)$/)?.[1];
     const schedules = route === '#schedules';
     const funds = route === '#funds';
-    const bulk = route === '#group' || route === '#import';
+    const saved = route.match(/^#groups(?:\/([1-9]\d*|new))?$/);
+    const named = saved?.[1] === 'new';
+    const bulk = named || route === '#group' || route === '#import';
     modal.close();
     byId('status').textContent = message;
     byId('screen').inert = true;
@@ -60,11 +63,19 @@ async function load(message = '') {
         office = data;
         household = accountId ? detail : null;
         byId('nav-funds').setAttribute('aria-current', funds ? 'page' : 'false');
-        byId('nav-accounts').setAttribute('aria-current', schedules || funds ? 'false' : 'page');
+        byId('nav-groups').setAttribute('aria-current', saved ? 'page' : 'false');
+        byId('nav-accounts').setAttribute('aria-current', schedules || funds || saved ? 'false' : 'page');
         byId('nav-schedules').setAttribute('aria-current', schedules ? 'page' : 'false');
+        if (saved && !named) {
+            mountGroups({
+                screen:byId('screen'), office, groupId:Number(saved[1]), esc, day, usd, option,
+                month, refresh:value => load('',value),
+            });
+            return;
+        }
         if (bulk) {
             mountBulk({
-                screen:byId('screen'), office, importing:route === '#import',
+                screen:byId('screen'), office, named, importing:route === '#import',
                 selected:imported, esc, day, usd, cents, option, isSite,
                 billImported(ids) {
                     imported = ids;
@@ -124,7 +135,10 @@ function totals({open, overdue, available}) {
     </div>`;
 }
 
-const groupLink = '<a class="action group-link" href="#group">Bill a group</a>';
+const groupLink = `<div class="group-links">
+    <a class="action group-link" href="#groups">Billing groups</a>
+    <a class="action group-link" href="#group">Batch schedules</a>
+</div>`;
 
 function overview() {
     const rows = office.households;
@@ -295,12 +309,17 @@ function accountPage() {
 
 function scheduleRow(s, family) {
     const finished = s.stopped || s.nextIndex >= s.occurrences;
+    const offset = s.firstSlot ?? 0;
+    const group = s.groupId && office.groups?.find(g => g.id === s.groupId);
     return `<div class="schedule">
         ${household || !family ? '' : `<a class="link" href="#household/${family.id}">${esc(family.name)} ›</a>`}
         <div class="line"><b>${esc(s.description)}</b><b>${usd(s.amount)}</b></div>
         <small>${fundName(s.fund)} · ${esc(frequencies[s.frequency])}</small>
-        <small>${s.nextIndex} of ${s.occurrences} issued · ${s.stopped ? 'Stopped' : finished ? 'Complete' : s.paused ? 'Paused' : 'Active'}</small>
-        ${finished ? '' : `<div class="line">
+        <small>${s.nextIndex - offset} of ${s.occurrences - offset} issued · ${s.stopped ? 'Stopped' : finished ? 'Complete' : s.paused ? 'Paused' : 'Active'}</small>
+        ${s.groupId ? `<div class="line">
+            <a class="link" href="#groups/${s.groupId}">${esc(group?.name || 'Billing group')} ›</a>
+            ${finished ? '' : `<span>Next bill · ${day(s.upcoming[0].date)}</span>`}
+        </div>` : finished ? '' : `<div class="line">
             <span>Next bill · ${day(s.upcoming[0].date)}</span>
             <div class="actions">
                 ${button('pause',s.paused ? 'Resume' : 'Pause',s.id,'link')}

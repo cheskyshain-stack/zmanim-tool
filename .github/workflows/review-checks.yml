@@ -86,6 +86,7 @@ jobs:
           node tests/tools-stale-drafts.cjs
           node tests/account-permissions-browser.cjs
           node tests/billing-browser.cjs
+          node tests/billing-groups-browser.cjs
           CHROME_PATH="$CHROME_BIN" node tests/billing-office.cjs
           node tests/phone-book-browser.cjs
           node tests/home-tools.cjs

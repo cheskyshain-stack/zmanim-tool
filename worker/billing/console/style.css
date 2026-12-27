@@ -319,3 +319,72 @@ fieldset small, .part small { font-weight: 400; }
 #household-count, #schedule-count { margin-top: 9px; }
 
 body.checking-access > :not(.cal-dialog) { visibility: hidden; }
+
+/* Date-specific billing group rosters */
+.group-links { display: flex; gap: 8px; }
+.group-links > a + a { background: white; color: var(--blue); border-color: #cfd5d8; }
+.group-links > a + a:hover { background: #f6f8fa; }
+.group-filter { display: block; margin-bottom: 12px; }
+.groups-help { margin-top: 20px; }
+.inline-link { text-decoration: underline; text-underline-offset: 3px; color: var(--blue); font-weight: bold; }
+.cycle-board {
+    display: flex; gap: 32px; align-items: center; border-top: 3px solid var(--gold);
+}
+.cycle-selector { flex: none; }
+.cycle-selector label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 6px; }
+.cycle-selector .line { gap: 7px; }
+.cycle-selector button { flex: none; width: 44px; padding: 0; font: 25px/1 var(--serif); }
+.cycle-selector select { font-weight: 600; min-width: 172px; }
+.cycle-numbers { flex: 1; display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+.cycle-numbers > div { border-left: 1px solid var(--line); padding-left: 24px; }
+.cycle-numbers strong { font: bold 26px/1.2 var(--serif); }
+.members > .line { flex-wrap: wrap; }
+#member-search { margin-block: 14px 10px; }
+#member-list { max-height: max(50vh, 336px); }
+#member-list .row { padding: 10px 13px; }
+#member-list .right { color: var(--muted); font-size: 14px; }
+#roster-diff details { margin-top: 4px; }
+#roster-diff .review-list { margin-left: 14px; }
+.change-impact { margin: 16px 0; padding: 14px; border-radius: 10px; background: var(--paper); }
+.change-impact p { margin-top: 5px; }
+#group-change #estimate { margin-top: 20px; padding: 14px 0; border-top: 1px solid var(--line); font-weight: 600; }
+#group-change #review { width: 100%; }
+@media (max-width: 1100px) {
+    .mast { gap: 14px; }
+    nav a { padding-inline: 7px; }
+    .title:has(.group-links) { flex-wrap: wrap; }
+}
+@media (max-width: 875px) {
+    .mast { flex-wrap: wrap; padding: 13px 0 7px; gap: 7px; }
+    nav { order: 3; flex-basis: 100%; justify-content: space-between; }
+    .cycle-board { gap: 16px; }
+    .cycle-numbers > div { padding-left: 12px; }
+    .cycle-numbers strong { font-size: 21px; }
+}
+@media (max-width: 740px) {
+    .group-links { flex: 1 0 100%; }
+    .title .actions .group-links .group-link { flex: 1 0 auto; }
+    #new-group { width: 100%; }
+    .cycle-board { display: block; }
+    .cycle-selector select { min-width: 0; }
+    .cycle-numbers { margin-top: 16px; gap: 7px; }
+    .cycle-numbers > div:first-child { padding-left: 0; border-left: none; }
+    .cycle-numbers strong { font-size: clamp(18px, 4.9vw, 21px); }
+    .cycle-numbers small { font-size: 13px; }
+    .members { margin-top: 14px; }
+    #membership-actions { width: 100%; gap: 6px; }
+    #membership-actions button { flex: auto; padding-inline: 7px; }
+    .members > .line { gap: 12px; }
+}
+@media (max-width: 420px) {
+    nav a[download] { font-size: 0; gap: 0; min-width: 34px; justify-content: center; }
+    nav a { padding-inline: 4px; }
+}
+@media (max-width: 372px) {
+    #membership-actions button { font-size: 14px; padding-inline: 5px; }
+    .group-links .group-link { font-size: 14px; }
+}
+@media print {
+    #member-search, .group-filter, .groups-help { display: none; }
+    #member-list { max-height: none; }
+}

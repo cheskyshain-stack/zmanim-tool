@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { bulkFields, previewBulk, commitBulk } from './bulk.mjs';
+import { billingGroups } from './groups.mjs';
 import { BillingError, allowed, check, date, fields, funds, integer } from './policy.mjs';
 import { newYorkDay } from './calendar.mjs';
 import { operations, elevated, post, schedules } from './posting.mjs';
@@ -124,6 +125,7 @@ export function ledgerFor(db, {transaction, snapshot, clock=()=>new Date()}) {
             const households=db.prepare('SELECT id,name FROM households ORDER BY name COLLATE NOCASE,id').all()
                 .map(h=>({...h,...totals(summarize(accounts.get(h.id) || [],day))}));
             return { today, asOf:day, funds, households, schedules:asOf===undefined?schedules(db):[],
+                groups:asOf===undefined?billingGroups(db,today):[],
                 closedThrough:db.prepare('SELECT MAX(through) AS day FROM periods').get().day };
         });
     }

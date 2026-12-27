@@ -6,9 +6,21 @@ The staff tool and the local demo use the same receivables ledger, scheduling ru
 
 1. In **My tools → People & access**, the owner can switch on **Billing & balances** for a staff login or a new invitation. The owner has access automatically. No existing calendar, phone book, seating or general login implies financial access.
 2. Open **My tools → Billing & balances**. Use **Add many** to paste one column of household names without a heading. Review repeated or existing names. The import creates only new zero-balance accounts. It never associates people with site logins or reads the phone book. Distinguish households that share a name before billing.
-3. Choose **Bill a group**. Select everyone, select the current search results, or tick individual households. Check **Selected** and **Unselected**. A batch can include 1–1,000 households. Each gets its own schedule. The membership preset starts at 12 monthly invoices. For another yearly item choose **Annual charge** and give it a specific description such as “High Holiday seats”. Its default is three yearly invoices. Both counts are editable up to 600. Quarterly and single invoices are also supported. Schedules end after their selected count.
+3. Choose **Groups → New group** and give it a unique name. Select everyone, select the current search results, or tick individual households. Check **Selected** and **Unselected**. A batch can include 1–1,000 households. Each gets its own schedule. The membership preset starts at 12 monthly invoices. For another yearly item choose **Annual charge** and give it a specific description such as “High Holiday seats”. Its default is three yearly invoices. Both counts are editable up to 600. Quarterly and single invoices are also supported. Schedules end after their selected count.
 4. Choose the fund, price per household, first date, frequency, invoice count and payment terms. **Review billing** shows the included and skipped households, dates, per-cycle total, full scheduled amount and amount to issue today. Confirm after checking those figures. A start date of today issues each first bill immediately. A future date creates no balance until that date. No group backdating.
-5. Check **Households** for running balances and **Schedules** for future invoices. A payment must already be confirmed before recording it. Staff can pause and resume individual schedules. Resuming catches up missed dates. The owner can stop future invoices, make corrections and export the journal. Removing billing access takes effect on subsequent requests for the current session as well.
+5. Check **Households** for running balances and **Schedules** for future invoices. A payment must already be confirmed before recording it. Staff can pause and resume individual schedules outside groups. Resuming catches up missed dates. The owner can stop future invoices, make corrections and export the journal. Removing billing access takes effect on subsequent requests for the current session as well.
+
+## Managing saved groups
+
+Each group sets the rate, fund, description and billing dates for one obligation. A household can belong to several groups, such as monthly membership and annual seats. Rates and dates are fixed for the agreed term. To change them, remove the affected households from the old group on the appropriate date and review their new schedule. Existing unnamed schedules remain independent. **Batch schedules** also lets staff create separate schedules by leaving the group name blank.
+
+In **Groups**, open a group and choose its invoice date. Check the roster, changes from the previous bill, scheduled total and due date. Search by name or account number. After all of today's bills are issued, the group opens on the next date. Either the owner or a staff member granted billing access can review and confirm a roster change.
+
+- **Add** starts the household on the chosen bill. Joining a January 31 schedule in February keeps March 31 as the next date. Adding someone for today issues their bill on confirmation.
+- **Skip one bill** omits only this installment. The next scheduled installment resumes automatically if there is one. There is no catch-up for skipped dates. A skip is excluded when it would conflict with a later planned change.
+- **Remove** stops billing from the selected date, including that date. A later planned return in this group is canceled and shown in review. The household can be added again on a future date.
+
+Issued invoices, historical balances and other groups remain unchanged. An overdue invoice from before an effective change still belongs on the account. An unissued installment from before the change can still be issued. Use the existing owner correction process to fix an issued invoice. Verify manual invoices separately before entering them.
 
 The server recalculates every group review inside the write transaction. Changes to eligibility, terms or the New York day require another review. Idempotency keys make the same request safe to retry after an uncertain reply. Overlap checks compare billed periods within the same household and fund, including unissued paused periods and non-void issued invoices. Standard dues descriptions are grouped. Other descriptions use normalized text. Review distinct spellings and any manual bills with unusual service periods separately. A manual invoice with no clear term covers its issue month for this check.
 
@@ -29,6 +41,7 @@ python3 build-offline.py
 node --test tests/billing.mjs tests/account-access.mjs
 node tests/billing-service.cjs
 node tests/billing-browser.cjs
+node tests/billing-groups-browser.cjs
 node tests/account-permissions-browser.cjs
 worker/calendar/node_modules/.bin/wrangler deploy --dry-run --config worker/calendar/wrangler.jsonc
 ```
@@ -51,7 +64,7 @@ Open the printed loopback address in a browser on the same computer. Stop with C
 
 ## Standalone Node library
 
-For offline testing or a separate service, use a dedicated process with a durable local filesystem. Never run the Node demo as the website backend. Before opening an existing v1 file, keep a private backup. The first open upgrades v1 to v2 atomically, preserving the existing IDs, entries and commands.
+For offline testing or a separate service, use a dedicated process with a durable local filesystem. Never run the Node demo as the website backend. Keep a private backup before migrating. First open upgrades v1 or v2 to v3 atomically, preserving existing IDs, entries, schedules and commands. The v3 migration adds group tables and a view. After creating groups, use a group-aware scheduler for every run. An older scheduler cannot enforce group start and end dates.
 
 - `openLedger()` creates a temporary database. Create a private file exactly once with `openLedger({path,create:true})`. Reopen with `openLedger({path})`. An existing file is never replaced. Keep all files, temporary staging files and exports outside a web root, repository or shared filesystem. Use a service-owned private directory and encrypted volume. On Unix the database must have mode 600 or stricter.
 - The host must supply a **trusted** actor on each call. Map a verified, non-recycled account ID to one role server-side and recheck access on each request. Never construct an actor from submitted command fields. The library enforces permissions but does not implement identity verification or a web session.

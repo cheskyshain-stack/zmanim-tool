@@ -5,3 +5,4 @@ import '../worker/billing/test/engine.test.mjs';
 import '../worker/billing/test/workflows.test.mjs';
 import '../worker/billing/test/demo.test.mjs';
 import '../worker/billing/test/bulk.test.mjs';
+import '../worker/billing/test/groups.test.mjs';

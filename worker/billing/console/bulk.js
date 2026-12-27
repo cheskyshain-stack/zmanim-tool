@@ -1,15 +1,15 @@
 import { previewSchedule } from './calendar.mjs';
 import { request } from './transport.js';
 
-const count = (n, noun) => n.toLocaleString('en-US') + ' ' + noun + (n === 1 ? '' : noun === 'match' ? 'es' : 's');
-const frequency = {monthly:'Monthly', quarterly:'Quarterly', yearly:'Yearly'};
+export const count = (n, noun) => n.toLocaleString('en-US') + ' ' + noun + (n === 1 ? '' : noun === 'match' ? 'es' : 's');
+export const frequency = {monthly:'Monthly', quarterly:'Quarterly', yearly:'Yearly'};
 const presets = {
     monthly:{description:'Membership dues', frequency:'monthly', occurrences:12},
     annual:{description:'', frequency:'yearly', occurrences:3},
     custom:{description:'', frequency:'yearly', occurrences:1},
 };
 
-function chooseHouseholds(form, households, ids, esc, update) {
+export function chooseHouseholds(form, households, ids, esc, update) {
     const search = form.querySelector('#group-search');
     const list = form.querySelector('#choices');
     const select = form.querySelector('#group-select');
@@ -21,7 +21,7 @@ function chooseHouseholds(form, households, ids, esc, update) {
     }));
     let visible = rows;
     if (ids.size) scope.value = 'selected';
-    form.querySelector('#skip-list').onclick = () => form.elements.preset.focus();
+    form.querySelector('#skip-list').onclick = () => form.querySelector('#plan input, #review').focus();
 
     function summarize() {
         const selectedVisible = visible.filter(h => ids.has(h.id)).length;
@@ -75,9 +75,8 @@ function chooseHouseholds(form, households, ids, esc, update) {
     render();
 }
 
-function groupFields(office, option) {
-    return `<div class="group-grid">
-        <section class="card pad">
+export function picker() {
+    return `<section class="card pad">
             <h2>Choose households</h2>
             <div class="filters">
                 <input id="group-search" type="search" placeholder="Name or account #" aria-label="Find households" autocomplete="off">
@@ -91,13 +90,22 @@ function groupFields(office, option) {
                 <button type="button" class="link" id="group-select"></button>
                 <button type="button" class="link" id="group-clear">Clear all</button>
             </div>
-            <button type="button" class="link" id="skip-list">Skip to bill settings</button>
+            <button type="button" class="link" id="skip-list">Skip household list</button>
             <div id="choices" class="roster" role="group" aria-label="Select households"></div>
             <strong id="group-count" role="status"></strong>
-        </section>
+        </section>`;
+}
+
+function groupFields(office, option, named) {
+    return `<div class="group-grid">
+        ${picker()}
         <section class="card pad">
             <h2>Set the bill</h2>
             <fieldset id="plan">
+                <label>Group name${named ? '' : ' (optional)'}
+                    <input name="groupName" placeholder="e.g. Monthly members" maxlength="80" autocomplete="off" ${named ? 'required' : ''}>
+                </label>
+                ${named ? '' : '<small>Name the group to manage future members together. Leave blank for separate schedules.</small>'}
                 <label>Start with
                     <select name="preset">
                         <option value="monthly">Monthly membership</option>
@@ -144,24 +152,26 @@ function importFields(isSite) {
     </section>`;
 }
 
-export function mountBulk({screen, office, importing, selected, esc, day, usd, cents, option, isSite, billImported}) {
+export function mountBulk({screen, office, named, importing, selected, esc, day, usd, cents, option, isSite, billImported}) {
     const requested = new Set(selected);
     const ids = new Set(office.households.filter(h => requested.has(h.id)).map(h => h.id));
     if (!importing && !office.households.length) {
-        screen.innerHTML = `<h1>Bill a group</h1><p>Add households before scheduling bills.</p>
+        screen.innerHTML = `<h1>${named ? 'New billing group' : 'Batch schedules'}</h1><p>Add households before scheduling bills.</p>
             <a class="link" href="#import">Add households →</a>`;
         return;
     }
     screen.innerHTML = `<div class="bulk">
         <form id="bulk-setup">
-            <div class="line toolbar"><a href="#accounts" class="back">‹ All households</a>
+            <div class="line toolbar">${named ? '<a href="#groups" class="back">‹ Billing groups</a>' :
+                '<a href="#accounts" class="back">‹ All households</a>'}
                 ${importing ? '' : '<a href="#import" class="link">Add many households →</a>'}</div>
             <div class="title">
-                <h1>${importing ? 'Add households' : 'Bill a group'}</h1>
+                <h1>${importing ? 'Add households' : named ? 'New billing group' : 'Batch schedules'}</h1>
                 <p>${importing ? 'Review the list before creating accounts.' :
-                    'Create one schedule per household. You’ll review the list before any bills are issued.'}</p>
+                    named ? 'Set the dates and price once. Add, remove or skip households for future bills.' :
+                    'Create separate schedules for several households. To change who gets billed in an existing group, open <a class="inline-link" href="#groups">Billing groups</a>.'}</p>
             </div>
-            ${importing ? importFields(isSite) : groupFields(office,option)}
+            ${importing ? importFields(isSite) : groupFields(office,option,named)}
             <div class="summary-bar">
                 <div id="estimate"></div>
                 <button type="submit" class="primary" id="review">${importing ? 'Review names' : 'Review billing'} →</button>
@@ -234,45 +244,14 @@ export function mountBulk({screen, office, importing, selected, esc, day, usd, c
             }
             return {type:'importHouseholds',names:list};
         }
-        return {type:'bulkSchedule',householdIds:[...ids].sort((a,b)=>a-b),
+        const name = val('groupName');
+        if (named && !name) throw new Error('Enter a group name.');
+        const action = name ? {type:'createGroup', name} : {type:'bulkSchedule'};
+        return {...action,householdIds:[...ids].sort((a,b)=>a-b),
             description:val('description'),fund:val('fund'),amount:cents(val('amount')),...plan()};
     }
 
-    setup.onsubmit = async e => {
-        e.preventDefault();
-        if (get('review').disabled) return;
-        get('setup-error').textContent = '';
-        setup.inert = true;
-        get('review').disabled = true;
-        get('review').textContent = 'Checking…';
-        try {
-            const draft = body();
-            const result = await send('preview',draft);
-            if (!root.isConnected) return;
-            if (!result.ok) throw new Error(result.error);
-            showReview(draft,result.data);
-            setup.hidden = true;
-            review.hidden = false;
-            review.focus({preventScroll:true});
-            window.scrollTo(0,0);
-        } catch (error) {
-            get('setup-error').textContent = error.message || 'Couldn’t prepare the review. Try again.';
-        } finally {
-            setup.inert = false;
-            get('review').disabled = false;
-            get('review').textContent = importing ? 'Review names →' : 'Review billing →';
-        }
-    };
-
-
-    function reviewList(entries, title, open) {
-        if (!entries.length) return '';
-        return `<details class="review-list" ${open ? 'open' : ''}>
-            <summary>${title} (${entries.length})</summary>
-            <ul class="roster" aria-label="${title}" tabindex="0">${entries.map(h =>
-                `<li>${esc(h.name)}${h.id ? ' · #' + h.id : ''}${h.reason ? `<small>${esc(h.reason)}</small>` : ''}</li>`
-            ).join('')}</ul></details>`;
-    }
+    bindReview({root,setup,review,body,showReview});
 
     function reviewAmounts(draft, data) {
         const fund = office.funds.find(f=>f.id === draft.fund);
@@ -298,18 +277,19 @@ export function mountBulk({screen, office, importing, selected, esc, day, usd, c
 
     function showReview(draft, data) {
         const n = data.eligible.length;
-        const confirm = importing ? 'Add ' + count(n,'household') : 'Create ' + count(n,'schedule');
+        const confirm = importing ? 'Add ' + count(n,'household') :
+            draft.name ? 'Create group for ' + count(n,'household') : 'Create ' + count(n,'schedule');
         const approve = importing ? 'I reviewed the new household names.' :
             'I reviewed the households, amounts and dates.';
         const heading = importing ? 'Review households' : 'Review billing';
         review.innerHTML = `<button class="back link" id="revise">‹ Edit ${importing ? 'names' : 'selection and bill'}</button>
-            <div class="title"><h1>${heading}</h1><p>No changes have been made.</p></div>
+            <div class="title"><h1>${heading}</h1><p>${draft.name ? 'New group · ' + esc(draft.name) + ' · ' : ''}No changes have been made.</p></div>
             <div class="group-grid">
                 <section class="card pad">
                     <h2>${count(n,'household')} included</h2>
                     <p>${data.skipped.length ? `${data.skipped.length} skipped to prevent duplicates.` : 'No duplicates found.'}</p>
-                    ${reviewList(data.skipped,'Skipped',true)}
-                    ${reviewList(data.eligible,'Included',!data.skipped.length)}
+                    ${reviewList(data.skipped,'Skipped',true,esc)}
+                    ${reviewList(data.eligible,'Included',!data.skipped.length,esc)}
                 </section>
                 <section class="card pad">
                     ${n ? importing ? '<h2>New accounts</h2><p>Each new household starts with a zero balance. No invoices will be issued.</p>' :
@@ -321,50 +301,12 @@ export function mountBulk({screen, office, importing, selected, esc, day, usd, c
                     </form>` : ''}
                 </section>
             </div>`;
-        get('revise').onclick = () => {
-            review.hidden = true;
-            setup.hidden = false;
-            (importing ? setup.elements.names : get('group-search')).focus({preventScroll:true});
-            window.scrollTo(0,0);
-        };
-        if (!n) return;
-        const submit = get('commit');
-        const revise = get('revise');
-        const checkbox = review.querySelector('input');
-        checkbox.onchange = () => { submit.disabled = !checkbox.checked; };
-        const command = {...draft,key:crypto.randomUUID(),review:data.review};
-        get('approve').onsubmit = async e => {
-            e.preventDefault();
-            if (submit.disabled || !checkbox.checked) return;
-            submit.disabled = revise.disabled = checkbox.disabled = true;
-            submit.textContent = 'Saving…';
-            get('commit-error').textContent = '';
-            try {
-                const result = await send('commands',command);
-                if (!root.isConnected) return;
-                if (!result.ok) {
-                    get('commit-error').textContent = result.error;
-                    revise.disabled = false;
-                    submit.disabled = false;
-                    submit.textContent = 'Return to edit';
-                    submit.type = 'button';
-                    submit.onclick = revise.onclick;
-                    return;
-                }
-                completed(result.data,data);
-            } catch {
-                // A reply can be lost after the server posts. Preserve both the
-                // original preview and idempotency key when offering a retry.
-                get('commit-error').textContent = 'Save unconfirmed. Retry this same request or check the accounts before starting again.';
-                submit.textContent = 'Retry same request';
-                submit.disabled = false;
-            }
-        };
+        bindApproval({root,setup,review,draft,data,completed,focus:importing ? setup.elements.names : get('group-search')});
     }
 
     function completed(result, preview) {
         const title = importing ? count(result.created,'household') + ' added' :
-            count(result.created,'schedule') + ' created';
+            result.groupId ? 'Group created for ' + count(result.created,'household') : count(result.created,'schedule') + ' created';
         const summary = importing ? 'You can start a bill with just these new households selected.' :
             result.generated ? count(result.generated,'invoice') + ' issued for ' + usd(preview.now) +
                 ' in total, due ' + day(preview.upcoming[0].due) + '.' :
@@ -375,6 +317,7 @@ export function mountBulk({screen, office, importing, selected, esc, day, usd, c
             ${preview.skipped.length ? `<small>${preview.skipped.length} skipped. Existing records are unchanged.</small>` : ''}
             <div class="actions">
                 ${importing ? '<button class="primary" id="bill-imported">Bill these households</button>' :
+                    result.groupId ? `<a class="action primary" id="view-group" href="#groups/${result.groupId}">View group</a>` :
                     '<a class="action primary" href="#schedules">View schedules</a>'}
                 <a href="#accounts" class="link">All households →</a>
             </div>
@@ -383,6 +326,88 @@ export function mountBulk({screen, office, importing, selected, esc, day, usd, c
         root.querySelector('section').focus({preventScroll:true});
         window.scrollTo(0,0);
     }
+}
+
+export function reviewList(entries, title, open, esc) {
+    if (!entries.length) return '';
+    return `<details class="review-list" ${open ? 'open' : ''}>
+        <summary>${title} (${entries.length})</summary>
+        <ul class="roster" aria-label="${title}" tabindex="0">${entries.map(h =>
+            `<li>${esc(h.name)}${h.id ? ' · #' + h.id : ''}${h.reason ? `<small>${esc(h.reason)}</small>` : ''}</li>`
+        ).join('')}</ul></details>`;
+}
+
+export function bindReview({root,setup,review,body,showReview}) {
+    const get = id => root.querySelector('#'+id);
+    const caption = get('review').textContent;
+    setup.onsubmit = async e => {
+        e.preventDefault();
+        if (get('review').disabled) return;
+        get('setup-error').textContent = '';
+        setup.inert = true;
+        get('review').disabled = true;
+        get('review').textContent = 'Checking…';
+        try {
+            const draft = body();
+            const result = await send('preview',draft);
+            if (!root.isConnected) return;
+            if (!result.ok) throw new Error(result.error);
+            showReview(draft,result.data);
+            setup.hidden = true;
+            review.hidden = false;
+            review.focus({preventScroll:true});
+            window.scrollTo(0,0);
+        } catch (error) {
+            get('setup-error').textContent = error.message || 'Couldn’t prepare the review. Try again.';
+        } finally {
+            setup.inert = false;
+            get('review').disabled = false;
+            get('review').textContent = caption;
+        }
+    };
+}
+
+export function bindApproval({root,setup,review,draft,data,completed,focus}) {
+    const get = id => root.querySelector('#'+id);
+    get('revise').onclick = () => {
+        review.hidden = true;
+        setup.hidden = false;
+        focus.focus({preventScroll:true});
+        window.scrollTo(0,0);
+    };
+    if (!data.eligible.length) return;
+    const submit = get('commit');
+    const revise = get('revise');
+    const checkbox = review.querySelector('input');
+    checkbox.onchange = () => { submit.disabled = !checkbox.checked; };
+    const command = {...draft,key:crypto.randomUUID(),review:data.review};
+    get('approve').onsubmit = async e => {
+        e.preventDefault();
+        if (submit.disabled || !checkbox.checked) return;
+        submit.disabled = revise.disabled = checkbox.disabled = true;
+        submit.textContent = 'Saving…';
+        get('commit-error').textContent = '';
+        try {
+            const result = await send('commands',command);
+            if (!root.isConnected) return;
+            if (!result.ok) {
+                get('commit-error').textContent = result.error;
+                revise.disabled = false;
+                submit.disabled = false;
+                submit.textContent = 'Return to edit';
+                submit.type = 'button';
+                submit.onclick = revise.onclick;
+                return;
+            }
+            completed(result.data,data);
+        } catch {
+            // A reply can be lost after the server posts. Preserve both the
+            // original preview and idempotency key when offering a retry.
+            get('commit-error').textContent = 'Save unconfirmed. Retry this same request or check the accounts before starting again.';
+            submit.textContent = 'Retry same request';
+            submit.disabled = false;
+        }
+    };
 }
 
 async function send(path, payload) {
