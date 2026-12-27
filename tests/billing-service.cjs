@@ -1,4 +1,4 @@
-// Two real isolated Workers and fresh SQLite durable objects. No external
+// Isolated Worker with separate bindings and fresh SQLite durable objects. No external
 // network, addresses, accounts, notifications or payment gateways.
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -15,7 +15,7 @@ async function billingFixture(origin) {
     // Test-only clock fixture. Preserve the valid login and exercise the
     // real server's lapsed financial verification without waiting 30 minutes.
     const accountModule={resolveDir:runtime,contents:`
-        export { default } from './worker.js';
+        export { default, HouseholdLedger } from './host.mjs';
         import { CommunityCalendar as AccountService } from './worker.js';
         export class CommunityCalendar extends AccountService {
             async ageVerification(key,minutes) {
@@ -23,16 +23,15 @@ async function billingFixture(origin) {
                 await this.ctx.storage.put(key,{...session,billingVerifiedAt:Date.now()-minutes*60000});
             }
         }`};
-    const bundle=async filename=>(await build({...(filename?{entryPoints:[path.resolve(runtime,filename)]}:{stdin:accountModule}),bundle:true,format:'esm',
+    const bundle=async ()=>(await build({stdin:accountModule,bundle:true,format:'esm',
         platform:'browser',external:['node:crypto','cloudflare:workers'],loader:{'.sql':'text'},write:false})).outputFiles[0].text;
     const shared={compatibilityDate:'2026-10-01',modules:true,outboundService:request=>{const response=accountEmailDnsResponse(request);if(response)return response;throw Error('Unexpected network request.');}};
     const opts={workers:[
         {...shared,name:'accounts',script:await bundle(),bindings:{ALLOWED_ORIGIN:origin,
             BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},
-            durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true}},
-            serviceBindings:{BILLING:'billing'}},
-        {...shared,name:'billing',script:await bundle('../billing/service.mjs'),compatibilityFlags:['nodejs_compat'],
-            durableObjects:{BOOKS:{className:'HouseholdLedger',useSQLite:true}}},
+            compatibilityFlags:['nodejs_compat'],
+            durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true},
+                BOOKS:{className:'HouseholdLedger',useSQLite:true}}},
     ]};
     const backend=new Miniflare(convertV4MiniflareOptions(opts));
     const url=(await backend.ready).origin;
@@ -132,8 +131,8 @@ async function verify() {
         assert.match(await ok('journal.csv',null,owner),/amount_cents/);
         assert.equal((await send('commands',{type:'approval',key:'grant-identity'} ,owner)).status,403);
         assert.equal((await send('commands',{...payload,actor:owner.user})).status,422);
-        const job=await backend.getWorker('billing');
-        assert.equal((await job.fetch('https://billing.invalid/api/billing/office')).status,404);
+        const job=await backend.getWorker('accounts');
+        assert.equal((await job.fetch('https://accounts.invalid/api/billing/office',{headers:{Origin:'http://127.0.0.1:3777'}})).status,401);
         // An individual pending schedule provides a due invoice for the real
         // scheduled handler. Both daily cron passes use the same SQL ledger.
         const extra=await ok('commands',{type:'schedule',householdId:1,description:'Annual locker',

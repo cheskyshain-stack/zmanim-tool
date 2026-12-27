@@ -1,7 +1,7 @@
 // No HTTP routes. Only the account service may call the private RPC method.
 // The scheduled trigger runs after midnight in New York, with a second pass
 // an hour later for recovery. Each invoice has a unique schedule and slot.
-import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers';
+import { DurableObject } from 'cloudflare:workers';
 import schema from './schema.sql';
 import { protectHistory } from './schema.mjs';
 import { ledgerFor } from './ledger.mjs';
@@ -94,18 +94,5 @@ export class HouseholdLedger extends DurableObject {
             }
             return response({error:error.message},error.status);
         }
-    }
-}
-
-export default class BillingService extends WorkerEntrypoint {
-    fetch() { return new Response('Not found',{status:404}); }
-    ready() {
-        return this.env.BOOKS.getByName('lakewood-commons').ready();
-    }
-    billing(actor,method,path,body) {
-        return this.env.BOOKS.getByName('lakewood-commons').dispatch(actor,method,path,body);
-    }
-    async scheduled() {
-        await this.env.BOOKS.getByName('lakewood-commons').issueDue();
     }
 }

@@ -155,7 +155,7 @@ export class CommunityCalendar extends DurableObject {
   }
   async billingRequest(request, user, path) {
     if (!hasAccountPermission(user,'billing')) fail('Billing access is required.',403);
-    if (!this.env.BILLING) fail('Billing is not connected yet.',503);
+    if (!this.env.BOOKS) fail('Billing is not connected yet.',503);
     const method=request.method;
     const sessionKey='session:' + await hash(request.headers.get('Authorization').replace(/^Bearer /,''));
     const session=await this.ctx.storage.get(sessionKey);
@@ -179,7 +179,7 @@ export class CommunityCalendar extends DurableObject {
     // Only this service can attest the acting account. Never forward the
     // bearer token or any client-supplied identity/permission headers.
     const actor={id:user.id,role,verifiedAt:session.billingVerifiedAt || 0};
-    try { return await this.env.BILLING.billing(actor,method,path,body); }
+    try { return await this.env.BOOKS.getByName('lakewood-commons').dispatch(actor,method,path,body); }
     catch { fail('Billing is temporarily unavailable. Check the ledger before retrying.',503); }
   }
   async lectureRequest(request, user, targetPath) {
@@ -678,7 +678,7 @@ export class CommunityCalendar extends DurableObject {
     // Only release checks contact the private ledger. Normal site startup
     // and account actions remain independent of billing availability.
     if (path === '/api/info' && method === 'GET' && url.searchParams.has('billing-release')) {
-      const ready = this.env.BILLING && await this.env.BILLING.ready().catch(() => false);
+      const ready = this.env.BOOKS && await this.env.BOOKS.getByName('lakewood-commons').ready().catch(() => false);
       return json({billingReady: ready === true});
     }
     if (path === '/api/info' && method === 'GET') return json({ accountEmailChecks: 1, phoneBook: true, phoneBookBrowse: true, phoneBookContactRemovalVersion: (await this.ctx.storage.get(PHONE_BOOK_CONTACT_REMOVAL))?.version || 0, phoneBookPhaseVersion: (await this.ctx.storage.get(PHONE_BOOK_PHASE_ASSIGNMENT))?.version || 0, phoneBookSeedReady: !phoneBookSeed || !!await this.ctx.storage.get('phone-book:meta'), ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureArtwork: this.env.LECTURES ? 1 : 0, lectureMovePublication: this.env.LECTURES ? 1 : 0, lectureStatistics: !!this.env.LECTURES, lectureListeners: !!this.env.LECTURES, lectureTrimming: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackAccounts: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
