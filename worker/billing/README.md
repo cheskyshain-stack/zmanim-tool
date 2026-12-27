@@ -14,13 +14,13 @@ The server recalculates every group review inside the write transaction. Changes
 
 ## Website integration
 
-The static build publishes only the console HTML, styles, browser scripts, calendar math and authenticated transport under `dist/billing/`. The page verifies the active session before reading financial data. The existing account worker checks the permission on every request and supplies the verified actor via a private service binding. The billing worker has no public routes. The account service never forwards the session bearer token or password to the ledger. No balances or household records are written to device storage by the app.
+The static build publishes only the console HTML, styles, browser scripts, calendar math and authenticated transport under `dist/billing/`. The page verifies the active session before reading financial data. The existing account worker checks the permission on every request and supplies the verified actor to a dedicated SQLite Durable Object via the BOOKS binding. This ledger has no public routes. The account service never forwards the session bearer token or password to the ledger. No balances or household records are written to device storage by the app.
 
 The previously verified site password must be confirmed again after 30 minutes for billing access, and after five minutes for bulk changes, owner exports and corrections, billing grants or invitations. Verification for granting access never prevents revocation. Sensitive actions remain owner-only even with a fresh staff login. The office checks the current permission periodically while visible and when reopened. Sign-out and tool exit clear its display. The shared login does not provide MFA.
 
-The private worker has two daily passes at 05:15 and 06:15 UTC, both after midnight in New York. The second pass covers a missed attempt. A unique schedule and installment pair prevents repeated runs from issuing the same invoice twice. The scheduler uses the current New York day and catches up missed dates. See `service.mjs`, `ledger.mjs`, `bulk.mjs` and `posting.mjs`.
+The scheduler has two daily passes at 05:15 and 06:15 UTC, both after midnight in New York. The second pass covers a missed attempt. A unique schedule and installment pair prevents repeated runs from issuing the same invoice twice. The scheduler uses the current New York day and catches up missed dates. See `service.mjs`, `ledger.mjs`, `bulk.mjs` and `posting.mjs`.
 
-**Release order after approval.** The calendar workflow runs isolated tests and deploys the private worker in `worker/billing/wrangler.jsonc` before deploying the account service with its BILLING binding. The Pages workflow checks that the account service can reach the private schema before publishing the website. Verify anonymous denial, a limited test grant and removal, an empty ledger, scheduled triggers, monitoring and recovery before entering real data. Never seed the hosted ledger from demo records. Rolling back the website must leave the private storage and transaction history intact. Pause scheduled issuance separately if a rollback requires that. No release is performed by these checks.
+**Release order after approval.** The calendar workflow runs isolated tests and deploys the account service with its private ledger in a separate namespace. Existing calendar and lectures databases are unchanged. The Pages workflow checks that the account service can reach the private schema before publishing the website. Verify anonymous denial, a limited test grant and removal, an empty ledger, scheduled triggers, monitoring and recovery before entering real data. Never seed the hosted ledger from demo records. Rolling back the website must leave the private storage and transaction history intact. Pause scheduled issuance separately if a rollback requires that. No release is performed by these checks.
 
 From the repository root with the existing locked dependencies in `worker/calendar` and `tests` and Playwright browsers installed, run the isolated checks.
 
@@ -30,7 +30,6 @@ node --test tests/billing.mjs tests/account-access.mjs
 node tests/billing-service.cjs
 node tests/billing-browser.cjs
 node tests/account-permissions-browser.cjs
-worker/calendar/node_modules/.bin/wrangler deploy --dry-run --config worker/billing/wrangler.jsonc
 worker/calendar/node_modules/.bin/wrangler deploy --dry-run --config worker/calendar/wrangler.jsonc
 ```
 
