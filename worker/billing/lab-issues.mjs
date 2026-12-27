@@ -10,7 +10,7 @@ export function installIssues(db) {
     ) STRICT`);
 }
 const sections=['desk','manager','invoices','reports','accounts','contacts','household','notices','donations','payments','member',
-    'groups','group','schedules','funds','import','settings','activity','issues','clock','other'];
+    'groups','group','schedules','funds','import','settings','activity','issues','clock','books','gateway','other'];
 const codes=['browser','request','loading','promise','server','test'];
 export function recordIssue(db,input) {
     fields(input,['section','code','browser','online','width','height','blocks','status']);
