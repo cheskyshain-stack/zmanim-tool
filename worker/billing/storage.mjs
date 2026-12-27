@@ -1,4 +1,4 @@
-import { protectHistory } from './schema.mjs';
+import { protectHistory, installGroups, checkGroupSchema } from './schema.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, closeSync, openSync, lstatSync, linkSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -55,9 +55,14 @@ export function openDatabase(path, create) {
                 protectHistory(db,['households','schedules']);
                 db.exec('CREATE INDEX schedule_households ON schedules(householdId,fund); PRAGMA user_version=2');
                 if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Ledger links need review.');
-            } else if (version !== 2 || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='forbid_entries_UPDATE'").get()) {
+            } else if (![2,3].includes(version) || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='forbid_entries_UPDATE'").get()) {
                 throw new Error('Unrecognized ledger schema.');
             }
+            if (version !== 3) {
+                installGroups(db);
+                db.exec('PRAGMA user_version=3');
+            }
+            checkGroupSchema(db);
         }, true);
         if (upgrade) db.exec('PRAGMA foreign_keys=ON');
         return db;

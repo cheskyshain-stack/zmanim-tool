@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import { previewSchedule } from './calendar.mjs';
-import { issueInstallment } from './installment.mjs';
+import { createGroup, enrollmentWriter, reviewGroupChange, commitGroupChange } from './groups.mjs';
 import { BillingError, check, fund, integer, label, money } from './policy.mjs';
 
+const planFields = ['householdIds','fund','description','amount','start','frequency','terms','occurrences'];
 export const bulkFields = {
     importHouseholds: ['names'],
-    bulkSchedule: ['householdIds','fund','description','amount','start','frequency','terms','occurrences'],
+    bulkSchedule: planFields,
+    createGroup: [...planFields,'name'],
+    groupChange: ['groupId','householdIds','action','month'],
 };
 
 function batch(items) {
@@ -79,9 +82,12 @@ function conflicts(db, ids, plan) {
     for (let offset = 0; offset < ids.length; offset += 97) {
         const group = ids.slice(offset, offset + 97);
         const marks = group.map(() => '?').join(',');
-        const plans = db.prepare(`SELECT s.id,s.householdId,s.description,s.frequency,s.start,s.occurrences,
-            COALESCE((SELECT MAX(slot)+1 FROM entries WHERE scheduleId=s.id),0) AS nextIndex
-            FROM schedules s WHERE s.fund=? AND s.householdId IN (${marks})
+        const plans = db.prepare(`SELECT s.id,s.householdId,s.description,s.frequency,s.start,
+            COALESCE(x.endSlot,s.occurrences) AS occurrences,
+            COALESCE((SELECT MAX(slot)+1 FROM entries WHERE scheduleId=s.id),m.firstSlot,0) AS nextIndex
+            FROM schedules s LEFT JOIN group_members m ON m.scheduleId=s.id
+            LEFT JOIN effective_group_exits x ON x.scheduleId=s.id
+            WHERE s.fund=? AND s.householdId IN (${marks})
             AND NOT EXISTS (SELECT 1 FROM stops WHERE scheduleId=s.id) ORDER BY s.id`).all(plan.fund,...group);
         for (const s of plans) {
             if (s.nextIndex >= s.occurrences) continue;
@@ -116,6 +122,13 @@ function schedulePlan(cmd) {
     };
 }
 
+function selection(db, ids) {
+    check(new Set(ids).size === ids.length, 'Select each household only once.');
+    const directory = new Map(db.prepare('SELECT id,name FROM households').all().map(h => [h.id, h.name]));
+    check(ids.every(id => directory.has(id)), 'A selected household is missing. Review the list.', 409);
+    return ids.map(id => ({id, name:directory.get(id)}));
+}
+
 function groupSchedule(db, ids, plan, today) {
     let upcoming;
     try { upcoming = previewSchedule(plan); }
@@ -126,13 +139,10 @@ function groupSchedule(db, ids, plan, today) {
     check(plan.start >= today, 'Group billing must start today or later.');
     const closed = db.prepare('SELECT MAX(through) AS day FROM periods').get().day;
     check(!closed || plan.start > closed, 'The schedule starts in a closed period.', 409);
-    check(new Set(ids).size === ids.length, 'Select each household only once.');
-    const directory = new Map(db.prepare('SELECT id,name FROM households').all().map(h => [h.id, h.name]));
-    check(ids.every(id => directory.has(id)), 'A selected household is missing. Review the list.', 409);
+    const selected = selection(db, ids);
     const blocked = conflicts(db, ids, plan);
     const eligible = [], skipped = [];
-    for (const id of ids) {
-        const name = directory.get(id);
+    for (const {id,name} of selected) {
         if (blocked.has(id)) skipped.push({ id, name, reason: blocked.get(id) });
         else eligible.push({ id, name });
     }
@@ -143,45 +153,59 @@ function groupSchedule(db, ids, plan, today) {
 
 // This digest binds the review to the exact normalized inputs and outcomes.
 // Authorization is enforced by the caller, independently of the digest.
-export function previewBulk(db, cmd, today) {
-    let input, result;
+function prepareBatch(db, cmd, today) {
+    let input, result, context;
     if (cmd.type === 'importHouseholds') {
         const names = Array.from(batch(cmd.names), name => label(name, 100, 'household name'));
         input = { names };
         result = roster(db, names);
     } else {
-        check(cmd.type === 'bulkSchedule', 'Unknown batch operation.');
         const householdIds = Array.from(batch(cmd.householdIds), id => integer(id));
-        const plan = schedulePlan(cmd);
-        input = { householdIds, plan };
-        result = groupSchedule(db, householdIds, plan, today);
+        if (cmd.type === 'groupChange') {
+            input = { householdIds };
+            ({result,context} = reviewGroupChange(db,cmd,selection(db,householdIds),today,conflicts));
+        } else {
+            check(cmd.type === 'bulkSchedule' || cmd.type === 'createGroup', 'Unknown batch operation.');
+            const plan = schedulePlan(cmd);
+            input = { householdIds, plan };
+            if (cmd.type === 'createGroup') {
+                input.name = label(cmd.name,80,'billing group name');
+                const normalized = words(input.name);
+                check(normalized, 'Choose a group name with letters or numbers.');
+                check(!db.prepare('SELECT name FROM billing_groups').all().some(g => words(g.name) === normalized),
+                    'A billing group with this name already exists.',409);
+            }
+            result = groupSchedule(db, householdIds, plan, today);
+        }
     }
     const review = createHash('sha256')
-        .update(JSON.stringify({ type: cmd.type, today, input, result })).digest('hex');
-    return { ...result, review };
+        .update(JSON.stringify({ type: cmd.type, today, input, result, context })).digest('hex');
+    return { preview:{ ...result, review }, input, context };
+}
+
+export function previewBulk(db, cmd, today) {
+    return prepareBatch(db,cmd,today).preview;
 }
 
 // Called inside the same serialized write transaction as the command record.
 // Recalculate eligibility here so two simultaneous reviews cannot double bill.
 export function commitBulk(db, cmd, today) {
-    const { eligible, review, upcoming, now } = previewBulk(db, cmd, today);
+    const { preview, input, context } = prepareBatch(db,cmd,today);
+    const { eligible, review, upcoming, now } = preview;
     check(cmd.review === review, 'The preview changed. Review the list and totals again.', 409);
     check(eligible.length > 0, 'No eligible households to process.', 409);
+    if (cmd.type === 'groupChange') return commitGroupChange(db,cmd.key,preview,context);
     const ids = [];
+    let groupId;
     if (cmd.type === 'importHouseholds') {
         const insert = db.prepare('INSERT INTO households (name,commandKey) VALUES (?,?)');
         for (const { name } of eligible) ids.push(insert.run(name, cmd.key).lastInsertRowid);
     } else {
-        const plan = schedulePlan(cmd);
-        const insert = db.prepare(`INSERT INTO schedules
-            (householdId,fund,description,amount,start,frequency,terms,occurrences,commandKey)
-            VALUES (?,?,?,?,?,?,?,?,?)`);
-        for (const { id: householdId } of eligible) {
-            const id = insert.run(householdId, plan.fund, plan.description, plan.amount, plan.start,
-                plan.frequency, plan.terms, plan.occurrences, cmd.key).lastInsertRowid;
-            ids.push(id);
-            if (now) issueInstallment(db, cmd.key, { ...plan, id, householdId }, upcoming[0]);
-        }
+        if (cmd.type === 'createGroup') groupId = createGroup(db,cmd.key,input.name,input.plan);
+        const enroll = enrollmentWriter(db,cmd.key,input.plan,groupId);
+        for (const {id} of eligible) ids.push(enroll(id,0,now ? upcoming[0] : null));
     }
-    return { created: ids.length, generated: now ? ids.length : 0, ids };
+    const result = { created: ids.length, generated: now ? ids.length : 0, ids };
+    if (groupId) result.groupId = groupId;
+    return result;
 }

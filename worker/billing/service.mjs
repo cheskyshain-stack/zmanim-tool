@@ -3,7 +3,8 @@
 // an hour later for recovery. Each invoice has a unique schedule and slot.
 import { DurableObject } from 'cloudflare:workers';
 import schema from './schema.sql';
-import { protectHistory } from './schema.mjs';
+import { bulkFields } from './bulk.mjs';
+import { protectHistory, installGroups, checkGroupSchema } from './schema.mjs';
 import { ledgerFor } from './ledger.mjs';
 import { BillingError, VerificationRequired, allowed, check } from './policy.mjs';
 
@@ -34,9 +35,14 @@ function database(storage) {
             sql.exec(schema);
             protectHistory(db);
             sql.exec('INSERT INTO billing_schema VALUES (2)');
-        } else if (installed.length!==1 || installed[0].version!==2) {
+        } else if (installed.length!==1 || ![2,3].includes(installed[0].version)) {
             throw Error('Unrecognized billing schema');
         }
+        if (!installed.length || installed[0].version===2) {
+            installGroups(db);
+            sql.exec('UPDATE billing_schema SET version=3 WHERE version=2');
+        }
+        checkGroupSchema(db);
     });
     return db;
 }
@@ -45,7 +51,7 @@ function database(storage) {
 // trigger date, bank credential, database path or household login approval.
 const commands = new Set(['household','invoice','payment','split','credit','apply','unapply',
     'refund','void','voidPayment','return','cancelCredit','schedule','pause','stop',
-    'run','hold','importHouseholds','bulkSchedule']);
+    'run','hold','importHouseholds','bulkSchedule','createGroup','groupChange']);
 const response=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 
 export class HouseholdLedger extends DurableObject {
@@ -55,7 +61,7 @@ export class HouseholdLedger extends DurableObject {
     }
     ready() {
         // Validate the installed schema without reading a single household.
-        return this.ctx.storage.sql.exec('SELECT version FROM billing_schema').one().version === 2;
+        return this.ctx.storage.sql.exec('SELECT version FROM billing_schema').one().version === 3;
     }
     issueDue() {
         return this.ledger.command({role:'scheduler',id:'billing-job'},{type:'run',key:crypto.randomUUID()});
@@ -80,7 +86,7 @@ export class HouseholdLedger extends DurableObject {
                 if(path==='commands') {
                     check(commands.has(body?.type),'This operation is not available on the website.',403);
                     // Confirm identity again before a large change on a remembered login.
-                    if (body.type==='bulkSchedule' || body.type==='importHouseholds') {
+                    if (Object.hasOwn(bulkFields,body.type)) {
                         allowed(actor,['manager','clerk'],new Date());
                     }
                     return response(ledger.command(actor,body));

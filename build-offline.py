@@ -1095,6 +1095,7 @@ def write_billing_console():
         "style.css": source / "console" / "style.css",
         "app.js": source / "console" / "app.js",
         "bulk.js": source / "console" / "bulk.js",
+        "groups.js": source / "console" / "groups.js",
         "calendar.js": source / "calendar.mjs",
         "transport.js": source / "site-transport.js",
     }

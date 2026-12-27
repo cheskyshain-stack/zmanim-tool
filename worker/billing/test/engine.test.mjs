@@ -299,23 +299,25 @@ test('the optional scheduler issues missed bills once and cannot create a new fi
     assert.deepEqual(l.reconciliation(clerk),[]);
 });
 
-test('v1 upgrade retains linked bills, payments, access and history while allowing bulk enrollment',async t=>{
+for (const version of [1,2]) test(`v${version} upgrade retains linked bills, payments, access and history while allowing groups`,async t=>{
     const {readFileSync}=await import('node:fs');
-    const {protectHistory}=await import('../schema.mjs');
+    const {protectHistory,installGroups}=await import('../schema.mjs');
     const {ledgerFor}=await import('../ledger.mjs');
     const {transaction}=await import('../storage.mjs');
     const path=privatePath(t);
     // Reconstruct the two v1 constraints without depending on git or a database fixture.
-    const v1=readFileSync(new URL('../schema.sql',import.meta.url),'utf8')
+    const v2=readFileSync(new URL('../schema.sql',import.meta.url),'utf8');
+    const v1=v2
         .replace(/(CREATE TABLE (?:households|schedules) \([\s\S]*?commandKey TEXT NOT NULL) REFERENCES/g,'$1 UNIQUE REFERENCES')
         .replace(/CREATE INDEX schedule_households [^;]+;/,'');
     writeFileSync(path,'',{mode:0o600});
     const raw=new DatabaseSync(path);
     let statement, history, journal;
     try {
-        raw.exec(v1);
+        raw.exec(version===1 ? v1 : v2);
         protectHistory(raw);
-        raw.exec('PRAGMA user_version=1');
+        installGroups(raw); // Allow current query helpers to seed the legacy fixture.
+        raw.exec('PRAGMA user_version='+version);
         const old=ledgerFor(raw,{clock,transaction});
         let seq=0;
         const add=(type,body)=>old.command(manager,{key:'legacy_update_'+(++seq),type,...body});
@@ -325,11 +327,12 @@ test('v1 upgrade retains linked bills, payments, access and history while allowi
         add('schedule',{...schedule,description:'Seat installments'});
         add('run',{});
         add('approval',{householdId:1,subject:member.id,allowed:true});
-        assert.throws(()=>raw.exec("INSERT INTO households (name,commandKey) SELECT name,commandKey FROM households"),/UNIQUE/);
-        assert.throws(()=>raw.exec("INSERT INTO schedules (householdId,fund,description,amount,start,frequency,terms,occurrences,commandKey) SELECT householdId,fund,description,amount,start,frequency,terms,occurrences,commandKey FROM schedules"),/UNIQUE/);
+        if (version===1) assert.throws(()=>raw.exec("INSERT INTO households (name,commandKey) SELECT name,commandKey FROM households"),/UNIQUE/);
+        if (version===1) assert.throws(()=>raw.exec("INSERT INTO schedules (householdId,fund,description,amount,start,frequency,terms,occurrences,commandKey) SELECT householdId,fund,description,amount,start,frequency,terms,occurrences,commandKey FROM schedules"),/UNIQUE/);
         statement=old.statement(clerk,1);
         history=old.audit(manager);
         journal=old.exportJournal(manager);
+        raw.exec('DROP VIEW effective_group_exits; DROP TABLE group_exits; DROP TABLE group_members; DROP TABLE billing_groups;');
     } finally { raw.close(); }
 
     const upgraded=openLedger({clock,path});
@@ -344,19 +347,30 @@ test('v1 upgrade retains linked bills, payments, access and history while allowi
         const group=commit('group_plans',{type:'bulkSchedule',householdIds,description:'Dues',fund:'bais',
             amount:1800,start:date,frequency:'monthly',occurrences:3,terms:10});
         assert.deepEqual(group,{created:2,generated:2,ids:[2,3]});
+        assert.deepEqual(upgraded.office(manager).groups,[]);
+        commit('named_plans',{type:'createGroup',householdIds,description:'Annual seats',fund:'bais',
+            name:'Seats',amount:3600,start:'2027-01-01',frequency:'yearly',occurrences:3,terms:10});
+        commit('skip_seats',{type:'groupChange',householdIds:[2],action:'skip',groupId:1,month:'2027-01'});
         assert.deepEqual(upgraded.statement(clerk,1),statement);
     } finally { upgraded.close(); }
     const check=new DatabaseSync(path);
     try {
-        assert.equal(check.prepare('PRAGMA user_version').get().user_version,2);
+        assert.equal(check.prepare('PRAGMA user_version').get().user_version,3);
         assert.equal(check.prepare('PRAGMA foreign_key_check').get(),undefined);
         assert.equal(check.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
         assert.throws(()=>check.exec("UPDATE households SET name='Changed'"),/append-only/);
         assert.throws(()=>check.exec('DELETE FROM schedules'),/append-only/);
+        for (const table of ['billing_groups','group_members','group_exits']) {
+            assert.throws(()=>check.exec('DELETE FROM '+table),/append-only/);
+        }
     } finally { check.close(); }
     const reopened=openLedger({clock,path});
     try {
         assert.equal(reopened.report(manager).open,20400);
+        const [seats]=reopened.office(manager).groups;
+        assert.equal(seats.name,'Seats');
+        assert.deepEqual(seats.members.filter(m=>m.nextDate).map(m=>[m.householdId,m.nextDate]),
+            [[2,'2028-01-01'],[3,'2027-01-01']]);
         assert.equal(reopened.command(manager,{type:'run',key:'repeat_run'}).generated,0);
     } finally { reopened.close(); }
 });

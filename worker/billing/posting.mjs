@@ -46,12 +46,22 @@ export const elevated = new Set(['refund','return','voidPayment','cancelCredit',
 
 export function schedules(db, householdId = null) {
     const rows = db.prepare(`SELECT s.id, s.householdId, s.fund, s.description, s.amount, s.start,
-        s.frequency, s.terms, s.occurrences,
-        COALESCE((SELECT MAX(slot)+1 FROM entries WHERE scheduleId=s.id),0) AS nextIndex,
+        s.frequency, s.terms, COALESCE(x.endSlot,s.occurrences) AS occurrences,
+        m.groupId, COALESCE(m.firstSlot,0) AS firstSlot,
+        COALESCE((SELECT MAX(slot)+1 FROM entries WHERE scheduleId=s.id),m.firstSlot,0) AS nextIndex,
         EXISTS(SELECT 1 FROM stops WHERE scheduleId=s.id) AS stopped,
         COALESCE((SELECT paused FROM pauses WHERE scheduleId=s.id ORDER BY id DESC LIMIT 1),0) AS paused
-        FROM schedules s WHERE ? IS NULL OR s.householdId=? ORDER BY s.id`).all(householdId,householdId);
-    return rows.map(s => ({...s,stopped:Boolean(s.stopped),paused:Boolean(s.paused) && !s.stopped,upcoming:s.stopped?[]:previewSchedule(s)}));
+        FROM schedules s LEFT JOIN group_members m ON m.scheduleId=s.id
+        LEFT JOIN effective_group_exits x ON x.scheduleId=s.id
+        WHERE (? IS NULL OR s.householdId=?) AND (x.endSlot IS NULL OR x.endSlot>m.firstSlot)
+        ORDER BY s.id`).all(householdId,householdId);
+    // A canceled enrollment that had no bills remains in the group history.
+    // Standalone schedules keep the same response as before groups were added.
+    return rows.map(({groupId,firstSlot,...s}) => ({
+        ...s,...(groupId ? {groupId,firstSlot} : {}),
+        stopped:Boolean(s.stopped),paused:Boolean(s.paused) && !s.stopped,
+        upcoming:s.stopped || s.nextIndex >= s.occurrences ? [] : previewSchedule(s),
+    }));
 }
 
 function list(items, max = 100, min = 1) {
@@ -226,6 +236,8 @@ export function post(db, cmd, today) {
         case 'stop':
         case 'pause':
             check(one('SELECT id FROM schedules WHERE id=?',integer(cmd.scheduleId)),'Schedule not found.',404);
+            check(!one('SELECT 1 FROM group_members WHERE scheduleId=?',cmd.scheduleId),
+                'Use the billing group to change this household’s schedule.',409);
             check(!one('SELECT 1 FROM stops WHERE scheduleId=?',cmd.scheduleId),'This schedule has ended.',409);
             if(type==='stop') {
                 insert('INSERT INTO stops(scheduleId,reason,commandKey) VALUES(?,?,?)',cmd.scheduleId,label(cmd.reason),key);

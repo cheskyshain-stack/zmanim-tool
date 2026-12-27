@@ -73,7 +73,7 @@ async function verify() {
         return res.body;
     };
     try {
-        assert.deepEqual((await call('info?billing-release=1')).body,{billingReady:true});
+        assert.deepEqual((await call('info?billing-release=1')).body,{billingReady:true,billingGroups:true});
         assert.equal((await send('office',null,{})).status,401);
         assert.equal((await call('billing/office','GET',null,owner.token,{Origin:'https://invalid.test'})).status,403);
         assert.equal((await call('billing/office','GET',null,clerk.token,{'X-Billing-Actor':'owner'})).status,403);
@@ -131,6 +131,39 @@ async function verify() {
         assert.match(await ok('journal.csv',null,owner),/amount_cents/);
         assert.equal((await send('commands',{type:'approval',key:'grant-identity'} ,owner)).status,403);
         assert.equal((await send('commands',{...payload,actor:owner.user})).status,422);
+        // One family may also have independent obligations to another fund.
+        const year=Number(today.slice(0,4))+1;
+        const group={...charge,type:'createGroup',name:'Building supporters',description:'Building pledge',
+            fund:'building',start:year+'-01-31',amount:3600};
+        const enroll={...group,review:(await ok('preview',group)).review,key:'building-group'};
+        await age(clerk,6);
+        assert.equal((await send('commands',enroll)).status,428);
+        assert.deepEqual((await ok('office')).groups,[]);
+        await ok('verify',{password});
+        const saved=await ok('commands',enroll);
+        assert.equal(saved.created,400);
+        assert.equal(saved.generated,0);
+        assert.deepEqual(await ok('commands',enroll),saved);
+        const skip={type:'groupChange',groupId:saved.groupId,action:'skip',month:year+'-02',
+            householdIds:householdsAdded.ids.slice(0,100)};
+        const changes=await ok('preview',skip);
+        assert.equal(changes.nextDate,year+'-03-31');
+        assert.equal(changes.total,360000);
+        const pauseOnce={...skip,review:changes.review,key:'building-skip'};
+        await age(clerk,6);
+        assert.equal((await send('commands',pauseOnce)).status,428);
+        await ok('verify',{password});
+        assert.equal((await send('commands',{...pauseOnce,action:'remove'})).status,409);
+        const skipped=await ok('commands',pauseOnce);
+        assert.equal(skipped.changed,100);
+        assert.deepEqual(await ok('commands',pauseOnce),skipped);
+        const remove={...skip,action:'remove',householdIds:householdsAdded.ids.slice(100,200)};
+        const leave={...remove,review:(await ok('preview',remove)).review,key:'building-remove'};
+        assert.equal((await ok('commands',leave)).changed,100);
+        const [savedGroup]=(await ok('office',null,owner)).groups;
+        const count=day=>savedGroup.members.filter(m=>m.firstDate<=day && m.lastDate>=day).length;
+        assert.deepEqual(['-01-31',changes.effectiveDate.slice(4),'-03-31'].map(day=>count(year+day)),[400,200,300]);
+        assert.equal((await ok('report')).open,4800000);
         const job=await backend.getWorker('accounts');
         assert.equal((await job.fetch('https://accounts.invalid/api/billing/office',{headers:{Origin:'http://127.0.0.1:3777'}})).status,401);
         // An individual pending schedule provides a due invoice for the real
@@ -151,8 +184,10 @@ async function verify() {
         for(const route of ['access','office','households/1','report','journal.csv']) assert.equal((await send(route)).status,403);
         assert.equal((await send('preview',add)).status,403);
         assert.equal((await send('commands',payload)).status,403);
+        assert.equal((await send('preview',skip)).status,403);
+        assert.equal((await send('commands',leave)).status,403);
         assert.equal((await ok('office',null,owner)).households.length,400);
-        console.log('PASS 400 accounts, 800 group schedules, 400 immediate balances, two cron passes, duplicate checks, permissions and revocation.');
+        console.log('PASS 400 accounts, 800 standalone schedules and a 400-family saved group, 400 immediate balances, two cron passes, duplicate checks, permissions and revocation.');
     } finally { await backend.dispose(); }
 }
 module.exports={billingFixture};
