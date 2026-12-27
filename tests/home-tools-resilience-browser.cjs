@@ -124,7 +124,17 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
    }
    await tab.getByRole('link',{name:'Back to My tools',exact:true}).click();
    await tab.locator('[data-tools-links]').waitFor();assert.equal(await tab.locator(billingFrame).count(),0);
+   // Reopen while the same account is rechecking its permissions. The
+   // successful response must finish the check even with unchanged grants.
+   await settled(target,'verified');
+   target.setMode('hold');
+   await Promise.all([
+    tab.waitForRequest(req=>req.frame()===tab.mainFrame() && req.url()===fixture.calendarEndpoint+'/api/session'),
+    tab.evaluate(()=>dispatchEvent(new Event('focus')))
+   ]);
    await enterBilling();assert.equal(target.billingLoads(),2,'Reopening loads a fresh financial document');
+   target.release();
+   await settled(target,'verified');
    if(account===bookkeeper){
     assert.equal((await fixture.grant(bookkeeper,{})).status,200);
     await focus(target);assert.equal(await tab.getByRole('link',billingLink).count(),0);

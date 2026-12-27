@@ -62,6 +62,9 @@ export function installHomeTools(main) {
   function draw() {
     if (!isPage()) return;
     page.dataset.toolsAccess = stale ? 'stale' : pending ? 'checking' : user ? 'verified' : 'blocked';
+    // Navigating while a focus check is pending can redraw the page once.
+    // Keep the retry control in sync even when the same grants skip a redraw.
+    page.querySelector('[data-tools-connection-retry]').disabled = !!pending;
     const signature = JSON.stringify([token,user?.id,user?.name,user?.role,user?.permissions,pageURL,stale,(!user || stale) && !!pending]);
     if (drawn === signature) return;
     drawn = signature;
@@ -77,7 +80,6 @@ export function installHomeTools(main) {
     page.querySelector('[data-tools-home]').hidden = !selected;
     const notice = page.querySelector('[data-tools-connection]'); notice.hidden = !stale || !user;
     notice.querySelector('[role=status]').textContent = stale ? pending ? 'Checking your access again…' : 'Access could not be refreshed.' + (permitted ? ' Your open tool is kept.' : '') + ' Check your connection and try again before opening another tool.' : '';
-    notice.querySelector('button').disabled = !!pending;
     const menu = page.querySelector('[data-tools-menu]'), host = page.querySelector('[data-tool-screen]');
     menu.hidden = !!permitted; host.inert = !permitted; host.setAttribute('aria-hidden',String(!permitted)); page.classList.toggle('is-tool-screen',!!permitted);
     if (!ready) {
