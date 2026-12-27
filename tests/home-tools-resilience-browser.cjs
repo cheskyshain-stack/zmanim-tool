@@ -57,8 +57,11 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
   const settled=(target,expected)=>target.page.waitForFunction(state=>
    document.querySelector('.luach-tools-page').dataset.toolsAccess===state &&
    !document.querySelector('[data-tools-connection-retry]').disabled,expected);
-  const focus=async(target=first,expected='verified')=>{
+  const focus=async(target=first,expected='verified',mode)=>{
+   // A re-opened tool may still be finishing its healthy focus check.
+   // Arm the synthetic outage only after that check has settled.
    await settled(target,'verified');
+   if(mode)target.setMode(mode);
    const before=target.checks(), tab=target.page;
    await Promise.all([
     tab.waitForRequest(req=>req.frame()===tab.mainFrame() && req.url()===fixture.calendarEndpoint+'/api/session'),
@@ -75,7 +78,7 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
     AbortSignal.timeout=ms=>timeout.call(AbortSignal,ms===10000?250:ms);
     window.restoreDeadline=()=>{AbortSignal.timeout=timeout;delete window.restoreDeadline;};
    });
-   first.setMode(mode);await focus(first,'stale');if(mode.startsWith('body-'))assert.equal(await page.locator('.luach-tool-frame.is-current').count(),1,mode+' must preserve the verified active editor after HTTP200 body I/O fails');await page.locator('[data-tools-connection]:visible').waitFor();await same();assert.equal(await page.locator('.luach-tool-frame').count(),1,'Unused preparation is removed during stale authority');
+   await focus(first,'stale',mode);if(mode.startsWith('body-'))assert.equal(await page.locator('.luach-tool-frame.is-current').count(),1,mode+' must preserve the verified active editor after HTTP200 body I/O fails');await page.locator('[data-tools-connection]:visible').waitFor();await same();assert.equal(await page.locator('.luach-tool-frame').count(),1,'Unused preparation is removed during stale authority');
    await page.evaluate(()=>{const a=document.createElement('a');a.href='/tools/?tool=calendar';a.textContent='Synthetic new tool';document.querySelector('.luach-tools-page').append(a);a.click();a.remove();});await same();assert.equal(new URL(page.url()).searchParams.get('tool'),'messages');
    await settled(first,'stale');
    if(mode==='body-timeout')await page.evaluate(()=>window.restoreDeadline());
@@ -126,7 +129,7 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
     assert.equal((await fixture.grant(bookkeeper,{})).status,200);
     await focus(target);assert.equal(await tab.getByRole('link',billingLink).count(),0);
    }else{
-    target.setMode('503');await focus(target,'stale');
+    await focus(target,'stale','503');
     assert.doesNotMatch(await tab.locator('[data-tools-connection]').innerText(),/open tool is kept/);
    }
    assert.equal(await tab.locator(billingFrame).count(),0,'Loss of verified billing access removes the entire frame');
