@@ -9,6 +9,7 @@ export const ACCOUNT_PERMISSIONS = [
   { key: 'tvView', label: 'View shul screen', description: 'See the shared shul screen.' },
   { key: 'tv', label: 'Manage shul screen', description: 'Edit and control the shul screen. Includes viewing.' },
   { key: 'phoneBook', label: 'View phone book', description: 'Search names, addresses and contact details in Info.' },
+  { key: 'officeDemo', label: 'Shul office demo', description: 'Practice with fictional records, payments and message previews only.' },
   { key: 'billing', label: 'Billing & balances', description: 'Manage household balances, charges and payments.' },
 ];
 
@@ -21,9 +22,9 @@ export function accountPermissions(user) {
 export const hasAccountPermission = (user, key) => accountPermissions(user)[key] === true;
 
 // Older session services can still authorize existing tools, but do not
-// advertise billing. Wait for that explicit grant even for the owner UI.
-export const hasSessionPermission = (user, key) => key === 'billing'
-  ? user?.permissions?.billing === true : hasAccountPermission(user, key);
+// advertise either office tool. Wait for an explicit grant even for the owner UI.
+export const hasSessionPermission = (user, key) => ['officeDemo','billing'].includes(key)
+  ? user?.permissions?.[key] === true : hasAccountPermission(user, key);
 
 export function updatedAccountPermissions(user, key, checked) {
   const permissions = { ...accountPermissions(user), [key]: checked };
@@ -34,7 +35,7 @@ export function updatedAccountPermissions(user, key, checked) {
 
 export function validatedAccountPermissions(value, previous = {}) {
   const keys = ACCOUNT_PERMISSIONS.map(item => item.key);
-  const optional = ['tvView', 'lectures', 'phoneBook', 'billing'];
+  const optional = ['tvView', 'lectures', 'phoneBook', 'officeDemo', 'billing'];
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).some(key => !keys.includes(key))
     || keys.some(key => optional.includes(key) && value[key] === undefined ? false : typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });

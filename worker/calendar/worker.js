@@ -153,6 +153,21 @@ export class CommunityCalendar extends DurableObject {
     const age=Date.now()-(session?.billingVerifiedAt || 0);
     if (age < 0 || age > 300000) fail('Confirm your password to grant billing access.',428);
   }
+  async officeDemoRequest(request,user,path) {
+    if (!hasAccountPermission(user,'officeDemo')) fail('Ask the owner for Shul office demo access.',403);
+    if (!this.env.OFFICE_DEMO) fail('The office demo is not connected.',503);
+    const role=user.role==='owner'?'manager':'clerk';
+    const [space,...parts]=path.split('/');
+    if (space!=='commons' && !(space==='maple' && role==='manager')) fail('Workspace unavailable.',403);
+    const route=parts.join('/');
+    if (route==='access' && request.method==='GET') return json({role});
+    const read=request.method==='GET' && /^(office|report|households\/[1-9]\d*|journal\.csv|lab\/(overview|profiles|contacts|payments|log|issues|invoices|receipts))$/.test(route);
+    const write=request.method==='POST' && /^(preview|commands|lab\/(payments|contacts|clock|issues|resolve))$/.test(route);
+    if (!read && !write) fail('Demo page not found.',404);
+    if (write) await this.limited(request,'office-demo:'+user.id,120);
+    const body=write ? await this.body(request,route==='lab/issues'?8192:524288) : null;
+    return this.env.OFFICE_DEMO.getByName(space).dispatch(space,{id:user.id,role},request.method,route,body);
+  }
   async billingRequest(request, user, path) {
     if (!hasAccountPermission(user,'billing')) fail('Billing access is required.',403);
     if (!this.env.BOOKS) fail('Billing is not connected yet.',503);
@@ -675,6 +690,9 @@ export class CommunityCalendar extends DurableObject {
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
     if (path === '/api/phone-book/recipient' && method === 'GET') return json(await phoneBookRecipient(this.ctx.storage));
+    if (path === '/api/info' && method === 'GET' && url.searchParams.has('office-demo-release')) {
+      return json({officeDemo:!!this.env.OFFICE_DEMO});
+    }
     // Only release checks contact the private ledger. Normal site startup
     // and account actions remain independent of billing availability.
     if (path === '/api/info' && method === 'GET' && url.searchParams.has('billing-release')) {
@@ -729,6 +747,7 @@ export class CommunityCalendar extends DurableObject {
       return json(await this.session(next, 'invitation-claimed'));
     }
     const user = await this.signedIn(request, path === '/api/feedback' || path.startsWith('/api/feedback/') || path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/lectures/statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
+    if (path.startsWith('/api/office-demo/')) return this.officeDemoRequest(request,user,path.slice('/api/office-demo/'.length));
     if (path.startsWith('/api/billing/')) return this.billingRequest(request,user,path.slice('/api/billing/'.length));
     if (path === '/api/phone-book') {
       if (!hasAccountPermission(user,'phoneBook')) fail('Your account does not have access to the phone book.',403);
@@ -839,7 +858,7 @@ export class CommunityCalendar extends DurableObject {
         const users = [...(await this.ctx.storage.list({ prefix: 'user:' })).values()];
         if (users.filter(user => user.active && user.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
       }
-      const next = { ...account, role: body.role, permissions: { ...accountPermissions({ role: body.role }), billing: hasAccountPermission(account,'billing') }, accessRevision: (account.accessRevision || 0) + 1, version: account.version + 1 };
+      const next = { ...account, role: body.role, permissions: { ...accountPermissions({ role: body.role }), billing: hasAccountPermission(account,'billing'), officeDemo: hasAccountPermission(account,'officeDemo') }, accessRevision: (account.accessRevision || 0) + 1, version: account.version + 1 };
       await this.ctx.storage.put('user:' + next.id, next);
       return json({ user: userView(next) });
     }

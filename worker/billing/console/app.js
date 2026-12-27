@@ -1,4 +1,4 @@
-import { request, isSite, canManage } from './transport.js';
+import { request, isSite, canManage, demo } from './transport.js';
 import { mountGroups } from './groups.js';
 import { mountBulk } from "./bulk.js";
 import { addDays, previewSchedule } from "./calendar.mjs";
@@ -38,7 +38,7 @@ function navigate(hash) {
 
 async function read(path) {
     const result = await request(path, { cache:'no-store' });
-    if (!result.ok) throw new Error();
+    if (!result.ok) throw new Error((await result.json().catch(()=>null))?.error || 'Could not load this screen.');
     return result.json();
 }
 
@@ -62,10 +62,23 @@ async function load(message = '', month = '') {
         if (!main.isConnected || id !== requestId) return;
         office = data;
         household = accountId ? detail : null;
-        byId('nav-funds').setAttribute('aria-current', funds ? 'page' : 'false');
-        byId('nav-groups').setAttribute('aria-current', saved ? 'page' : 'false');
-        byId('nav-accounts').setAttribute('aria-current', schedules || funds || saved ? 'false' : 'page');
-        byId('nav-schedules').setAttribute('aria-current', schedules ? 'page' : 'false');
+        if (!demo) {
+            byId('nav-funds').setAttribute('aria-current', funds ? 'page' : 'false');
+            byId('nav-groups').setAttribute('aria-current', saved ? 'page' : 'false');
+            byId('nav-accounts').setAttribute('aria-current', schedules || funds || saved ? 'false' : 'page');
+            byId('nav-schedules').setAttribute('aria-current', schedules ? 'page' : 'false');
+        } else {
+            const post = async (path,body) => {
+                const res=await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+                const data=await res.json();
+                if (!res.ok) throw new Error(data.error || 'Could not complete the request.');
+                return data;
+            };
+            const ctx={screen:byId('screen'),route,office,esc,day,usd,option,navigate,read,post,refresh:load,
+                current:()=>id===requestId && main.isConnected,
+                openForm:(type,invoice)=>type==='household'?newHousehold():bill(type,invoice)};
+            if (await demo.mount(ctx) || !ctx.current()) return;
+        }
         if (saved && !named) {
             mountGroups({
                 screen:byId('screen'), office, groupId:Number(saved[1]), esc, day, usd, option,
@@ -101,8 +114,9 @@ async function load(message = '', month = '') {
             byId('filter').onchange = e => { filter = e.target.value; listHouseholds(); };
             listHouseholds();
         }
-    } catch {
+    } catch (error) {
         if (!main.isConnected || id !== requestId) return;
+        if (demo) demo.error(error);
         byId('screen').innerHTML = `<div class="card pad">${back}
             <h2>Couldn’t load the accounts.</h2>
             <p>Refresh to see the latest balances before recording anything else.</p>
@@ -277,6 +291,7 @@ function accountPage() {
     const h = household;
     return `<div class="line toolbar">${back}${button('print','Print statement','','link')}</div>
         ${heading(h.name, billActions(), 'Account #' + h.id)}
+        ${demo ? demo.familyLinks(h.id) : ''}
         ${totals(h)}
         ${h.available?'<p>Unapplied money stays in its own fund until the office applies it to a bill.</p>':''}
         <div class="columns">
@@ -366,7 +381,7 @@ function listSchedules() {
         empty('No matching schedules.');
 }
 
-const titles = {household:'Add household', invoice:'New invoice', payment:'Record payment',
+const titles = {household:'Add household', invoice:'New invoice', payment:demo?'Receive payment':'Record payment',
     credit:'New credit memo', schedule:'Schedule bills', apply:'Apply to invoices',
     void:'Void invoice', refund:'Record refund', unapply:'Unapply amount'};
 const labels = {household:'Add household', invoice:'Issue invoice', payment:'Record payment',
@@ -397,8 +412,9 @@ function cents(raw) {
 function billingFields(type, invoice) {
     const payment = type === 'payment';
     const scheduling = type === 'schedule';
+    const finder = demo && !invoice ? field('Find a household', '<input type="search" id="bill-find" placeholder="Name or account #" autocomplete="off">') : '';
     const family = household ? `<p>${esc(household.name)} · #${household.id}</p>` :
-        select('Household', 'householdId', [['','Choose a household'],
+        finder + select('Household', 'householdId', [['','Choose a household'],
             ...office.households.map(h => [h.id, h.name + ' · #' + h.id])]);
     const funds = office.funds.map(f => [f.id, f.name]);
     if (payment) funds.push(['split','Split across funds']);
@@ -597,6 +613,7 @@ function bill(type, invoice) {
         const payment = {...base,method:value('method'),reference:value('reference'),allocations:parts};
         return base.fund === 'split' ? splitPayment(payment) : payment;
     });
+    if (demo && !household) demo.bindHousehold(form,invoice);
     if (type === 'schedule') {
         form.oninput = showPreview;
         showPreview();
@@ -673,6 +690,11 @@ function adjust(type,id) {
             date:value('date'),amount:cents(value('amount')),reason:value('reason')}));
 }
 
+function newHousehold() {
+    startForm(titles.household, nameField('Household name','householdName',100), labels.household,
+        () => ({type:'household',name:value('householdName')}));
+}
+
 main.onclick = e => {
     const control = e.target.closest('[data-action]');
     if (!control || pending) return;
@@ -687,8 +709,7 @@ main.onclick = e => {
     case 'print': window.print(); break;
     case 'refresh': load(); break;
     case 'household':
-        startForm(titles.household, nameField('Household name','householdName',100), labels.household,
-            () => ({type:'household',name:value('householdName')}));
+        newHousehold();
         break;
     case 'payInvoice':
         bill('payment',household.invoices.find(i => i.id === Number(id)));

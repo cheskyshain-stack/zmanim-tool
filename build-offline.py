@@ -1085,10 +1085,10 @@ DIST_FILES = ["index.html", "404.html", "favicon.ico", "site.webmanifest", "robo
 DIST_VERBATIM = {"vendor"}
 
 
-def write_billing_console():
+def write_billing_console(demo=False):
     """Publish the authenticated office assets only, never the sample server or ledger."""
     source = ROOT / "worker" / "billing"
-    dest = DIST_DIR / "billing"
+    dest = DIST_DIR / ("office-demo" if demo else "billing")
     dest.mkdir()
     files = {
         "index.html": source / "console" / "index.html",
@@ -1099,10 +1099,18 @@ def write_billing_console():
         "calendar.js": source / "calendar.mjs",
         "transport.js": source / "site-transport.js",
     }
+    if demo:
+        files["index.html"] = source / "console" / "lab.html"
+        files["transport.js"] = source / "lab-site.js"
+        for name in ("lab.js", "lab.css", "lab-diagnostics.js", "lab-payments.js", "lab-payments.css",
+                     "lab-contacts.js", "lab-contacts.css", "lab-reports.js", "lab-reports.css"):
+            files[name] = source / "console" / name
     version = hashlib.sha256(b"".join(f.read_bytes() for f in files.values())).hexdigest()[:12]
     for name, path in files.items():
         text = path.read_text(encoding="utf-8")
-        if name == "index.html":
+        if name == "index.html" and demo:
+            text = strip_html(text)
+        elif name == "index.html":
             text = (text.replace('<body>', '<body hidden>')
                     .replace('<title>', '<meta name="robots" content="noindex,nofollow"><title>')
                     .replace('src="./app.js"', 'src="./transport.js"')
@@ -1112,6 +1120,8 @@ def write_billing_console():
             if 'Sample data' in text or 'src="./transport.js"' not in text:
                 raise RuntimeError("Review the billing site template before publishing.")
             text = strip_html(text)
+        elif name.endswith(".css") and demo:
+            text = strip_css(text)
         elif name == "style.css":
             text = strip_css(text) + "\n@media screen { .home-tool-document .mast :is(.brand,.demo) {display:none} }\n"
         else:
@@ -1162,6 +1172,7 @@ def write_dist():
                 put(f.relative_to(ROOT))
 
     write_billing_console()
+    write_billing_console(demo=True)
     seats_build = re.search(r'<meta name="seats-build" content="([a-f0-9]{16})">', (ROOT / "seats" / "index.html").read_text(encoding="utf-8"))
     if not seats_build:
         raise RuntimeError("Seats build version was not stamped before publishing.")

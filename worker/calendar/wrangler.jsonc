@@ -27,6 +27,10 @@
       {
         "name": "BOOKS",
         "class_name": "HouseholdLedger"
+      },
+      {
+        "name": "OFFICE_DEMO",
+        "class_name": "ShulOfficeDemo"
       }
     ]
   },
@@ -47,6 +51,12 @@
       "tag": "v3-billing",
       "new_sqlite_classes": [
         "HouseholdLedger"
+      ]
+    },
+    {
+      "tag": "v4-office-demo",
+      "new_sqlite_classes": [
+        "ShulOfficeDemo"
       ]
     }
   ],

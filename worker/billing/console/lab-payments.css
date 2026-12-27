@@ -1,0 +1,132 @@
+/* The simulator uses the office palette. Keep checkout styles local. */
+.plab .title { flex-wrap: wrap; }
+.plab .action { gap: 8px; text-align: center; }
+.plab .action svg { flex: none; }
+.plab h2 { margin-bottom: 12px; }
+.plab .entry .action { flex: none; }
+.plab .entry > .line:not(:first-child) { margin-top: 8px; }
+.plab .plab-preview {
+    display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    margin-bottom: 19px; font-weight: 600; color: var(--blue); background: #edf5fa;
+    border: 1px solid #c9deec; border-radius: 9px; padding: 5px 14px; font-size: 14px;
+}
+.plab-preview a { display: flex; align-items: center; min-height: 38px; color: var(--blue); }
+.plab-preview a:hover { text-decoration: underline; }
+.plab .plab-note { margin: 10px 0 18px; }
+.plab summary {
+    cursor: pointer; font-weight: 600; min-height: 44px; padding-block: 10px;
+    color: var(--blue); font-size: 15px;
+}
+.plab .title + .plab-chooser { margin-top: -18px; margin-bottom: 12px; }
+.plab .plab-options { margin-top: 8px; max-height: 228px; border-radius: 10px; overflow: auto; }
+.plab .plab-options button {
+    border: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; text-align: left; border-radius: 0; border-bottom: 1px solid var(--line);
+}
+.plab .plab-options button:focus-visible { outline-offset: -3px; }
+.plab .plab-history { max-height: 480px; overflow: auto; }
+.plab .plab-history .right { flex-shrink: 1; min-width: min(32%, 100px); }
+.plab .plab-history .arrow { flex-shrink: 0; }
+.plab .plab-card {
+    margin-top: 14px; background: #f5f7f9; border: 1px solid #e1e7ec;
+    padding: 14px 14px 6px; border-radius: 10px;
+}
+.plab .plab-card > div { display: flex; align-items: center; gap: 8px; }
+.plab .plab-card > div svg { flex: none; }
+.plab .plab-card small { margin: 8px 0; }
+.plab #lab-cards > button { display: flex; }
+.plab .plab-funds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
+.plab .plab-funds a { display: flex; flex-direction: column; }
+.plab .plab-funds a:hover { border-color: var(--paid); }
+.plab .plab-funds strong { font-size: 26px; line-height: 1.3; margin-top: auto; padding-block: 9px; }
+.plab .plab-funds span { color: var(--paid); font-weight: 600; }
+.plab .plab-filters input { flex: 1; }
+.plab .plab-narrow { width: min(100%, 580px); margin: 0 auto; }
+.plab .plab-narrow form { padding: 24px; }
+.plab .plab-owner { border-bottom: 1px solid var(--line); padding-bottom: 13px; }
+.plab .plab-owner b { font-size: 20px; line-height: 1.25; }
+.plab .plab-owner:has(details) { padding-bottom: 4px; }
+.plab .pair { align-items: end; }
+.plab .plab-picks { display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; }
+.plab .plab-picks button { padding-inline: 6px; min-height: 44px; }
+.plab #pay-summary:not(:empty) { padding: 12px 14px; border-radius: 12px; background: var(--paper); }
+.plab #pay-summary .bill-totals { margin: 0; }
+.plab #pay-summary .bill-totals > div { padding: 6px 0; }
+.plab #pay-summary .bill-totals > div:last-child { border: none; }
+.plab #pay-summary p { margin-top: 7px; }
+.plab #pay-review { margin-top: 18px; width: 100%; }
+.plab dialog { margin: auto; width: min(94%, 480px); overflow: auto; }
+.plab dialog:not([open]) { display: none; }
+.plab dialog .actions, .plab .plab-receipt .actions { margin-top: 18px; }
+.plab dialog .actions button { flex: auto; }
+.plab p[role=alert]:not(:empty), .plab dialog p { margin-top: 10px; }
+.plab .plab-receipt { border-top: 3px solid var(--paid); }
+.plab .plab-receipt:has(h1.late) { border-top-color: var(--late); }
+.plab .plab-receipt h1 { font-size: 32px; margin: 14px 0 8px; }
+.plab .plab-receipt h2 { margin-bottom: 0; }
+.plab .bill-totals dd { max-width: 65%; }
+@media (max-width: 740px) {
+    .plab .title .actions > a { flex: auto; }
+    .plab .plab-funds { grid-template-columns: repeat(2,1fr); gap: 10px; font-size: 15px; }
+    .plab .plab-funds strong { font-size: 24px; }
+    .plab .plab-filters { flex-wrap: wrap; }
+    .plab .plab-filters input { flex-basis: 100%; }
+    .plab .plab-filters select { flex: 1; max-width: 100%; }
+    .plab .plab-narrow form { padding: 16px; }
+    .plab .plab-preview { gap: 4px; font-size: 13px; padding: 7px 10px; }
+    .plab .entry .action { font-size: 14px; }
+    .plab .plab-receipt h1 { font-size: 27px; }
+}
+@media (max-width: 360px) {
+    .plab .plab-funds { grid-template-columns: 1fr; }
+}
+@media print {
+    body:has(.plab-receipt) :is(header, #sidebar, .lab-top, #simulation), .plab .back, .plab .plab-preview, .plab .actions { display: none !important; }
+    #work-area:has(.plab-receipt) { margin: 0; }
+    .plab .plab-receipt { border: none; }
+    .plab .plab-history { max-height: none; overflow: visible; }
+}
+
+/* Staff registers are compact on wide screens and reflow by panel width
+   so the same layout works with the workspace sidebar expanded. */
+.plab .plab-history { container: payhistory / inline-size; }
+.plab .plab-register { width: 100%; border-spacing: 0; font-size: 14px; text-align: left; }
+.plab .plab-register th {
+    background: #f2f5f7; color: var(--muted); font-weight: 600; font-size: 13px;
+    padding: 10px; position: sticky; top: 0; z-index: 1;
+}
+.plab .plab-register tr.row { display: table-row; }
+.plab .plab-register tr.row:hover { background: #f5faf7; }
+.plab .plab-register td { padding: 5px 10px; border-top: 1px solid var(--line); }
+.plab .plab-register .plab-amt { text-align: right; font-weight: 600; }
+.plab .plab-register .link { min-height: 36px; font-size: 14px; }
+.plab .plab-register .link:not(.late) { color: var(--blue); }
+.plab .plab-register small { font-size: 13px; }
+.plab .plab-status { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 8px; border-radius: 12px; }
+.plab .plab-status.paid { background: #e1f5eb; }
+.plab .plab-status.late { background: #fbece8; }
+.plab .plab-net { flex-wrap: wrap; gap: 0 12px; }
+.plab #pay-count { margin-top: 8px; }
+.plab .plab-filters select { width: min(22%,164px); }
+@container payhistory (max-width: 760px) {
+    .plab .plab-register, .plab .plab-register tbody { display: block; }
+    .plab .plab-register thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(100%); }
+    .plab .plab-register tr.row {
+        display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 10px;
+        padding: 10px 14px; font-size: 14px;
+    }
+    .plab .plab-register td { padding: 0; border: none; }
+    .plab .plab-register td:nth-child(1) { grid-area: 2/1; color: var(--muted); }
+    .plab .plab-register td:nth-child(2) { grid-area: 1/1; font-weight: 600; font-size: 15px; }
+    .plab .plab-register td:nth-child(3) { grid-area: 3/1; }
+    .plab .plab-register td:nth-child(4) { grid-area: 4/1; color: var(--muted); }
+    .plab .plab-register td:nth-child(5) { grid-area: 2/2; text-align: right; }
+    .plab .plab-register td:nth-child(6) { grid-area: 1/2; font-size: 15px; }
+    .plab .plab-register td:nth-child(7) { grid-area: 3/2/5/3; text-align: right; }
+    .plab .plab-register .link { min-height: 42px; }
+}
+@media (max-width: 740px) {
+    .plab .plab-filters select { padding-inline: 5px; }
+    .plab .plab-filters { gap: 6px; }
+    .plab .plab-filters select:last-child { flex: 1 0 100%; }
+}

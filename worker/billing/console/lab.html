@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#202f3c">
+    <title>Shul office · Sandbox</title>
+    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="./lab-contacts.css">
+    <link rel="stylesheet" href="./lab-payments.css">
+    <link rel="stylesheet" href="./lab-reports.css">
+    <link rel="stylesheet" href="./lab.css">
+    <script type="module" src="./transport.js"></script>
+</head>
+<body hidden class="office-lab">
+    <aside id="sidebar" aria-label="Shul office">
+        <div class="lab-wordmark">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 14 16 3l14 11M5 15v13h22V15M10 14v7m12-7v7m-9 7v-9h6v9"/></svg>
+            Shul office
+            <button id="menu-close" type="button" aria-label="Close navigation">×</button>
+        </div>
+        <button id="create" type="button" aria-expanded="false" aria-controls="create-list"><span>+</span> New</button>
+        <div id="create-list" hidden></div>
+        <nav id="office-nav" aria-label="Office navigation"></nav>
+        <a id="journal" href="#journal" download="Demo-journal.csv">Download journal CSV</a>
+    </aside>
+    <button id="menu-cover" aria-label="Close menu" hidden></button>
+    <div id="work-area">
+        <div class="lab-top">
+            <button id="menu-open" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">☰</button>
+            <a id="org" href="#desk">Shul office</a>
+            <div class="desk-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <input type="search" id="quick-find" placeholder="Find a household or tool" aria-label="Find a household, invoice number or tool" autocomplete="off">
+                <div id="quick-results" hidden></div>
+            </div>
+            <button id="mobile-create" aria-label="New transaction">+ New</button>
+            <a href="#settings" class="lab-settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h8m5 0h5M3 17h5m5 0h8M11 4h5v6h-5zM8 14h5v6H8z"/></svg></a>
+        </div>
+        <div id="simulation"><span><strong>Sandbox</strong> Fictional records only. No charges or messages leave this demo.</span>
+            <a href="#clock" id="demo-day">Demo date</a>
+        </div>
+        <main class="wrap" tabindex="-1">
+            <div id="status" role="status"></div>
+            <div id="screen">Loading the demo…</div>
+        </main>
+    </div>
+  <dialog aria-labelledby="form-title">
+    <form>
+      <div class="line">
+        <h2 id="form-title"></h2>
+        <button type="button" class="ghost" id="cancel" aria-label="Close">×</button>
+      </div>
+      <fieldset id="fields"></fieldset>
+      <div id="error" role="alert"></div>
+      <button class="primary" type="submit" id="save"></button>
+    </form>
+  </dialog>
+</body>
+</html>

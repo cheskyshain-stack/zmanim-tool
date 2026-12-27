@@ -131,7 +131,7 @@ export function post(db, cmd, today) {
             : method==='cash' && !cmd.reference ? '' : label(cmd.reference,64,'payment reference');
         if (method==='check' && /^\d+$/.test(reference)) reference=reference.replace(/^0+(?=\d)/,'');
         if (!credit && reference) {
-            const duplicate = one(`SELECT 1 FROM entries p WHERE kind='payment' AND method=?
+            const duplicate = one(`SELECT 1 FROM entries p WHERE kind='payment' AND reference<>'' AND method=?
                 AND lower(reference)=lower(?) AND (method!='check' OR householdId=?) AND commandKey<>?
                 AND NOT EXISTS (SELECT 1 FROM entries v WHERE v.receiptId=p.id AND v.kind='voidPayment' AND v.date<=?)`,
                 method,reference,cmd.householdId,key,cmd.date);

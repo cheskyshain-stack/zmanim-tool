@@ -58,7 +58,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
   }
   function warm(tasks) {
     // Financial data is loaded only after the user opens the tool.
-    paused = false; permitted = tasks.filter(task => task.key !== 'billing').sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
+    paused = false; permitted = tasks.filter(task => !['billing','officeDemo'].includes(task.key)).sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
     for (const entry of entries.values()) if (!tasks.some(task => task.id === entry.task.id)) remove(entry);
     schedule();
   }
@@ -89,7 +89,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
   function ready(doc, task) {
     if (doc.querySelector('.account-gate,.cal-login,#seats-unlock,.tv-access')) return true;
     const url = new URL(task.href, location.href);
-    if (task.key === 'billing') return doc.body.hasAttribute('data-billing-ready');
+    if (['billing','officeDemo'].includes(task.key)) return doc.body.hasAttribute('data-billing-ready');
     if (task.key === 'access') return !!doc.querySelector('.cal-access-dialog [data-cal-person-open]') || !!doc.querySelector('.cal-access-dialog .cal-error')?.textContent.trim();
     if (task.key === 'feedback') return !!doc.querySelector('.cal-feedback-dialog .site-feedback-list,.cal-feedback-dialog [data-feedback-inbox-status]');
     if (url.pathname === '/messages/') {
@@ -186,7 +186,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
         const url = new URL(link.href, doc.URL); if (url.origin !== location.origin) return;
         // In-tool billing views use fragment links. Keep the navigation inside
         // the frame without adding steps to the parent’s My tools Back link.
-        if (task.key === 'billing' && url.pathname === doc.location.pathname && url.hash) {
+        if (['billing','officeDemo'].includes(task.key) && url.pathname === doc.location.pathname && url.hash) {
           event.preventDefault();
           if (url.href !== doc.URL) doc.location.replace(url.href);
           return;
@@ -206,7 +206,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
           entry.observer?.disconnect(); reveal(entry); schedule();
         }
       };
-      entry.observer = new MutationObserver(check); entry.observer.observe(doc.body,task.key === 'billing' ? {childList:true,attributeFilter:['data-billing-ready']} : {childList:true,subtree:true,characterData:true}); check();
+      entry.observer = new MutationObserver(check); entry.observer.observe(doc.body,['billing','officeDemo'].includes(task.key) ? {childList:true,attributeFilter:['data-billing-ready']} : {childList:true,subtree:true,characterData:true}); check();
       // Closing an owner tool returns to the list, without showing Calendar.
       doc.addEventListener('close', () => {
         if (['access','feedback'].includes(task.key)) queueMicrotask(() => { if (active === entry && entry.ready && !doc.querySelector('dialog[open]')) onBack(); });
