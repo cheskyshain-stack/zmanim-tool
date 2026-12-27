@@ -85,7 +85,7 @@ async function main() {
             await save();
             assert.equal((await state()).open,25000);
             await action('schedule');
-            await field('description','Monthly dues');
+            await field('description','Seat rental');
             await field('amount','47');
             await save();
             await page.click('#nav-schedules');

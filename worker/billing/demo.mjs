@@ -7,11 +7,13 @@ import { seedSamples } from './samples.mjs';
 
 const assets=new Map([
     ['/', ['console/index.html','text/html']],
+    ['/bulk.js', ['console/bulk.js','text/javascript']],
+    ['/transport.js', ['console/transport.js','text/javascript']],
     ['/app.js', ['console/app.js','text/javascript']],
     ['/style.css', ['console/style.css','text/css']],
     ['/calendar.mjs', ['calendar.mjs','text/javascript']],
 ]);
-const demoCommands = new Set(['household','invoice','payment','split','credit','apply','unapply',
+const demoCommands = new Set(['importHouseholds','bulkSchedule','household','invoice','payment','split','credit','apply','unapply',
     'refund','void','voidPayment','return','cancelCredit','schedule','pause','stop','run','hold','writeOff','reconcile']);
 
 async function input(req) {
@@ -20,7 +22,7 @@ async function input(req) {
     let length=0;
     for await (const chunk of req) {
         length+=chunk.length;
-        if (length>65536) throw new BillingError('Request is too large.',413);
+        if (length>524288) throw new BillingError('Request is too large.',413);
         chunks.push(chunk);
     }
     try { return JSON.parse(Buffer.concat(chunks).toString()); }
@@ -33,6 +35,9 @@ export function demoServer() {
     // in a host that serves real data.
     const principal=()=>({id:'sample_manager',role:'manager',verifiedAt:Date.now()});
     seedSamples(ledger,principal());
+    const sampleList={type:'importHouseholds',names:Array.from({length:400},(_,i)=>'Sample family '+String(i+1).padStart(3,'0'))};
+    const {review}=ledger.preview(principal(),sampleList);
+    ledger.command(principal(),{...sampleList,review,key:'sample_households'});
     const server=createServer(async(req,res)=>{
         const host='127.0.0.1:'+server.address().port;
         res.setHeader('Cache-Control','no-store');
@@ -64,9 +69,10 @@ export function demoServer() {
                     return send(ledger.exportJournal(principal()),200,'text/csv');
                 }
             }
-            if(req.method==='POST' && path==='/api/commands') {
+            if(req.method==='POST' && ['/api/commands','/api/preview'].includes(path)) {
                 if (req.headers.origin!=='http://'+host) throw new BillingError('Origin required.',403);
                 const cmd=await input(req);
+                if (path==='/api/preview') return send(ledger.preview(principal(),cmd));
                 if (!demoCommands.has(cmd?.type)) throw new BillingError('Unavailable in the demo.',403);
                 return send(ledger.command(principal(),cmd));
             }

@@ -21,7 +21,7 @@ test('loopback demo is self-contained, uses sample data, blocks writes from othe
     assert.match(await page.text(),/Sample data/);
     assert.equal((await get('/schema.sql')).status,404);
     assert.equal((await get('/engine.mjs')).status,404);
-    assert.equal((await get('/api/households/99')).status,404);
+    assert.equal((await get('/api/households/99999')).status,404);
     assert.equal((await get('/api/households/1')).headers.get('Cache-Control'),'no-store');
     const add={type:'household',key:'officetest',name:'Sample'};
     assert.equal((await post(add,{origin:'https://example.org'})).status,403);
@@ -29,7 +29,7 @@ test('loopback demo is self-contained, uses sample data, blocks writes from othe
     assert.equal((await post({...add,role:'manager'})).status,422);
     assert.equal((await post({...add,type:'close'})).status,403);
     assert.equal((await post({...add,type:'approval'})).status,403);
-    assert.equal((await (await get('/api/office')).json()).households.length,6);
+    assert.equal((await (await get('/api/office')).json()).households.length,406);
     const detail=async()=> (await get('/api/households/1')).json();
     const first=await detail();
     assert.equal(first.open,25000);

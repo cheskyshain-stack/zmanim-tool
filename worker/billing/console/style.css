@@ -228,3 +228,94 @@ fieldset small, .part small { font-weight: 400; }
     nav a { font-size: 12px; padding-inline: 3px; }
     .fund-row { padding: 12px; }
 }
+
+/* Group billing and household import */
+.action {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 45px;
+    padding: 10px 18px; border-radius: 10px; font-size: 15px; font-weight: 600;
+}
+.group-link { border: 1px solid #cdb278; background: #f5ecd7; color: #614917; }
+.group-link:hover { background: #eee0be; }
+.household-title .actions { gap: 20px; }
+.schedule-filters { margin-top: 20px; }
+#results { max-height: max(55vh, 410px); overflow: auto; }
+#schedule-list { max-height: 68vh; overflow: auto; }
+.bulk form { padding: 0; }
+.bulk :focus-visible { outline-offset: 0; }
+.bulk .toolbar { margin-bottom: 10px; }
+.bulk .title { margin-bottom: 20px; }
+.group-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.group-grid > section { margin: 0; padding: 22px; }
+.group-grid h2 { margin-bottom: 14px; }
+.group-grid .filters { margin-bottom: 3px; }
+.bulk .link:disabled { cursor: default; opacity: .5; text-decoration: none; }
+.roster {
+    margin: 0; padding: 0; list-style: none; border-radius: 10px; border: 1px solid var(--line); overflow: auto;
+    max-height: 350px; scrollbar-color: #b9c3cb white; font-size: 15px;
+}
+.roster label { display: flex; align-items: center; gap: 10px; padding: 9px 13px; min-height: 49px; cursor: pointer; }
+.roster label:has(:checked) { background: #eef5f4; }
+.roster label:hover { background: #f4f0e7; }
+.roster label + label, .roster li + li { border-top: 1px solid var(--line); }
+.roster label span { flex: 1; }
+.roster small { margin-top: 0; }
+.roster input, .bulk input[type=checkbox] { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; accent-color: #17644e; }
+#group-count { display: block; margin-top: 14px; color: var(--paid); }
+#plan .hint { display: flex; flex-direction: column; justify-content: center; font-size: 14px; color: var(--muted); }
+#plan .hint b { font-size: 16px; color: var(--navy); }
+.summary-bar {
+    background: white; border: 1px solid var(--line); border-radius: 14px; margin-top: 18px;
+    padding: 17px 22px; display: flex; gap: 15px; justify-content: space-between; align-items: center;
+}
+.summary-bar button { flex-shrink: 0; }
+.bulk button:disabled { cursor: default; }
+.bulk [role=alert]:not(:empty) { font-weight: 600; color: var(--late); padding-block: 14px; }
+.bill-totals { margin: 14px 0; }
+.bill-totals > div { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.bill-totals dd { font-weight: bold; margin: 0; text-align: right; }
+.bulk details { margin-top: 10px; }
+.bulk summary { cursor: pointer; color: var(--blue); padding-block: 10px; min-height: 44px; font-weight: bold; }
+.review-list li { padding: 10px 12px; }
+.review-list .roster { max-height: 270px; }
+#approve { margin-top: 18px; }
+#approve label { min-height: 44px; font-weight: 500; }
+#approve button { width: 100%; margin-top: 12px; }
+.paste textarea { margin-top: 12px; font: inherit; padding: 12px; border: 1px solid #cfd5d8; border-radius: 8px; color: inherit; width: 100%; resize: vertical; }
+.paste p + p { margin-top: 6px; }
+.complete p, .complete .actions { margin-top: 15px; }
+.complete .actions { gap: 22px; }
+@media (max-width: 950px) {
+    .group-grid { gap: 16px; }
+    .group-grid > section { padding: 16px; }
+    .title .actions { gap: 7px; }
+    .title .actions button, .action { padding-inline: 11px; }
+    .household-title .actions { gap: 13px; }
+}
+@media (max-width: 740px) {
+    .group-grid { display: block; }
+    .group-grid > section + section { margin-top: 14px; }
+    .group-grid > section { padding: 15px; }
+    .group-grid .filters { flex-wrap: nowrap; }
+    .group-grid .filters input { flex: 1; }
+    .group-grid .filters select { width: auto; max-width: 44%; }
+    .roster { max-height: 211px; }
+    .review-list .roster { max-height: 174px; }
+    .summary-bar { align-items: stretch; flex-direction: column; gap: 10px; padding: 14px; margin-top: 14px; }
+    .title .actions .group-link { flex: 1 0 100%; }
+    .household-title { flex-wrap: wrap; gap: 4px; }
+    .household-title .actions { gap: 12px; }
+    .household-title .link { padding-inline: 0; }
+    .bulk .toolbar { flex-wrap: wrap; gap: 4px; }
+}
+@media (max-width: 372px) {
+    .group-grid .filters { flex-wrap: wrap; }
+    .group-grid .filters input, .group-grid .filters select { flex: auto; max-width: 100%; }
+}
+@media print {
+    .action, .schedule-filters, .bulk form { display: none !important; }
+    #results, #schedule-list, .roster { max-height: none; overflow: visible; }
+}
+#skip-list:not(:focus) { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(100%); }
+#household-count, #schedule-count { margin-top: 9px; }
+
+body.checking-access > :not(.cal-dialog) { visibility: hidden; }

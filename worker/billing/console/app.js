@@ -1,3 +1,5 @@
+import { request, isSite, canManage } from './transport.js';
+import { mountBulk } from "./bulk.js";
 import { addDays, previewSchedule } from "./calendar.mjs";
 
 const byId = id => document.getElementById(id);
@@ -20,24 +22,33 @@ const frequencies = {monthly:'Monthly', quarterly:'Quarterly', yearly:'Yearly'};
 const ages = {current:'Not yet overdue', d1_30:'1–30 days', d31_60:'31–60 days',
     d61_90:'61–90 days', d91plus:'91+ days'};
 let office, household, pending = false, requestId = 0;
-let query = '', filter = 'all';
+let query = '', filter = 'all', scheduleSearch = '', scheduleFilter = 'all';
+let imported = [];
 const fundName = id => esc(office.funds.find(f => f.id === id)?.name ?? id);
 const methodName = id => esc(id === 'credit' ? 'Credit memo' : methods[id] ?? id);
 const back = '<a class="back" href="#accounts">‹ All households</a>';
 const liveSchedules = rows => rows.filter(s => !s.stopped && s.nextIndex < s.occurrences);
 
+function navigate(hash) {
+    // Keep My tools back navigation independent of the embedded console.
+    if (window.top === window) location.hash = hash;
+    else location.replace('#' + hash);
+}
+
 async function read(path) {
-    const result = await fetch('./api/' + path, { cache:'no-store' });
+    const result = await request(path, { cache:'no-store' });
     if (!result.ok) throw new Error();
     return result.json();
 }
 
 async function load(message = '') {
+    if (!main.isConnected) return;
     const id = ++requestId;
     const route = location.hash;
     const accountId = route.match(/^#household\/([1-9]\d*)$/)?.[1];
     const schedules = route === '#schedules';
     const funds = route === '#funds';
+    const bulk = route === '#group' || route === '#import';
     modal.close();
     byId('status').textContent = message;
     byId('screen').inert = true;
@@ -45,14 +56,33 @@ async function load(message = '') {
     try {
         const [data, detail] = await Promise.all([read('office'),
             accountId ? read('households/' + accountId) : funds ? read('report') : null]);
-        if (id !== requestId) return;
+        if (!main.isConnected || id !== requestId) return;
         office = data;
         household = accountId ? detail : null;
         byId('nav-funds').setAttribute('aria-current', funds ? 'page' : 'false');
         byId('nav-accounts').setAttribute('aria-current', schedules || funds ? 'false' : 'page');
         byId('nav-schedules').setAttribute('aria-current', schedules ? 'page' : 'false');
+        if (bulk) {
+            mountBulk({
+                screen:byId('screen'), office, importing:route === '#import',
+                selected:imported, esc, day, usd, cents, option, isSite,
+                billImported(ids) {
+                    imported = ids;
+                    navigate('group');
+                },
+            });
+            imported = [];
+            return;
+        }
         byId('screen').innerHTML = funds ? fundReport(detail) : schedules ? schedulesPage() :
             household ? accountPage() : overview();
+        if (schedules && office.schedules.length) {
+            byId('schedule-search').value = scheduleSearch;
+            byId('schedule-filter').value = scheduleFilter;
+            byId('schedule-search').oninput = e => { scheduleSearch = e.target.value; listSchedules(); };
+            byId('schedule-filter').onchange = e => { scheduleFilter = e.target.value; listSchedules(); };
+            listSchedules();
+        }
         if (byId('search')) {
             byId('search').value = query;
             byId('filter').value = filter;
@@ -61,13 +91,13 @@ async function load(message = '') {
             listHouseholds();
         }
     } catch {
-        if (id !== requestId) return;
+        if (!main.isConnected || id !== requestId) return;
         byId('screen').innerHTML = `<div class="card pad">${back}
             <h2>Couldn’t load the accounts.</h2>
             <p>Refresh to see the latest balances before recording anything else.</p>
             ${button('refresh', 'Refresh balances')}</div>`;
     } finally {
-        if (id === requestId) {
+        if (main.isConnected && id === requestId) {
             main.removeAttribute('aria-busy');
             byId('screen').inert = false;
             main.focus({preventScroll:true});
@@ -94,16 +124,24 @@ function totals({open, overdue, available}) {
     </div>`;
 }
 
+const groupLink = '<a class="action group-link" href="#group">Bill a group</a>';
+
 function overview() {
     const rows = office.households;
     const total = key => sum(rows.map(h => h[key]));
     const open = total('open');
     const ready = liveSchedules(office.schedules).filter(s => !s.paused);
-    return `${heading('Billing & balances', rows.length ? billActions() : '', 'All funds')}
+    return `${heading('Billing & balances', rows.length ? groupLink + billActions() : '', 'All funds')}
         ${totals({open, overdue:total('overdue'), available:total('available')})}
         <div class="columns">
         <section>
-            <div class="line"><h2>Households</h2>${button('household','+ Add household','','link')}</div>
+            <div class="line household-title">
+                <h2>Households</h2>
+                <div class="actions">
+                    <a class="link" href="#import">Add many</a>
+                    ${button('household','+ Add household','','link')}
+                </div>
+            </div>
             <div class="filters">
                 <label class="search">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg>
@@ -121,6 +159,7 @@ function overview() {
                 </select>
             </div>
             <div class="card" id="results"></div>
+            <small id="household-count" role="status"></small>
         </section>
         <aside>
             <section class="card pad">
@@ -145,6 +184,8 @@ function listHouseholds() {
     const rows = office.households.filter(h =>
         (h.name.toLowerCase().includes(term) || String(h.id).includes(term.replace(/^#/, ''))) &&
         (filter === 'all' || (filter === 'clear' ? !h.open && !h.available : (h.aging[filter] ?? h[filter]) > 0)));
+    byId('household-count').textContent = rows.length + ' of ' + office.households.length + ' households';
+    byId('results').scrollTop = 0;
     byId('results').innerHTML = rows.map(h =>
         `<a class="row" href="#household/${h.id}">
             <div><strong>${esc(h.name)}</strong><small>Account #${h.id}</small></div>
@@ -192,7 +233,7 @@ function invoiceRow(i) {
         ${i.open ? `<div class="actions">
             ${button('payInvoice','Record payment',i.id,'link')}
             ${button('hold',i.held ? 'Resume reminders' : 'Hold reminders',i.id,'link')}
-            ${i.open === i.amount ? button('void','Void',i.id,'link late') : ''}
+            ${canManage() && i.open === i.amount ? button('void','Void',i.id,'link late') : ''}
         </div>` : ''}
     </div>`;
 }
@@ -204,15 +245,15 @@ function receiptRow(r) {
         ${summary}
         ${r.allocations.map(a => `<div class="line">
             <span>Invoice #${a.invoiceId} · ${usd(a.amount)}</span>
-            ${button('unapply','Unapply',r.id + '-' + a.invoiceId,'link')}
+            ${canManage() ? button('unapply','Unapply',r.id + '-' + a.invoiceId,'link') : ''}
         </div>`).join('')}
         ${r.voided ? '<small class="late">Voided entry</small>' : r.refunded ? `<small class="late">${usd(r.refunded)} reversed</small>` : ''}
         ${r.available ? `<div class="line"><b class="paid">${usd(r.available)} unapplied</b>
             <div class="actions">
                 ${button('apply','Apply',r.id,'link')}
-                ${r.method !== 'credit' ? button('refund','Refund',r.id,'link late') : ''}
+                ${canManage() && r.method !== 'credit' ? button('refund','Refund',r.id,'link late') : ''}
             </div></div>` : ''}
-        ${!r.refunded ? r.method === 'credit' ? button('cancelCredit','Cancel credit',r.id,'link late') :
+        ${canManage() && !r.refunded ? r.method === 'credit' ? button('cancelCredit','Cancel credit',r.id,'link late') :
             `<div class="actions">${button('return','Returned payment',r.id,'link late')}
                 ${button('voidPayment','Void entry',r.id,'link late')}</div>` : ''}
     </div>`;
@@ -227,7 +268,7 @@ function accountPage() {
         <div class="columns">
             <div>
                 <section>
-                    <div class="line"><h2>Invoices</h2>${button('credit','+ Credit memo','','link')}</div>
+                    <div class="line"><h2>Invoices</h2>${canManage() ? button('credit','+ Credit memo','','link') : ''}</div>
                     <div class="card">${h.invoices.map(invoiceRow).join('') || empty('No invoices yet.')}</div>
                 </section>
                 <section>
@@ -238,7 +279,7 @@ function accountPage() {
             <aside>
                 <section class="card pad">
                     <h2>Scheduled bills</h2>
-                    ${h.schedules.map(scheduleRow).join('') || '<p>No scheduled bills yet.</p>'}
+                    ${h.schedules.map(s => scheduleRow(s)).join('') || '<p>No scheduled bills yet.</p>'}
                     ${button('schedule','+ Schedule bills','','link')}
                 </section>
             </aside>
@@ -252,9 +293,8 @@ function accountPage() {
         </div></section>`;
 }
 
-function scheduleRow(s) {
+function scheduleRow(s, family) {
     const finished = s.stopped || s.nextIndex >= s.occurrences;
-    const family = office.households.find(h => h.id === s.householdId);
     return `<div class="schedule">
         ${household || !family ? '' : `<a class="link" href="#household/${family.id}">${esc(family.name)} ›</a>`}
         <div class="line"><b>${esc(s.description)}</b><b>${usd(s.amount)}</b></div>
@@ -264,7 +304,7 @@ function scheduleRow(s) {
             <span>Next bill · ${day(s.upcoming[0].date)}</span>
             <div class="actions">
                 ${button('pause',s.paused ? 'Resume' : 'Pause',s.id,'link')}
-                ${button('stop','Stop',s.id,'link late')}
+                ${canManage() ? button('stop','Stop',s.id,'link late') : ''}
             </div>
         </div>`}
     </div>`;
@@ -275,9 +315,36 @@ function schedulesPage() {
     const ready = schedules.some(s => !s.paused && s.upcoming[0]?.date <= office.today);
     return `${back}
         ${heading('Scheduled bills', office.households.length ?
-            button('schedule','+ Schedule bills') + (ready ? button('run','Issue due bills','','primary') : '') : '', 'All households')}
+            groupLink + button('schedule','+ Schedule bills') + (ready ? button('run','Issue due bills','','primary') : '') : '', 'All households')}
         <p>Issue scheduled invoices through today. This never charges a card.</p>
-        <section class="card pad">${schedules.map(scheduleRow).join('') || empty('No scheduled bills yet.')}</section>`;
+        ${schedules.length ? `<div class="filters schedule-filters">
+            <input id="schedule-search" type="search" aria-label="Find schedules" placeholder="Name, account # or bill" autocomplete="off">
+            <select id="schedule-filter" aria-label="Schedule status">
+                <option value="all">All schedules</option>
+                <option value="active">Active</option>
+                <option value="ready">Ready to bill</option>
+                <option value="paused">Paused</option>
+                <option value="finished">Ended</option>
+            </select></div>` : ''}
+        <section class="card pad" id="schedule-list">${empty('No scheduled bills yet.')}</section>
+        <small id="schedule-count" role="status"></small>`;
+}
+
+function listSchedules() {
+    const term = scheduleSearch.trim().toLowerCase();
+    const households = new Map(office.households.map(h => [h.id,h]));
+    const rows = office.schedules.filter(s => {
+        const ended = s.stopped || s.nextIndex >= s.occurrences;
+        const key = ended ? 'finished' : s.paused ? 'paused' : 'active';
+        const ready = key === 'active' && s.upcoming[0]?.date <= office.today;
+        return (scheduleFilter === 'all' || scheduleFilter === key || (scheduleFilter === 'ready' && ready))
+            && [households.get(s.householdId)?.name, '#' + s.householdId, s.description]
+                .some(text => text?.toLowerCase().includes(term));
+    });
+    byId('schedule-list').scrollTop = 0;
+    byId('schedule-count').textContent = rows.length + ' of ' + office.schedules.length + ' schedules';
+    byId('schedule-list').innerHTML = rows.map(s => scheduleRow(s, households.get(s.householdId))).join('') ||
+        empty('No matching schedules.');
 }
 
 const titles = {household:'Add household', invoice:'New invoice', payment:'Record payment',
@@ -461,9 +528,10 @@ function startForm(title, fields, caption, build) {
         byId('save').textContent = 'Saving…';
         let data;
         try {
-            const result = await fetch('./api/commands', {method:'POST',headers:{'Content-Type':'application/json'},
+            const result = await request('commands', {method:'POST',headers:{'Content-Type':'application/json'},
                 body:JSON.stringify(command),signal:AbortSignal.timeout(15000)});
             data = await result.json();
+            if (!modal.isConnected) return;
             if (result.status >= 500 || !data) throw new Error();
             if (!result.ok) {
                 byId('error').textContent = data.error || 'Please check your entries.';
@@ -473,17 +541,18 @@ function startForm(title, fields, caption, build) {
                 return;
             }
         } catch {
+            if (!modal.isConnected) return;
             // A lost response might mean the original command already committed.
             byId('error').textContent = 'Save unconfirmed. Retry this same request, or check the ledger before entering it again.';
             byId('save').textContent = 'Retry same request';
             return;
         } finally {
             pending = false;
-            byId('save').disabled = byId('cancel').disabled = false;
+            if (modal.isConnected) byId('save').disabled = byId('cancel').disabled = false;
         }
         modal.close();
         if (command.type === 'household') {
-            location.hash = 'household/' + data.id;
+            navigate('household/' + data.id);
         } else {
             const messages = {invoice:'Invoice issued.', payment:'Payment recorded.', split:'Split payment recorded.', credit:'Credit issued.',
                 schedule:'Schedule created.', pause:command.paused ? 'Schedule paused.' : 'Schedule resumed.',

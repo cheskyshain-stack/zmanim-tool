@@ -148,6 +148,40 @@ export class CommunityCalendar extends DurableObject {
     if (owner && user.role !== 'owner') fail('Only the main calendar admin can manage accounts.', 403);
     return user;
   }
+  async requireBillingGrantVerification(request, storage = this.ctx.storage) {
+    const session=await storage.get('session:' + await hash(request.headers.get('Authorization').slice(7)));
+    const age=Date.now()-(session?.billingVerifiedAt || 0);
+    if (age < 0 || age > 300000) fail('Confirm your password to grant billing access.',428);
+  }
+  async billingRequest(request, user, path) {
+    if (!hasAccountPermission(user,'billing')) fail('Billing access is required.',403);
+    if (!this.env.BILLING) fail('Billing is not connected yet.',503);
+    const method=request.method;
+    const sessionKey='session:' + await hash(request.headers.get('Authorization').replace(/^Bearer /,''));
+    const session=await this.ctx.storage.get(sessionKey);
+    if (!session || session.expires<=Date.now()) fail('Sign in again.',401);
+    const role=user.role==='owner' ? 'manager' : 'clerk';
+    if (path==='verify' && method==='POST') {
+      await this.limited(request,'billing-verify:'+user.id,6);
+      const {password}=await this.body(request,1024);
+      if (!user.password || !equal(await passwordHash(password,user.salt),user.password)) fail('The password did not match.',400);
+      await this.ctx.storage.put(sessionKey,{...session,billingVerifiedAt:Date.now()});
+      return json({verified:true});
+    }
+    // A general remembered login alone cannot reopen financial records.
+    const age=Date.now()-(session.billingVerifiedAt || 0);
+    if (age < 0 || age > 30 * 60000) fail('Confirm your password to open billing.',428);
+    if (path==='access' && method==='GET') return json({role});
+    const read=method==='GET' && /^(office|report|households\/[1-9]\d*|journal\.csv)$/.test(path);
+    const write=method==='POST' && (path==='preview'||path==='commands');
+    if (!read && !write) fail('Billing page not found.',404);
+    const body=write ? await this.body(request,524288) : null;
+    // Only this service can attest the acting account. Never forward the
+    // bearer token or any client-supplied identity/permission headers.
+    const actor={id:user.id,role,verifiedAt:session.billingVerifiedAt || 0};
+    try { return await this.env.BILLING.billing(actor,method,path,body); }
+    catch { fail('Billing is temporarily unavailable. Check the ledger before retrying.',503); }
+  }
   async lectureRequest(request, user, targetPath) {
     if (!hasAccountPermission(user,'lectures')) fail('Your account cannot manage lectures.',403);
     if (!this.env.LECTURES) fail('The lecture library is being set up. Please try again shortly.',503);
@@ -170,7 +204,7 @@ export class CommunityCalendar extends DurableObject {
     const time = Date.now(), token = random(), expires = calendarSessionExpiration(time);
     const now = new Date(time).toISOString(), key = 'login-stats:' + user.id, old = await this.ctx.storage.get(key);
     const count = (old?.count || 0) + 1;
-    await this.ctx.storage.put({ ['session:' + await hash(token)]: { userId: user.id, version: user.version, expires },
+    await this.ctx.storage.put({ ['session:' + await hash(token)]: { userId: user.id, version: user.version, expires, billingVerifiedAt: time },
       [key]: { count, firstAt: old?.firstAt || now, lastAt: now },
       ['account-presence:' + user.id]: { at: now },
       ['login-history:' + user.id + ':' + String(count).padStart(16, '0')]: { sequence: count, at: now, type },
@@ -689,6 +723,7 @@ export class CommunityCalendar extends DurableObject {
       return json(await this.session(next, 'invitation-claimed'));
     }
     const user = await this.signedIn(request, path === '/api/feedback' || path.startsWith('/api/feedback/') || path.startsWith('/api/access') || path === '/api/message-feeds' || path.startsWith('/api/message-feeds/') || path === '/api/activity' || path === '/api/print-statistics' || path === '/api/lectures/statistics' || path === '/api/sms-import' || path === '/api/email-import' || path.startsWith('/api/email-import/'));
+    if (path.startsWith('/api/billing/')) return this.billingRequest(request,user,path.slice('/api/billing/'.length));
     if (path === '/api/phone-book') {
       if (!hasAccountPermission(user,'phoneBook')) fail('Your account does not have access to the phone book.',403);
       if (method === 'GET') return json(await readPhoneBook(this.ctx.storage,url.searchParams));
@@ -759,6 +794,7 @@ export class CommunityCalendar extends DurableObject {
       const users = [...(await this.ctx.storage.list({ prefix: 'user:' })).values()];
       if (users.some(value => value.active && value.email === address)) fail('That email already has calendar access.', 409);
       const permissions = body.permissions === undefined ? undefined : validatedAccountPermissions(body.permissions);
+      if (permissions?.billing) await this.requireBillingGrantVerification(request);
       if (users.filter(value => value.active).length >= 2000) fail('Remove an unused account before adding another.', 409);
       if ((!permissions || permissions.calendar || permissions.messages) && users.filter(value => value.active && value.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
       await requireMailDomain(domain);
@@ -776,6 +812,7 @@ export class CommunityCalendar extends DurableObject {
         if (account.role === 'owner') fail('The main admin always has full access.');
         const permissions = validatedAccountPermissions(body.permissions, accountPermissions(account));
         if (body.revision !== (account.accessRevision || 0)) fail('Access changed on another device. Reload these switches.', 409);
+        if (permissions.billing && !hasAccountPermission(account,'billing')) await this.requireBillingGrantVerification(request,transaction);
         if (account.role === 'viewer' && (permissions.calendar || permissions.messages)) {
           const users = await transaction.list({ prefix: 'user:' });
           if ([...users.values()].filter(value => value.active && value.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
@@ -796,7 +833,7 @@ export class CommunityCalendar extends DurableObject {
         const users = [...(await this.ctx.storage.list({ prefix: 'user:' })).values()];
         if (users.filter(user => user.active && user.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
       }
-      const next = { ...account, role: body.role, permissions: accountPermissions({ role: body.role }), accessRevision: (account.accessRevision || 0) + 1, version: account.version + 1 };
+      const next = { ...account, role: body.role, permissions: { ...accountPermissions({ role: body.role }), billing: hasAccountPermission(account,'billing') }, accessRevision: (account.accessRevision || 0) + 1, version: account.version + 1 };
       await this.ctx.storage.put('user:' + next.id, next);
       return json({ user: userView(next) });
     }
@@ -805,6 +842,7 @@ export class CommunityCalendar extends DurableObject {
       const editor = await this.ctx.storage.get('user:' + access[1]);
       if (!editor) fail('That account was not found.', 404);
       if (editor.role === 'owner') fail('The main admin account cannot be removed or reset here.');
+      if (method==='POST' && hasAccountPermission(editor,'billing')) await this.requireBillingGrantVerification(request);
       const next = { ...editor, active: method !== 'DELETE', version: editor.version + 1, password: null, salt: null };
       if (method === 'DELETE') { await this.ctx.storage.put('user:' + next.id, next); return json({ removed: true }); }
       const token = random();

@@ -15,8 +15,20 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
    await context.route('**/*',route=>[origin,fixture.calendarEndpoint,fixture.seatsEndpoint].some(host=>route.request().url().startsWith(host+'/'))?route.continue():route.abort());
    // This fixture tests owner-dialog preparation, not the separate TV project.
    if(session.user.role==='owner')await context.route(origin+'/tv/**',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div class="tv-stage"></div><main id="admin"><h1>Synthetic TV fixture</h1></main>'}));
+   // The private document must load only on explicit entry. Its own backend
+   // checks are separate from the parent page's permission/lifecycle tests.
+   let billingLoads=0;
+   await context.route(origin+'/billing/',route=>{
+    billingLoads++;
+    return route.fulfill({contentType:'text/html',body:'<!doctype html><body><a href="#household/1">Household</a><a href="#accounts">Accounts</a><output></output><script>onhashchange=()=>document.querySelector("output").textContent=location.hash;setTimeout(()=>document.body.dataset.billingReady="",100)</script>'});
+   });
    const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));let mode=initial,release=null,checks=0;
    await page.route(fixture.calendarEndpoint+'/api/session',async route=>{
+    if(mode==='legacy'){
+     const result=(await fixture.call('/api/session','GET',null,session.token)).body;
+     delete result.user.permissions.billing;
+     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(result)});
+    }
     if(route.request().frame()!==page.mainFrame())return route.continue();checks++;
     if(mode==='hold')await new Promise(resolve=>{release=resolve;});
     if(mode==='503')return route.fulfill({status:503,contentType:'application/json',body:'{"error":"Synthetic service interruption"}'});
@@ -37,7 +49,7 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
    });
    await page.goto(origin+'/tools/?tool='+tool);
    if(initial==='normal'&&tool)await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();else if(initial==='normal')await page.locator('[data-tools-links]').waitFor();
-   return {context,page,setMode:value=>{mode=value;},release:()=>{mode='normal';release?.();},checks:()=>checks};
+   return {context,page,setMode:value=>{mode=value;},release:()=>{mode='normal';release?.();},checks:()=>checks,billingLoads:()=>billingLoads};
   }
   const first=await open(manager),{page}=first;const field=page.frameLocator('.luach-tool-frame.is-current').locator('.cal-announcement-compose textarea');await field.fill('Keep this exact unsent message');
   await page.evaluate(()=>{window.originalFrame=document.querySelector('.luach-tool-frame.is-current');});
@@ -84,6 +96,55 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
   const owner=await open(fixture.owner);await owner.page.locator('h1').evaluate(heading=>{heading.tabIndex=-1;heading.focus({preventScroll:true});});
   for(const key of ['access','feedback']){const frame=owner.page.locator('.luach-tool-frame[data-home-tool-key="'+key+'"].is-ready');await frame.waitFor({state:'attached'});assert.equal(await frame.evaluate(el=>el.contentDocument.querySelectorAll('dialog[open]').length),0,'Prepared '+key+' dialog stays closed');assert(await owner.page.evaluate(()=>document.activeElement===document.querySelector('h1')),'Prepared '+key+' never steals parent focus');}
   await owner.page.getByRole('link',{name:'Back to My tools',exact:true}).click();await owner.page.getByRole('link',{name:'People & access',exact:true}).click();await owner.page.frameLocator('.luach-tool-frame.is-current').locator('.cal-access-dialog[open] [data-cal-person-open]').first().waitFor();await owner.context.close();
+  const billingFrame='iframe[data-home-tool-key=billing]',billingLink={name:'Billing & balances',exact:true};
+  const bookkeeper=await fixture.invite('OnlyBilling',{billing:true});
+  for(const account of [fixture.owner,bookkeeper]){
+   const target=await open(account,''),tab=target.page;
+   await settled(target,'verified');await tab.getByRole('link',billingLink).waitFor();
+   if(account===bookkeeper)assert.equal(await tab.locator('[data-tools-links] a').count(),1);
+   assert.equal(target.billingLoads(),0);assert.equal(await tab.locator(billingFrame).count(),0);
+   const enterBilling=async()=>{
+    await tab.getByRole('link',billingLink).click();await tab.waitForURL('**/tools/?tool=billing');
+    await tab.locator(billingFrame+'.is-current.is-ready').waitFor();
+    assert.equal(await tab.locator(billingFrame).getAttribute('src'),'/billing/');
+    assert.equal(await tab.locator('h1').innerText(),billingLink.name);
+   };
+   await enterBilling();
+   const child=tab.frameLocator(billingFrame);
+   for(const [name,hash] of [['Household','#household/1'],['Accounts','#accounts']]){
+    await child.getByRole('link',{name,exact:true}).click();
+    await child.getByText(hash,{exact:true}).waitFor();
+    assert.equal(tab.url(),origin+'/tools/?tool=billing','Billing fragments stay inside the private document');
+   }
+   for(const width of [320,760,1280]){
+    await tab.setViewportSize({width,height:850});assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+   }
+   await tab.getByRole('link',{name:'Back to My tools',exact:true}).click();
+   await tab.locator('[data-tools-links]').waitFor();assert.equal(await tab.locator(billingFrame).count(),0);
+   await enterBilling();assert.equal(target.billingLoads(),2,'Reopening loads a fresh financial document');
+   if(account===bookkeeper){
+    assert.equal((await fixture.grant(bookkeeper,{})).status,200);
+    await focus(target);assert.equal(await tab.getByRole('link',billingLink).count(),0);
+   }else{
+    target.setMode('503');await focus(target,'stale');
+    assert.doesNotMatch(await tab.locator('[data-tools-connection]').innerText(),/open tool is kept/);
+   }
+   assert.equal(await tab.locator(billingFrame).count(),0,'Loss of verified billing access removes the entire frame');
+   await target.context.close();
+  }
+  const denied=await open(fixture.viewer,'billing','check-denied');
+  await settled(denied,'verified');assert.equal(denied.billingLoads(),0);
+  assert.match(await denied.page.locator('[data-tools-menu]').innerText(),/not available/);await denied.context.close();
+  const legacy=await open(fixture.owner,'billing','legacy');await settled(legacy,'verified');
+  assert.equal(legacy.billingLoads(),0);assert.equal(await legacy.page.getByRole('link',billingLink).count(),0);
+  await legacy.page.getByRole('link',{name:'People & access',exact:true}).click();
+  const legacyTools=legacy.page.frameLocator('.luach-tool-frame.is-current');
+  await legacyTools.locator('[data-cal-person-open="'+fixture.viewer.user.id+'"]').click();
+  assert.equal(await legacyTools.locator('[data-account-permission=billing]').count(),0,'Old services hide the unsupported switch');
+  const sent=legacy.page.waitForRequest(req=>req.method()==='POST'&&req.url().endsWith('/permissions'));
+  await legacyTools.locator('[data-account][data-account-permission=phoneBook]').check();
+  assert(!Object.hasOwn((await sent).postDataJSON().permissions,'billing'),'Do not send the new key to older services');
+  await legacyTools.getByText('Access updated.',{exact:true}).waitFor();await legacy.context.close();
   const valid=await fixture.invite('DefinitiveManager',{messages:true});
   for(const mode of ['401','403','invalid-json','malformed','null','identity-change','owner-change']){
    const checked=await open(valid);checked.setMode(mode);await checked.page.evaluate(()=>dispatchEvent(new Event('focus')));await checked.page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);await checked.context.close();
@@ -91,6 +152,6 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
   const expired=await open(valid);expired.setMode('503');await expired.page.evaluate(key=>{const value=JSON.parse(sessionStorage.getItem(key));value.expires=Date.now()+250;sessionStorage.setItem(key,JSON.stringify(value));localStorage.setItem(key,JSON.stringify(value));dispatchEvent(new Event('focus'));},key);await expired.page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);await expired.context.close();
   const changed=await open(valid);await changed.page.evaluate(({session,key})=>{sessionStorage.setItem(key,JSON.stringify(session));dispatchEvent(new Event('focus'));},{session:fixture.viewer,key});await changed.page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);await changed.context.close();
   const initial=await open(valid,'messages','503');await initial.page.getByText('Could not check access',{exact:true}).waitFor();assert.equal(await initial.page.locator('.luach-tool-frame').count(),0,'A failed first check never uses cached permission hints');await initial.context.close();
-  assert.deepEqual(errors,[]);console.log('PASS exact tools/draft retention through temporary failures, HTTP200 body timeout/transport interruption, retry and unrelated grants/names/key order/role labels; prepared owner dialogs never steal focus and open on selection; blocked stale openings; definitive denial, completed malformed JSON/identity, revocation, token replacement, expiry and first-check gates.');
+  assert.deepEqual(errors,[]);console.log('PASS billing-only access, no financial preload, fresh documents on return, removal on verification loss, legacy services, exact tools/draft retention through temporary failures, HTTP200 body timeout/transport interruption, retry and unrelated grants/names/key order/role labels; prepared owner dialogs never steal focus and open on selection; blocked stale openings; definitive denial, completed malformed JSON/identity, revocation, token replacement, expiry and first-check gates.');
  }finally{await browser?.close();await fixture?.dispose();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

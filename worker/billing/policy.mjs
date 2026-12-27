@@ -14,6 +14,10 @@ export class BillingError extends Error {
     }
 }
 
+export class VerificationRequired extends BillingError {
+    constructor() { super('Verify your identity again to continue.', 403); }
+}
+
 export function check(valid, message, status) {
     if (!valid) throw new BillingError(message, status);
 }
@@ -41,8 +45,7 @@ export function allowed(actor, roles, elevatedAt = null) {
     subject(actor.id);
     if (elevatedAt !== null) {
         const age = elevatedAt.getTime() - actor.verifiedAt;
-        check(Number.isSafeInteger(actor.verifiedAt) && age >= 0 && age <= 300000,
-            'Verify your identity again to continue.', 403);
+        if (!Number.isSafeInteger(actor.verifiedAt) || age < 0 || age > 300000) throw new VerificationRequired();
     }
 }
 export function fields(value, names) {

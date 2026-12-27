@@ -1,3 +1,5 @@
+import { scheduleConflict } from './bulk.mjs';
+import { issueInstallment } from './installment.mjs';
 import { check, integer, date, money, flag, fund, label, fields, subject } from './policy.mjs';
 import { previewSchedule } from './calendar.mjs';
 
@@ -75,11 +77,11 @@ export function post(db, cmd, today) {
 
     const add = db.prepare(`INSERT INTO entries
         (commandKey,householdId,fund,date,kind,description,amount,debit,credit,invoiceId,receiptId,
-         due,method,reference,scheduleId,slot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+         due,method,reference) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     function entry(kind, source, amount, description, options = {}) {
-        const {invoiceId=null,receiptId=null,due=null,method=null,reference=null,scheduleId=null,slot=null}=options;
+        const {invoiceId=null,receiptId=null,due=null,method=null,reference=null}=options;
         return add.run(key,source.householdId,source.fund,postingDay(options.date ?? cmd.date),kind,
-            description,money(amount),...accounts[kind],invoiceId,receiptId,due,method,reference,scheduleId,slot).lastInsertRowid;
+            description,money(amount),...accounts[kind],invoiceId,receiptId,due,method,reference).lastInsertRowid;
     }
     // Updates must follow the last change on each affected document. A late
     // correction cannot make an earlier statement negative, even temporarily.
@@ -213,11 +215,9 @@ export function post(db, cmd, today) {
             const upcoming=previewSchedule(cmd);
             check(!closed || cmd.start>closed,'The schedule starts in a closed period.');
             const description=label(cmd.description);
-            const duplicate=one(`SELECT 1 FROM schedules s WHERE householdId=? AND fund=? AND description=? COLLATE NOCASE
-                AND amount=? AND start=? AND frequency=? AND
-                (NOT EXISTS(SELECT 1 FROM stops WHERE scheduleId=s.id) OR EXISTS(SELECT 1 FROM entries WHERE scheduleId=s.id))`,
-                cmd.householdId,cmd.fund,description,money(cmd.amount),cmd.start,cmd.frequency);
-            check(!duplicate,'A matching schedule already exists. Review the existing bills before scheduling again.',409);
+            money(cmd.amount);
+            const duplicate=scheduleConflict(db,cmd);
+            check(!duplicate,'A matching schedule or invoice already exists. Review the existing bills before scheduling again.',409);
             const id=insert(`INSERT INTO schedules(householdId,fund,description,amount,start,frequency,terms,occurrences,commandKey)
                 VALUES(?,?,?,?,?,?,?,?,?)`,cmd.householdId,cmd.fund,description,cmd.amount,
                 cmd.start,cmd.frequency,cmd.terms,cmd.occurrences,key);
@@ -237,10 +237,13 @@ export function post(db, cmd, today) {
             let generated = 0;
             for (const schedule of schedules(db)) {
                 if (schedule.paused || !schedule.upcoming.length || schedule.upcoming[0].date>today) continue;
-                for (const item of previewSchedule(schedule,600)) {
+                // Most runs need just the first slot. Only expand the rest when catching up.
+                const due = schedule.upcoming.at(-1).date < today && schedule.upcoming.length < schedule.occurrences-schedule.nextIndex
+                    ? previewSchedule(schedule,600) : schedule.upcoming;
+                for (const item of due) {
                     if (item.date>today) break;
-                    entry('invoice',schedule,schedule.amount,schedule.description,
-                        {date:item.date,due:item.due,scheduleId:schedule.id,slot:item.index});
+                    postingDay(item.date);
+                    issueInstallment(db,key,schedule,item);
                     generated++;
                 }
             }

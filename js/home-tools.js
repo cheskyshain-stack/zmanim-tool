@@ -1,5 +1,5 @@
 import { calendarConfig, calendarSession, rememberedCalendarSession, calendarSessionWasCleared, restoreCalendarSession } from './calendar/api.js';
-import { ACCOUNT_PERMISSIONS, hasAccountPermission } from './account-permissions.js';
+import { ACCOUNT_PERMISSIONS, hasSessionPermission } from './account-permissions.js';
 import { escAttr, escText } from './util.js';
 import { createHomeToolScreen } from './home-tool-screen.js';
 import { homeToolsLinkHint } from './home-tools-link.js';
@@ -13,6 +13,7 @@ const icons = {
   seating:'<path d="M5 12V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v5M5 19v3m14-3v3M3 12h3v4h12v-4h3v7H3z"/>',
   yahrzeits:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18m7 5 2 2 4-4"/>',
   tvView:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  billing:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h3m4 0h1M8 16h3m4 0h1"/>',
   access:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/>',
   lectureStatistics:'<path d="M4 3v18h17M8 17v-4m5 4V8m5 9V5"/>',
 };
@@ -25,6 +26,7 @@ const tasks = [
   ['yahrzeits','Yahrzeit Calendar','/yahrzeits/','yahrzeits'],
   ['tvView','Shul Screen View','/tv/','screen'],
   ['tv','Screen controls','/tv/controls/','screen-controls'],
+  ['billing','Billing & balances','/billing/','billing'],
   ['access','People & access','/messages/?tab=calendar&access=1','access'],
   ['lectureStatistics','Lecture statistics','/lectures/statistics/','lecture-statistics'],
   ['feedback','Comments & suggestions','/messages/?inbox=1','suggestions'],
@@ -36,11 +38,11 @@ export function installHomeTools(main) {
   main._stopHomeToolsLink?.();
   let token = '', user = null, checked = false, pending = null, lastAttempt = 0, page = null, screen = null, pageURL = '', drawn = '', disposed = false, stale = false, expiryTimer = null;
   const currentToken = () => disposed || document.prerendering || new URLSearchParams(location.search).has('website-preview') ? '' : (calendarSession() || rememberedCalendarSession())?.token || '';
-  const allowedFor = (actor,task) => !!actor && (['access','feedback','lectureStatistics'].includes(task.key) ? actor.role === 'owner' : hasAccountPermission(actor,task.key));
+  const allowedFor = (actor,task) => !!actor && (['access','feedback','lectureStatistics'].includes(task.key) ? actor.role === 'owner' : hasSessionPermission(actor,task.key));
   const allowed = task => allowedFor(user,task);
   const grants = actor => tasks.filter(task => allowedFor(actor,task)).map(task => task.id).join(',');
   const validUser = actor => actor && typeof actor.id === 'string' && !!actor.id.trim() && typeof actor.name === 'string' && !!actor.name.trim() && ['owner','editor','viewer'].includes(actor.role)
-    && actor.permissions && !Array.isArray(actor.permissions) && ACCOUNT_PERMISSIONS.every(({key}) => typeof actor.permissions[key] === 'boolean');
+    && actor.permissions && !Array.isArray(actor.permissions) && ACCOUNT_PERMISSIONS.every(({key}) => typeof actor.permissions[key] === 'boolean' || key === 'billing' && actor.permissions[key] === undefined);
   const available = () => tasks.some(allowed);
   const navigate = (url, back = false) => { const link = document.createElement('a'); link.href = url; if (back) link.dataset.toolsReturn = ''; document.body.append(link); link.click(); link.remove(); };
   const isPage = () => page?.isConnected && main.classList.contains('is-tools');
@@ -65,7 +67,7 @@ export function installHomeTools(main) {
     drawn = signature;
     const selected = new URLSearchParams(location.search).get('tool'), task = tasks.find(item => item.id === selected);
     const previous = screen?.current();
-    const permitted = task && allowed(task) && (!stale || previous?.id === task.id), ready = !!token && !!user;
+    const permitted = task && allowed(task) && (!stale || task.key !== 'billing' && previous?.id === task.id), ready = !!token && !!user;
     if (!ready) screen.clear();
     else if (previous && (!permitted || previous.id !== task.id)) screen.suspend();
     const title = permitted ? task.label : 'My tools';
@@ -74,7 +76,7 @@ export function installHomeTools(main) {
     const back = page.querySelector('[data-tools-back]'); back.href = selected ? '/tools/' : '/'; back.textContent = selected ? '‹ My tools' : '‹ Home'; back.setAttribute('aria-label',selected ? 'Back to My tools' : 'Back to Home');
     page.querySelector('[data-tools-home]').hidden = !selected;
     const notice = page.querySelector('[data-tools-connection]'); notice.hidden = !stale || !user;
-    notice.querySelector('[role=status]').textContent = stale ? pending ? 'Checking your access again…' : 'Access could not be refreshed.' + (previous ? ' Your open tool is kept.' : '') + ' Check your connection and try again before opening another tool.' : '';
+    notice.querySelector('[role=status]').textContent = stale ? pending ? 'Checking your access again…' : 'Access could not be refreshed.' + (permitted ? ' Your open tool is kept.' : '') + ' Check your connection and try again before opening another tool.' : '';
     notice.querySelector('button').disabled = !!pending;
     const menu = page.querySelector('[data-tools-menu]'), host = page.querySelector('[data-tool-screen]');
     menu.hidden = !!permitted; host.inert = !permitted; host.setAttribute('aria-hidden',String(!permitted)); page.classList.toggle('is-tool-screen',!!permitted);

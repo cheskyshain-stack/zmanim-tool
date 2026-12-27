@@ -1,10 +1,42 @@
 # Lakewood Commons billing and balances
 
-A private accounts receivable subledger, an office console with fictional records, and an optional job for scheduled invoices. The runtime uses Node.js 24.19 with its built-in SQLite database. No npm install, accounting subscription, AI service or network connection is needed to run the demo.
+The staff tool and the local demo use the same receivables ledger, scheduling rules and office screens. The website stores financial records in a private SQLite Durable Object. The loopback demo runs on Node.js 24.19 with built-in SQLite and fictional data. Neither version initiates card charges, bank debits, emails or text messages.
+
+## Staff workflow
+
+1. In **My tools → People & access**, the owner can switch on **Billing & balances** for a staff login or a new invitation. The owner has access automatically. No existing calendar, phone book, seating or general login implies financial access.
+2. Open **My tools → Billing & balances**. Use **Add many** to paste one column of household names without a heading. Review repeated or existing names. The import creates only new zero-balance accounts. It never associates people with site logins or reads the phone book. Distinguish households that share a name before billing.
+3. Choose **Bill a group**. Select everyone, select the current search results, or tick individual households. Check **Selected** and **Unselected**. A batch can include 1–1,000 households. Each gets its own schedule. The membership preset starts at 12 monthly invoices. For another yearly item choose **Annual charge** and give it a specific description such as “High Holiday seats”. Its default is three yearly invoices. Both counts are editable up to 600. Quarterly and single invoices are also supported. Schedules end after their selected count.
+4. Choose the fund, price per household, first date, frequency, invoice count and payment terms. **Review billing** shows the included and skipped households, dates, per-cycle total, full scheduled amount and amount to issue today. Confirm after checking those figures. A start date of today issues each first bill immediately. A future date creates no balance until that date. No group backdating.
+5. Check **Households** for running balances and **Schedules** for future invoices. A payment must already be confirmed before recording it. Staff can pause and resume individual schedules. Resuming catches up missed dates. The owner can stop future invoices, make corrections and export the journal. Removing billing access takes effect on subsequent requests for the current session as well.
+
+The server recalculates every group review inside the write transaction. Changes to eligibility, terms or the New York day require another review. Idempotency keys make the same request safe to retry after an uncertain reply. Overlap checks compare billed periods within the same household and fund, including unissued paused periods and non-void issued invoices. Standard dues descriptions are grouped. Other descriptions use normalized text. Review distinct spellings and any manual bills with unusual service periods separately. A manual invoice with no clear term covers its issue month for this check.
+
+## Website integration
+
+The static build publishes only the console HTML, styles, browser scripts, calendar math and authenticated transport under `dist/billing/`. The page verifies the active session before reading financial data. The existing account worker checks the permission on every request and supplies the verified actor via a private service binding. The billing worker has no public routes. The account service never forwards the session bearer token or password to the ledger. No balances or household records are written to device storage by the app.
+
+The previously verified site password must be confirmed again after 30 minutes for billing access, and after five minutes for bulk changes, owner exports and corrections, billing grants or invitations. Verification for granting access never prevents revocation. Sensitive actions remain owner-only even with a fresh staff login. The office checks the current permission periodically while visible and when reopened. Sign-out and tool exit clear its display. The shared login does not provide MFA.
+
+The private worker has two daily passes at 05:15 and 06:15 UTC, both after midnight in New York. The second pass covers a missed attempt. A unique schedule and installment pair prevents repeated runs from issuing the same invoice twice. The scheduler uses the current New York day and catches up missed dates. See `service.mjs`, `ledger.mjs`, `bulk.mjs` and `posting.mjs`.
+
+**Release order after approval.** In the same Cloudflare account, provision `worker/billing/wrangler.jsonc` before deploying the existing calendar service with its new BILLING binding. The calendar deployment workflow expects the named service to exist. Publish the static build after the account service. Verify anonymous denial, a limited test grant and removal, an empty ledger, scheduled triggers, monitoring and recovery before entering real data. Never seed the hosted ledger from demo records. Rolling back the website must leave the private storage and transaction history intact. Pause scheduled issuance separately if a rollback requires that. No release is performed by these checks.
+
+From the repository root with the existing locked dependencies in `worker/calendar` and `tests` and Playwright browsers installed, run the isolated checks.
+
+```sh
+python3 build-offline.py
+node --test tests/billing.mjs tests/account-access.mjs
+node tests/billing-service.cjs
+node tests/billing-browser.cjs
+node tests/account-permissions-browser.cjs
+worker/calendar/node_modules/.bin/wrangler deploy --dry-run --config worker/billing/wrangler.jsonc
+worker/calendar/node_modules/.bin/wrangler deploy --dry-run --config worker/calendar/wrangler.jsonc
+```
 
 ## Try the office
 
-From the directory containing this file, run these commands in a terminal with Node.js 24.19 or a compatible newer version.
+For the local demo, from the directory containing this file, run these commands in a terminal with Node.js 24.19 or a compatible newer version.
 
 ```sh
 node --test test/*.test.mjs
@@ -18,9 +50,9 @@ Open the printed loopback address in a browser on the same computer. Stop with C
 3. Schedule a monthly bill. Preview the first dates and the total, then use **Schedules → Issue due bills**. A second run skips issued invoices. Pause defers the missed invoices until the next run after resuming. Stop permanently cancels future and missed occurrences. It leaves the existing bills in place.
 4. Use **Journal CSV** for a copy of the ledger with whole cents and separate debit and credit columns. These sample statements are billing records, never tax receipts.
 
-## Library boundary
+## Standalone Node library
 
-Use a dedicated private server process with a durable local filesystem. The Node service is separate from GitHub Pages and the existing calendar service. The build does not include it in the public site. It cannot run directly in a static site or an unmodified Cloudflare Worker.
+For offline testing or a separate service, use a dedicated process with a durable local filesystem. Never run the Node demo as the website backend. Before opening an existing v1 file, keep a private backup. The first open upgrades v1 to v2 atomically, preserving the existing IDs, entries and commands.
 
 - `openLedger()` creates a temporary database. Create a private file exactly once with `openLedger({path,create:true})`. Reopen with `openLedger({path})`. An existing file is never replaced. Keep all files, temporary staging files and exports outside a web root, repository or shared filesystem. Use a service-owned private directory and encrypted volume. On Unix the database must have mode 600 or stricter.
 - The host must supply a **trusted** actor on each call. Map a verified, non-recycled account ID to one role server-side and recheck access on each request. Never construct an actor from submitted command fields. The library enforces permissions but does not implement identity verification or a web session.
@@ -58,7 +90,8 @@ db.close();
 
 | Interface | What it does |
 | --- | --- |
-| command(actor, command) | Accepts the exact command shapes in posting.mjs. Use the examples in test/workflows.test.mjs and test/engine.test.mjs. Each command and all its ledger effects commit in one SQLite transaction. |
+| preview(actor, command) | Read-only review of importHouseholds or bulkSchedule. Supply the returned review value and a fresh key with the identical command to commit. |
+| command(actor, command) | Accepts the exact command shapes in posting.mjs and bulk.mjs. Use the examples in test/workflows.test.mjs and test/engine.test.mjs. Each command and all its ledger effects commit in one SQLite transaction. |
 | office(actor, asOf), statement(actor, householdId, asOf), report(actor, asOf) | Household totals, detailed activity and six fund totals with aging and control accounts. Omit asOf for current schedules and holds. The account list shows the current directory even with a historical cutoff. |
 | reminders(actor) | Returns overdue candidates, excluding paid, disputed and held invoices and accounts needing unapplied-credit review for that fund. Sends nothing. |
 | reconciliation(actor) | Shows receipts and reversals with deposit matches, netting fees only for the bank comparison. Match all portions of one split together. |
@@ -73,9 +106,9 @@ A manual payment must represent money already confirmed. A void corrects a mista
 ## Before real use
 
 1. Agree with the bookkeeper on starting balances, valid uses of each fund, treatment of pledges, DAF eligibility, accounting exports and retention. This is a receivables subledger, not a payroll system or statutory financial statements. Use one fund per invoice. Review overlapping or successor schedules before approval.
-2. Provision a private authenticated host with staff MFA, short secure sessions, CSRF protection, rate limits and access logs. Use independently verified household invitations. Do not grant billing by matching phone-book data. Restrict access to exports and printouts. Recheck isolation in the actual deployed login system.
+2. Review staff MFA, session policy, origin controls, rate limits and access logs with the office. Use independently verified household invitations. Do not grant billing by matching phone-book data. Restrict access to exports and printouts. Recheck isolation in the actual deployed login system.
 3. Enable encryption, scheduled backups and alerts, test restoration, and keep a separate audit archive. File permissions alone do not encrypt data. Summary views currently read the journal for the selected period. Load-test representative volume before migration.
-4. Verify the authorized merchant and settlement path for each fund. Use Cardknox sandbox credentials, a hosted or tokenized capture flow, unique intents, server-side status checks, verified events and reconciliation. No live gateway, card fields, automatic debits, email delivery, public donation import or My tools link is enabled here. Never use the manual entry endpoint as a processor callback.
+4. Verify the authorized merchant and settlement path for each fund. Use Cardknox sandbox credentials, a hosted or tokenized capture flow, unique intents, server-side status checks, verified events and reconciliation. The staff tool has no live gateway integration, card fields, automatic debits, email delivery or public donation import. Never use the manual entry endpoint as a processor callback.
 5. Obtain an independent security review, reconcile a small pilot with the office and get approval before public rollout.
 
 See [research notes](research.md) for the workflow references. The test files contain fictional data only.

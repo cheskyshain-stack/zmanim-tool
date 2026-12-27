@@ -1,3 +1,4 @@
+import { protectHistory } from './schema.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, closeSync, openSync, lstatSync, linkSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -28,6 +29,10 @@ export function openDatabase(path, create) {
     const db = new DatabaseSync(path);
     try {
         db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; PRAGMA recursive_triggers=ON');
+        // V1 required a different command for every household and schedule.
+        // Rebuild only those two tables, retaining IDs and every history row.
+        const upgrade = db.prepare('PRAGMA user_version').get().user_version===1;
+        if (upgrade) db.exec('PRAGMA foreign_keys=OFF');
         transaction(db, () => {
             const version = db.prepare('PRAGMA user_version').get().user_version;
             if (version === 0 && (create === true || path === ':memory:')) {
@@ -35,16 +40,26 @@ export function openDatabase(path, create) {
                     throw new Error('Refusing to initialize an unrelated database.');
                 }
                 db.exec(readFileSync(new URL('schema.sql', import.meta.url), 'utf8'));
-                for (const table of ['commands','entries','households','schedules','approvals','pauses','stops','periods','holds','matches','unmatched']) {
-                    for (const op of ['UPDATE', 'DELETE']) {
-                        db.exec(`CREATE TRIGGER forbid_${table}_${op} BEFORE ${op} ON ${table}
-                            BEGIN SELECT RAISE(ABORT,'Financial history is append-only'); END`);
-                    }
+                protectHistory(db);
+                db.exec('PRAGMA user_version=2');
+            } else if (version===1 && upgrade && db.prepare("SELECT 1 FROM sqlite_schema WHERE name='forbid_entries_UPDATE'").get()) {
+                for (const table of ['households','schedules']) {
+                    const {sql}=db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name=?").get(table);
+                    if (!sql.includes('commandKey TEXT NOT NULL UNIQUE REFERENCES commands')) throw new Error('Unknown v1 schema.');
+                    db.exec(sql.replace('CREATE TABLE '+table,'CREATE TABLE new_'+table)
+                        .replace('commandKey TEXT NOT NULL UNIQUE','commandKey TEXT NOT NULL'));
+                    db.exec(`INSERT INTO new_${table} SELECT * FROM ${table};
+                        DROP TABLE ${table};
+                        ALTER TABLE new_${table} RENAME TO ${table};`);
                 }
-            } else if (version !== 1 || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='forbid_entries_UPDATE'").get()) {
+                protectHistory(db,['households','schedules']);
+                db.exec('CREATE INDEX schedule_households ON schedules(householdId,fund); PRAGMA user_version=2');
+                if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Ledger links need review.');
+            } else if (version !== 2 || !db.prepare("SELECT 1 FROM sqlite_schema WHERE name='forbid_entries_UPDATE'").get()) {
                 throw new Error('Unrecognized ledger schema.');
             }
         }, true);
+        if (upgrade) db.exec('PRAGMA foreign_keys=ON');
         return db;
     } catch (error) {
         db.close();

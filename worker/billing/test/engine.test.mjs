@@ -298,3 +298,65 @@ test('the optional scheduler issues missed bills once and cannot create a new fi
     assert.equal(l.statement(clerk,1).open,10800);
     assert.deepEqual(l.reconciliation(clerk),[]);
 });
+
+test('v1 upgrade retains linked bills, payments, access and history while allowing bulk enrollment',async t=>{
+    const {readFileSync}=await import('node:fs');
+    const {protectHistory}=await import('../schema.mjs');
+    const {ledgerFor}=await import('../ledger.mjs');
+    const {transaction}=await import('../storage.mjs');
+    const path=privatePath(t);
+    // Reconstruct the two v1 constraints without depending on git or a database fixture.
+    const v1=readFileSync(new URL('../schema.sql',import.meta.url),'utf8')
+        .replace(/(CREATE TABLE (?:households|schedules) \([\s\S]*?commandKey TEXT NOT NULL) REFERENCES/g,'$1 UNIQUE REFERENCES')
+        .replace(/CREATE INDEX schedule_households [^;]+;/,'');
+    writeFileSync(path,'',{mode:0o600});
+    const raw=new DatabaseSync(path);
+    let statement, history, journal;
+    try {
+        raw.exec(v1);
+        protectHistory(raw);
+        raw.exec('PRAGMA user_version=1');
+        const old=ledgerFor(raw,{clock,transaction});
+        let seq=0;
+        const add=(type,body)=>old.command(manager,{key:'legacy_update_'+(++seq),type,...body});
+        add('household',{name:'Fictional family'});
+        add('invoice',invoice);
+        add('payment',payment);
+        add('schedule',{...schedule,description:'Seat installments'});
+        add('run',{});
+        add('approval',{householdId:1,subject:member.id,allowed:true});
+        assert.throws(()=>raw.exec("INSERT INTO households (name,commandKey) SELECT name,commandKey FROM households"),/UNIQUE/);
+        assert.throws(()=>raw.exec("INSERT INTO schedules (householdId,fund,description,amount,start,frequency,terms,occurrences,commandKey) SELECT householdId,fund,description,amount,start,frequency,terms,occurrences,commandKey FROM schedules"),/UNIQUE/);
+        statement=old.statement(clerk,1);
+        history=old.audit(manager);
+        journal=old.exportJournal(manager);
+    } finally { raw.close(); }
+
+    const upgraded=openLedger({clock,path});
+    try {
+        assert.deepEqual(upgraded.statement(clerk,1),statement);
+        assert.equal(upgraded.statement(member,1).open,16800);
+        assert.deepEqual(upgraded.audit(manager),history);
+        assert.equal(upgraded.exportJournal(manager),journal);
+        const commit=(key,cmd)=>upgraded.command(manager,{...cmd,key,review:upgraded.preview(manager,cmd).review});
+        const householdIds=commit('group_add',{type:'importHouseholds',names:['Sample A','Sample B']}).ids;
+        assert.deepEqual(householdIds,[2,3]);
+        const group=commit('group_plans',{type:'bulkSchedule',householdIds,description:'Dues',fund:'bais',
+            amount:1800,start:date,frequency:'monthly',occurrences:3,terms:10});
+        assert.deepEqual(group,{created:2,generated:2,ids:[2,3]});
+        assert.deepEqual(upgraded.statement(clerk,1),statement);
+    } finally { upgraded.close(); }
+    const check=new DatabaseSync(path);
+    try {
+        assert.equal(check.prepare('PRAGMA user_version').get().user_version,2);
+        assert.equal(check.prepare('PRAGMA foreign_key_check').get(),undefined);
+        assert.equal(check.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+        assert.throws(()=>check.exec("UPDATE households SET name='Changed'"),/append-only/);
+        assert.throws(()=>check.exec('DELETE FROM schedules'),/append-only/);
+    } finally { check.close(); }
+    const reopened=openLedger({clock,path});
+    try {
+        assert.equal(reopened.report(manager).open,20400);
+        assert.equal(reopened.command(manager,{type:'run',key:'repeat_run'}).generated,0);
+    } finally { reopened.close(); }
+});

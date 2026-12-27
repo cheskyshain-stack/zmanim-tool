@@ -1085,6 +1085,41 @@ DIST_FILES = ["index.html", "404.html", "favicon.ico", "site.webmanifest", "robo
 DIST_VERBATIM = {"vendor"}
 
 
+def write_billing_console():
+    """Publish the authenticated office assets only, never the sample server or ledger."""
+    source = ROOT / "worker" / "billing"
+    dest = DIST_DIR / "billing"
+    dest.mkdir()
+    files = {
+        "index.html": source / "console" / "index.html",
+        "style.css": source / "console" / "style.css",
+        "app.js": source / "console" / "app.js",
+        "bulk.js": source / "console" / "bulk.js",
+        "calendar.js": source / "calendar.mjs",
+        "transport.js": source / "site-transport.js",
+    }
+    version = hashlib.sha256(b"".join(f.read_bytes() for f in files.values())).hexdigest()[:12]
+    for name, path in files.items():
+        text = path.read_text(encoding="utf-8")
+        if name == "index.html":
+            text = (text.replace('<body>', '<body hidden>')
+                    .replace('<title>', '<meta name="robots" content="noindex,nofollow"><title>')
+                    .replace('src="./app.js"', 'src="./transport.js"')
+                    .replace('href="./api/journal.csv"', 'href="#journal"')
+                    .replace('<div class="demo">Sample data<small>No real payments</small></div>',
+                             '<a class="demo" href="/tools/" target="_top">‹ My tools</a>'))
+            if 'Sample data' in text or 'src="./transport.js"' not in text:
+                raise RuntimeError("Review the billing site template before publishing.")
+            text = strip_html(text)
+        elif name == "style.css":
+            text = strip_css(text) + "\n@media screen { .home-tool-document .mast :is(.brand,.demo) {display:none} }\n"
+        else:
+            text = strip_js(text).replace('./calendar.mjs', './calendar.js')
+        for asset in files:
+            text = text.replace('./' + asset, './' + asset + '?v=' + version)
+        (dest / name).write_text(text, encoding="utf-8", newline="\n")
+
+
 def write_dist():
     """The published copy of the site, with the comments taken out.
 
@@ -1125,6 +1160,7 @@ def write_dist():
             if f.is_file():
                 put(f.relative_to(ROOT))
 
+    write_billing_console()
     seats_build = re.search(r'<meta name="seats-build" content="([a-f0-9]{16})">', (ROOT / "seats" / "index.html").read_text(encoding="utf-8"))
     if not seats_build:
         raise RuntimeError("Seats build version was not stamped before publishing.")

@@ -25,7 +25,7 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   assert.equal(await page.locator('[data-cal-person-open]').count(),14);assert.equal(await page.locator('[data-account-permission]:visible').count(),0,'The list shows no permission switches');assert.equal(await page.locator('.cal-invite-form').isVisible(),false);
   assert.match(await page.locator('[data-cal-users]').innerText(),/Invitation pending/);await owner.page.screenshot({path:path.join(out,'people-list-phone.png'),fullPage:true});
   const personRow=page.locator('[data-cal-person-open="'+fixture.viewer.user.id+'"]');await personRow.scrollIntoViewIfNeeded();const listTop=await page.locator('.cal-access-dialog').evaluate(el=>el.scrollTop);await personRow.click();
-  assert.deepEqual(await page.locator('[data-account-permission]:visible').evaluateAll(inputs => inputs.map(input => input.dataset.accountPermission)),['calendar','messages','lectures','scheduleMessages','seating','yahrzeits','tvView','tv','phoneBook'],'The selected person has every independent access switch, including Phone book');assert.equal(await page.locator('[data-cal-access-list]').isVisible(),false);
+  assert.deepEqual(await page.locator('[data-account-permission]:visible').evaluateAll(inputs => inputs.map(input => input.dataset.accountPermission)),['calendar','messages','lectures','scheduleMessages','seating','yahrzeits','tvView','tv','phoneBook','billing'],'The selected person has every independent access switch, including Phone book and billing');assert.equal(await page.locator('[data-cal-access-list]').isVisible(),false);
   assert(!await page.locator('body').innerText().then(text=>text.includes('successful sign-in times')));
   const seatSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=seating]');
   assert.equal(await seatSwitch.isChecked(),false);await seatSwitch.check();await page.getByText('Access updated.',{exact:true}).waitFor();
@@ -41,6 +41,55 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   assert.equal((await fixture.call('/api/tools/lectures','GET',null,fixture.viewer.token)).status,403);
   const viewSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=tvView]'),manageSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=tv]');
   const saved=()=>page.waitForFunction(id=>!document.querySelector('[data-account="'+id+'"][data-account-permission=tvView]').closest('fieldset').disabled,fixture.viewer.user.id);
+  const billingSwitch=page.locator('[data-account="'+fixture.viewer.user.id+'"][data-account-permission=billing]');
+  // The account fixture has no billing service. Simulate an expired verification
+  // and its password answer, then let the real account worker save the retry.
+  const viewerPermissions=async()=>(await fixture.call('/api/session','GET',null,fixture.viewer.token)).body.user.permissions;
+  const verify=page.locator('dialog.billing-verification[open]');
+  await owner.page.route(fixture.calendarEndpoint+'/api/billing/verify',route=>{
+   const correct=route.request().postDataJSON().password===fixture.password;
+   return route.fulfill({status:correct?200:400,json:correct?{verified:true}:{error:'Incorrect password.'}});
+  });
+  const challenge=async(path,attempts)=>{
+   const url=fixture.calendarEndpoint+path,requests=[];
+   const intercept=route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    requests.push(route.request().postData());
+    if(requests.length===1)return route.fulfill({status:428,json:{error:'Confirm your password.'}});
+    return route.continue();
+   };
+   await owner.page.route(url,intercept);
+   return async()=>{
+    await owner.page.unroute(url,intercept);
+    assert.equal(requests.length,attempts);
+    if(attempts===2)assert.equal(requests[1],requests[0],'Retry uses the original request and revision');
+   };
+  };
+  const approve=async()=>{
+   await verify.locator('[type=password]').fill(fixture.password);
+   await verify.locator('[type=submit]').click();await verify.waitFor({state:'hidden'});
+  };
+  const permissionPath='/api/access/'+fixture.viewer.user.id+'/permissions';
+  const cancelled=await challenge(permissionPath,1);
+  assert.equal(await billingSwitch.isChecked(),false);await billingSwitch.check();
+  await verify.getByRole('button',{name:'Cancel'}).click();await saved();await cancelled();
+  assert.equal(await billingSwitch.isChecked(),false);assert.deepEqual(await viewerPermissions(),empty);
+  const abandoned=await challenge(permissionPath,1);
+  await billingSwitch.check();await verify.waitFor();
+  // Model navigation away from the target during a password prompt.
+  await page.locator('[data-cal-person-panel] [data-cal-people-back]').evaluate(button=>button.click());
+  await approve();await saved();await abandoned();
+  assert.deepEqual(await viewerPermissions(),empty,'Verification cannot replay a change on an abandoned person panel');
+  await personRow.click();
+  const changed=await challenge(permissionPath,2);
+  await billingSwitch.check();
+  await verify.locator('[type=password]').fill('incorrect test password');await verify.locator('[type=submit]').click();
+  await verify.getByText('Incorrect password.').waitFor();
+  assert.deepEqual(await viewerPermissions(),empty);
+  await approve();await saved();await changed();
+  assert.deepEqual(await viewerPermissions(),{...empty,billing:true});
+  await owner.page.screenshot({path:path.join(out,'billing-access-phone.png'),fullPage:true});
+  await billingSwitch.uncheck();await saved();assert.deepEqual(await viewerPermissions(),empty);
   await viewSwitch.check();await saved();assert.equal((await fixture.call('/api/tools/tvView','GET',null,fixture.viewer.token)).status,200);assert.equal((await fixture.call('/api/tools/tv','GET',null,fixture.viewer.token)).status,403);
   await manageSwitch.check();await saved();assert.equal(await viewSwitch.isChecked(),true);assert.equal((await fixture.call('/api/tools/tv','GET',null,fixture.viewer.token)).status,200);
   await manageSwitch.uncheck();await saved();assert.equal(await viewSwitch.isChecked(),true,'Removing management keeps separate viewing access');assert.equal((await fixture.call('/api/tools/tv','GET',null,fixture.viewer.token)).status,403);
@@ -50,9 +99,18 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   await page.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await page.locator('.cal-access-dialog').evaluate(el=>el.scrollTop),listTop,'Back restores the list position');assert.equal(await personRow.evaluate(el=>document.activeElement===el),true);assert.equal(await page.locator('[data-account-permission]:visible').count(),0);
   const search=page.locator('[data-cal-people-search]');await search.fill('viewer@example.test');assert.equal(await page.locator('[data-cal-person-open]').count(),1);await personRow.click();await page.locator('[data-cal-person-panel] [data-cal-people-back]').click();assert.equal(await search.inputValue(),'viewer@example.test','Back preserves the search');await search.fill('');
   await page.locator('[data-cal-show-invite]').click();const form=page.locator('.cal-invite-form');await form.locator('[name=name]').fill('New helper');await form.locator('[name=email]').fill('newhelper@example.test');
+  const created=await challenge('/api/access',2);
+  await form.locator('[data-account-permission=billing]').check();
   await form.locator('[data-account-permission=messages]').check();await form.locator('[data-account-permission=scheduleMessages]').check();await form.locator('[type=submit]').click();
-  const invitation=page.locator('[data-cal-invitation] input');await invitation.waitFor();const token=new URL(await invitation.inputValue()).hash.slice('#invite='.length);
-  const invited=await fixture.call('/api/invitations/claim','POST',{token,password:fixture.password});assert.equal(invited.status,200);assert.deepEqual(invited.body.user.permissions,{...empty,messages:true,scheduleMessages:true});
+  await approve();
+  const invitation=page.locator('[data-cal-invitation] input');await invitation.waitFor();await created();const token=new URL(await invitation.inputValue()).hash.slice('#invite='.length);
+  const invited=await fixture.call('/api/invitations/claim','POST',{token,password:fixture.password});assert.equal(invited.status,200);assert.deepEqual(invited.body.user.permissions,{...empty,messages:true,scheduleMessages:true,billing:true});
+  await page.locator('[data-cal-invite-panel] [data-cal-people-back]').click();
+  await page.locator('[data-cal-person-open="'+invited.body.user.id+'"]').click();
+  const resent=await challenge('/api/access/'+invited.body.user.id,2);
+  owner.page.once('dialog',dialog=>dialog.accept());
+  await page.locator('[data-cal-reinvite]').click();await approve();await invitation.waitFor();await resent();
+  assert.notEqual(new URL(await invitation.inputValue()).hash,'#invite='+token);
   await owner.context.close();
   for(const [session,canPost,canCalendar,canSchedule,canSeat]of [[manager,true,true,true,false],[organizer,false,false,false,true],[fixture.viewer,false,false,false,false]]){
    const current=await open(session);page=current.page;await page.goto(origin+'/messages/');await page.locator('.cal-messages-page').waitFor();await page.waitForFunction(()=>!document.querySelector('.cal-announcement-status').textContent.includes('Loading'));
@@ -73,6 +131,6 @@ const {chromium}=require('playwright'),{createAccountFixture,empty}=require('./a
   assert.equal((await fixture.grant(manager,{calendar:true,messages:true})).status,200);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('.account-gate').waitFor();assert.match(await page.locator('.account-gate').innerText(),/Access needed/);await guest.context.close();
   const yahrzeit=await fixture.invite('YahrzeitHelper',{yahrzeits:true});const yr=await open(yahrzeit);page=yr.page;await page.goto(origin+'/yahrzeits/');await page.locator('.yr-card').waitFor();assert.equal(await page.locator('#seats-unlock').count(),0,'Yahrzeits uses the same login without a PIN');assert.equal((await fixture.seatCall('/api/plans','GET',null,yahrzeit.token)).status,401);await page.screenshot({path:path.join(out,'yahrzeit-shared-login-phone.png')});await fixture.grant(yahrzeit,empty);await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.locator('.account-gate').waitFor();await yr.context.close();
   const logout=await fixture.invite('LogoutHelper',{seating:true,yahrzeits:true});const lo=await open(logout);await lo.page.goto(origin+'/seats/');await lo.page.locator('.seats-start').waitFor();await lo.page.locator('[data-action=logout]').click();await lo.page.locator('.account-gate').waitFor();assert.equal((await fixture.call('/api/session','GET',null,logout.token)).status,401,'Tool logout ends the shared server session before navigating');await lo.context.close();
-  assert.deepEqual(errors,[]);console.log('PASS owner switches and invitations, separate manager/seating/yahrzeit/reader tools, TV links, shared-login tool access, blocked direct links, revoked active tools, server sign-out, same-account reading, phone layout and removed sign-in notice. '+out);
+  assert.deepEqual(errors,[]);console.log('PASS owner switches, verification cancellation, stale target rejection, password retry, invitations and re-invitations, separate manager/seating/yahrzeit/reader tools, TV links, shared-login tool access, blocked direct links, revoked active tools, server sign-out, same-account reading, phone layout and removed sign-in notice. '+out);
  }finally{await browser.close();await fixture.dispose();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

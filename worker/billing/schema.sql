@@ -11,7 +11,7 @@ CREATE TABLE commands (
 
 CREATE TABLE households (
     id INTEGER PRIMARY KEY, name TEXT NOT NULL,
-    commandKey TEXT NOT NULL UNIQUE REFERENCES commands(key) DEFERRABLE INITIALLY DEFERRED
+    commandKey TEXT NOT NULL REFERENCES commands(key) DEFERRABLE INITIALLY DEFERRED
 ) STRICT;
 
 CREATE TABLE schedules (
@@ -24,9 +24,11 @@ CREATE TABLE schedules (
     frequency TEXT NOT NULL CHECK(frequency IN ('monthly','quarterly','yearly')),
     terms INTEGER NOT NULL CHECK(terms BETWEEN 0 AND 365),
     occurrences INTEGER NOT NULL CHECK(occurrences BETWEEN 1 AND 600),
-    commandKey TEXT NOT NULL UNIQUE REFERENCES commands(key) DEFERRABLE INITIALLY DEFERRED,
+    commandKey TEXT NOT NULL REFERENCES commands(key) DEFERRABLE INITIALLY DEFERRED,
     UNIQUE(id,householdId,fund)
 ) STRICT;
+
+CREATE INDEX schedule_households ON schedules(householdId,fund);
 
 CREATE TABLE pauses (
     id INTEGER PRIMARY KEY,
@@ -108,4 +110,3 @@ CREATE TABLE holds (
     commandKey TEXT NOT NULL UNIQUE REFERENCES commands(key) DEFERRABLE INITIALLY DEFERRED
 ) STRICT;
 CREATE INDEX hold_history ON holds(invoiceId,id);
-PRAGMA user_version=1;

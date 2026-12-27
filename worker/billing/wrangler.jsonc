@@ -1,0 +1,16 @@
+{
+    "name": "lakewood-commons-billing",
+    "main": "service.mjs",
+    "account_id": "04b085d9f19ac1ba6d333e0006fc94c1",
+    "compatibility_date": "2026-10-01",
+    "compatibility_flags": ["nodejs_compat"],
+    "workers_dev": false,
+    "preview_urls": false,
+    "observability": { "enabled": false },
+    "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
+    "durable_objects": {
+        "bindings": [{ "name": "BOOKS", "class_name": "HouseholdLedger" }]
+    },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HouseholdLedger"] }],
+    "triggers": { "crons": ["15 5,6 * * *"] }
+}
