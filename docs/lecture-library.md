@@ -66,6 +66,15 @@ configured root imports as drafts after the first library request; no test recor
 created in production. A failed source preserves its existing album and reports an
 error. Other source folders continue. Sources retry on the next scan.
 
+Album counts reflect the number of published, available recordings. Gaps in the
+numbers used in filenames do not add to the count. The listening page checks the
+public catalog every two minutes while visible, on return or reconnect, and during
+album navigation if the last check is at least 15 seconds old. These reads do not
+start Drive scans. A changed catalog updates the list, counts and playback order
+without restarting the current recording. Checks pause during trim editing, and a
+failed background check leaves the last good list in place. The synthetic Drive
+scan in `tests/async-recovery-browser.cjs` exercises this while the page stays open.
+
 Audio stays in Drive. The service relays a published, catalogued recording through
 `/api/lectures/media/<album>/<recording>`, supporting byte ranges, HEAD and 416 responses.
 It does not accept an arbitrary media URL. Only HTTPS Google Drive/content hosts can
