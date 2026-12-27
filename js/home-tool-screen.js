@@ -14,7 +14,7 @@ const embeddedStyle = `
   .home-tool-document #admin { padding-top:20px; }
   .home-tool-document .tx-page { padding-top:18px; }
   .home-tool-access #calendar-editor { visibility:hidden; }
-  .home-tool-access body > .cal-dialog { position:fixed!important; inset:0!important; width:100%!important; max-width:none!important; height:100%!important; max-height:100%!important; margin:0!important; padding:18px!important; box-sizing:border-box; border:0; border-radius:0; box-shadow:none; }
+  .home-tool-access body > .cal-dialog:not(.billing-verification) { position:fixed!important; inset:0!important; width:100%!important; max-width:none!important; height:100%!important; max-height:100%!important; margin:0!important; padding:18px!important; box-sizing:border-box; border:0; border-radius:0; box-shadow:none; }
   .home-tool-access .cal-dialog::backdrop { background:#faf7f0; }
   .home-tool-access :is(.cal-access-dialog,.cal-feedback-dialog) > .cal-dialog-header { display:none; }
 }
@@ -57,7 +57,8 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     },0);
   }
   function warm(tasks) {
-    paused = false; permitted = [...tasks].sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
+    // Financial data is loaded only after the user opens the tool.
+    paused = false; permitted = tasks.filter(task => task.key !== 'billing').sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
     for (const entry of entries.values()) if (!tasks.some(task => task.id === entry.task.id)) remove(entry);
     schedule();
   }
@@ -88,6 +89,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
   function ready(doc, task) {
     if (doc.querySelector('.account-gate,.cal-login,#seats-unlock,.tv-access')) return true;
     const url = new URL(task.href, location.href);
+    if (task.key === 'billing') return doc.body.hasAttribute('data-billing-ready');
     if (task.key === 'access') return !!doc.querySelector('.cal-access-dialog [data-cal-person-open]') || !!doc.querySelector('.cal-access-dialog .cal-error')?.textContent.trim();
     if (task.key === 'feedback') return !!doc.querySelector('.cal-feedback-dialog .site-feedback-list,.cal-feedback-dialog [data-feedback-inbox-status]');
     if (url.pathname === '/messages/') {
@@ -182,6 +184,13 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
         if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         const link = event.target.closest('a[href]'); if (!link || link.target || link.hasAttribute('download')) return;
         const url = new URL(link.href, doc.URL); if (url.origin !== location.origin) return;
+        // In-tool billing views use fragment links. Keep the navigation inside
+        // the frame without adding steps to the parent’s My tools Back link.
+        if (task.key === 'billing' && url.pathname === doc.location.pathname && url.hash) {
+          event.preventDefault();
+          if (url.href !== doc.URL) doc.location.replace(url.href);
+          return;
+        }
         if (url.pathname === '/') { event.preventDefault(); onHome(); return; }
         if (url.pathname === '/tools/') { event.preventDefault(); onBack(); return; }
         if (onTool(url, true)) { event.preventDefault(); onTool(url); return; }
@@ -197,7 +206,7 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
           entry.observer?.disconnect(); reveal(entry); schedule();
         }
       };
-      entry.observer = new MutationObserver(check); entry.observer.observe(doc.body,{childList:true,subtree:true,characterData:true}); check();
+      entry.observer = new MutationObserver(check); entry.observer.observe(doc.body,task.key === 'billing' ? {childList:true,attributeFilter:['data-billing-ready']} : {childList:true,subtree:true,characterData:true}); check();
       // Closing an owner tool returns to the list, without showing Calendar.
       doc.addEventListener('close', () => {
         if (['access','feedback'].includes(task.key)) queueMicrotask(() => { if (active === entry && entry.ready && !doc.querySelector('dialog[open]')) onBack(); });

@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'worker/calendar/**'
+      - 'worker/billing/**'
+      - 'tests/billing-service.cjs'
       - 'js/account-permissions.js'
       - 'js/phone-book.js'
       - 'js/phone-book-phases.js'
@@ -104,7 +106,11 @@ jobs:
         run: node tests/account-presence-service.cjs
       - name: Verify restricted seating PIN exceptions and old session revocation
         run: node tests/seats-pin-exceptions.cjs
-      - name: Deploy only the existing calendar service
+      - name: Verify scheduled invoices and access using isolated billing records
+        run: |
+          node --test tests/billing.mjs
+          node tests/billing-service.cjs
+      - name: Deploy private billing before the account service that uses it
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.SHUL_SERVICES_DEPLOY_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: 'false'
@@ -113,6 +119,7 @@ jobs:
             echo "::error::Add the SHUL_SERVICES_DEPLOY_TOKEN repository secret for the existing calendar service."
             exit 1
           fi
+          worker/calendar/node_modules/.bin/wrangler deploy --config worker/billing/wrangler.jsonc
           worker/calendar/node_modules/.bin/wrangler deploy --config worker/calendar/wrangler.jsonc
       - name: Verify private service and authorized automatic-event cleanup
         run: |
@@ -126,7 +133,8 @@ jobs:
           for(let attempt=0;attempt<60;attempt++){
             response=await fetch(endpoint+'/api/info?deployment='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
             const info=response.ok?await response.clone().json():null;
-            if(info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
+            const probe=await fetch(endpoint+'/api/info?billing-release='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
+            if(probe.ok && (await probe.json()).billingReady===true && info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -143,6 +151,8 @@ jobs:
           assert.equal(info.messagesPage,true);
           assert.equal(info.accountPermissions,true);
           assert.equal(info.accountEmailChecks,1);
+          const billing=await fetch(endpoint+'/api/info?billing-release='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
+          assert.deepEqual(await billing.json(),{billingReady:true});
           await requireMailDomain('gmail.com');
           await assert.rejects(()=>requireMailDomain('account-email-check.invalid'),error=>error.status===400);
           console.log('Verified free mail-domain lookups without creating accounts or sending emails.');
@@ -177,7 +187,7 @@ jobs:
           assert.equal(library.status,200);
           const catalog=await library.json();assert.ok(Array.isArray(catalog.albums));
           const privateLectures=await fetch(endpoint+'/api/lectures/manage',{headers});assert.equal(privateLectures.status,401);await privateLectures.body?.cancel();
-          for(const path of ['/api/phone-book','/api/events?from=2026-11-01&to=2026-11-30','/api/announcements','/api/email-import','/api/email-import/review','/api/simcha-import','/api/print-statistics','/api/lectures/statistics','/api/feedback','/api/feedback/summary']){
+          for(const path of ['/api/billing/office','/api/billing/report','/api/billing/journal.csv','/api/phone-book','/api/events?from=2026-11-01&to=2026-11-30','/api/announcements','/api/email-import','/api/email-import/review','/api/simcha-import','/api/print-statistics','/api/lectures/statistics','/api/feedback','/api/feedback/summary']){
             const denied=await fetch(endpoint+path,{headers});assert.equal(denied.status,401,path);await denied.body?.cancel();
           }
           for(const path of ['/api/v1/messages','/api/v1/messages.txt']){

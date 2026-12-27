@@ -14,6 +14,7 @@
     "GOOGLE_CALENDAR_REDIRECT_URI": "https://zmanim-calendar.cheskyshain.workers.dev/api/google-calendar/callback",
     "LECTURE_DRIVE_ROOT": "https://drive.google.com/drive/folders/1GNprZWNrMxiRoAbkhI2zrl7xIp9CWPmD"
   },
+  "services": [{ "binding": "BILLING", "service": "lakewood-commons-billing" }],
   "durable_objects": {
     "bindings": [
       {

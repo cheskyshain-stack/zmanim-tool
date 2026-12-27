@@ -62,3 +62,21 @@ test('private access watchers clear changed actors immediately, retain same-acto
     for (const [name,existed,value] of saved) { if (existed)globalThis[name]=value;else delete globalThis[name]; }
   }
 });
+
+test('billing requires an explicit server grant and older permissions payloads retain existing grants', async () => {
+  const {accountPermissions, validatedAccountPermissions, hasSessionPermission}=await import('../js/account-permissions.js');
+  const {accountReturnPath}=await import('../js/account-access.js');
+  assert.equal(accountReturnPath('/billing/'),'/billing/');
+  assert.equal(accountReturnPath('/billing/?account=123'),'');
+  const owner={role:'owner'}, older=accountPermissions({role:'editor'});
+  assert.equal(accountPermissions(owner).billing,true);
+  assert.equal(older.billing,false);
+  delete older.billing;
+  assert.equal(hasSessionPermission(owner,'billing'),false);
+  assert.equal(hasSessionPermission({...owner,permissions:older},'billing'),false);
+  assert.equal(hasSessionPermission({...owner,permissions:accountPermissions(owner)},'billing'),true);
+  assert.equal(validatedAccountPermissions(older).billing,false);
+  assert.equal(validatedAccountPermissions(older,{billing:true}).billing,true);
+  assert.equal(validatedAccountPermissions({...older,billing:false},{billing:true}).billing,false);
+  for(const value of [1,'true',null,{}])assert.throws(()=>validatedAccountPermissions({...older,billing:value}),{status:400});
+});

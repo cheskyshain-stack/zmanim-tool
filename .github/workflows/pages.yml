@@ -73,20 +73,21 @@ jobs:
       - name: Verify calendar addresses and private account links
         run: node --test tests/calendar-address.mjs tests/admin-analytics.mjs tests/home-opening.mjs tests/admin-home.mjs tests/donation-preview.mjs tests/tv-schedule-contract.mjs tests/phone-book.mjs
 
-      - name: Wait for the compatible lecture service
+      - name: Wait for compatible account, billing and lecture services
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           const endpoint=JSON.parse(fs.readFileSync('data/calendar.json','utf8')).endpoint;
-          for(let attempt=0;attempt<80;attempt++){
+          for(let attempt=0;attempt<150;attempt++){
             try{
               const response=await fetch(endpoint+'/api/info?lecture-release='+Date.now(),{headers:{Origin:'https://baismedrashoflakewoodcommons.org'},cache:'no-store',signal:AbortSignal.timeout(10000)});
               const info=response.ok?await response.json():null;
-              if(info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true){console.log('Phone book, lecture storage, statistics and account service are ready.');process.exit(0);}
+              const probe=await fetch(endpoint+'/api/info?billing-release='+Date.now(),{headers:{Origin:'https://baismedrashoflakewoodcommons.org'},cache:'no-store',signal:AbortSignal.timeout(10000)});
+              if(probe.ok && (await probe.json()).billingReady===true && info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true){console.log('Billing, phone book, lecture storage, statistics and account service are ready.');process.exit(0);}
             }catch{}
             await new Promise(resolve=>setTimeout(resolve,5000));
           }
-          throw new Error('The lecture service is not ready. The existing website has been preserved.');
+          throw new Error('A required service is not ready. The existing website has been preserved.');
           JS
 
       - uses: actions/configure-pages@v5

@@ -1,0 +1,114 @@
+# Lakewood Commons billing and balances
+
+The staff tool and the local demo use the same receivables ledger, scheduling rules and office screens. The website stores financial records in a private SQLite Durable Object. The loopback demo runs on Node.js 24.19 with built-in SQLite and fictional data. Neither version initiates card charges, bank debits, emails or text messages.
+
+## Staff workflow
+
+1. In **My tools → People & access**, the owner can switch on **Billing & balances** for a staff login or a new invitation. The owner has access automatically. No existing calendar, phone book, seating or general login implies financial access.
+2. Open **My tools → Billing & balances**. Use **Add many** to paste one column of household names without a heading. Review repeated or existing names. The import creates only new zero-balance accounts. It never associates people with site logins or reads the phone book. Distinguish households that share a name before billing.
+3. Choose **Bill a group**. Select everyone, select the current search results, or tick individual households. Check **Selected** and **Unselected**. A batch can include 1–1,000 households. Each gets its own schedule. The membership preset starts at 12 monthly invoices. For another yearly item choose **Annual charge** and give it a specific description such as “High Holiday seats”. Its default is three yearly invoices. Both counts are editable up to 600. Quarterly and single invoices are also supported. Schedules end after their selected count.
+4. Choose the fund, price per household, first date, frequency, invoice count and payment terms. **Review billing** shows the included and skipped households, dates, per-cycle total, full scheduled amount and amount to issue today. Confirm after checking those figures. A start date of today issues each first bill immediately. A future date creates no balance until that date. No group backdating.
+5. Check **Households** for running balances and **Schedules** for future invoices. A payment must already be confirmed before recording it. Staff can pause and resume individual schedules. Resuming catches up missed dates. The owner can stop future invoices, make corrections and export the journal. Removing billing access takes effect on subsequent requests for the current session as well.
+
+The server recalculates every group review inside the write transaction. Changes to eligibility, terms or the New York day require another review. Idempotency keys make the same request safe to retry after an uncertain reply. Overlap checks compare billed periods within the same household and fund, including unissued paused periods and non-void issued invoices. Standard dues descriptions are grouped. Other descriptions use normalized text. Review distinct spellings and any manual bills with unusual service periods separately. A manual invoice with no clear term covers its issue month for this check.
+
+## Website integration
+
+The static build publishes only the console HTML, styles, browser scripts, calendar math and authenticated transport under `dist/billing/`. The page verifies the active session before reading financial data. The existing account worker checks the permission on every request and supplies the verified actor via a private service binding. The billing worker has no public routes. The account service never forwards the session bearer token or password to the ledger. No balances or household records are written to device storage by the app.
+
+The previously verified site password must be confirmed again after 30 minutes for billing access, and after five minutes for bulk changes, owner exports and corrections, billing grants or invitations. Verification for granting access never prevents revocation. Sensitive actions remain owner-only even with a fresh staff login. The office checks the current permission periodically while visible and when reopened. Sign-out and tool exit clear its display. The shared login does not provide MFA.
+
+The private worker has two daily passes at 05:15 and 06:15 UTC, both after midnight in New York. The second pass covers a missed attempt. A unique schedule and installment pair prevents repeated runs from issuing the same invoice twice. The scheduler uses the current New York day and catches up missed dates. See `service.mjs`, `ledger.mjs`, `bulk.mjs` and `posting.mjs`.
+
+**Release order after approval.** The calendar workflow runs isolated tests and deploys the private worker in `worker/billing/wrangler.jsonc` before deploying the account service with its BILLING binding. The Pages workflow checks that the account service can reach the private schema before publishing the website. Verify anonymous denial, a limited test grant and removal, an empty ledger, scheduled triggers, monitoring and recovery before entering real data. Never seed the hosted ledger from demo records. Rolling back the website must leave the private storage and transaction history intact. Pause scheduled issuance separately if a rollback requires that. No release is performed by these checks.
+
+From the repository root with the existing locked dependencies in `worker/calendar` and `tests` and Playwright browsers installed, run the isolated checks.
+
+```sh
+python3 build-offline.py
+node --test tests/billing.mjs tests/account-access.mjs
+node tests/billing-service.cjs
+node tests/billing-browser.cjs
+node tests/account-permissions-browser.cjs
+worker/calendar/node_modules/.bin/wrangler deploy --dry-run --config worker/billing/wrangler.jsonc
+worker/calendar/node_modules/.bin/wrangler deploy --dry-run --config worker/calendar/wrangler.jsonc
+```
+
+## Try the office
+
+For the local demo, from the directory containing this file, run these commands in a terminal with Node.js 24.19 or a compatible newer version.
+
+```sh
+node --test test/*.test.mjs
+node demo.mjs
+```
+
+Open the printed loopback address in a browser on the same computer. Stop with Ctrl+C. The local demo always starts with fresh example households. It does not accept a database path. Never enter real financial data or put this server behind a public proxy. It supplies a fictional manager identity and every local visitor to that process shares its in-memory data.
+
+1. Search for **Green**. Look for $250 outstanding, including $70 overdue. Select the membership invoice and record a $20 check with reference SAMPLE-20. Confirm $230 outstanding and $50 overdue. Print the statement.
+2. Open **Weiss**. Look at the final check split between the Building and Ravs funds. Recording the returned check against either portion reopens both invoices. Check **Funds** to verify the individual shares.
+3. Schedule a monthly bill. Preview the first dates and the total, then use **Schedules → Issue due bills**. A second run skips issued invoices. Pause defers the missed invoices until the next run after resuming. Stop permanently cancels future and missed occurrences. It leaves the existing bills in place.
+4. Use **Journal CSV** for a copy of the ledger with whole cents and separate debit and credit columns. These sample statements are billing records, never tax receipts.
+
+## Standalone Node library
+
+For offline testing or a separate service, use a dedicated process with a durable local filesystem. Never run the Node demo as the website backend. Before opening an existing v1 file, keep a private backup. The first open upgrades v1 to v2 atomically, preserving the existing IDs, entries and commands.
+
+- `openLedger()` creates a temporary database. Create a private file exactly once with `openLedger({path,create:true})`. Reopen with `openLedger({path})`. An existing file is never replaced. Keep all files, temporary staging files and exports outside a web root, repository or shared filesystem. Use a service-owned private directory and encrypted volume. On Unix the database must have mode 600 or stricter.
+- The host must supply a **trusted** actor on each call. Map a verified, non-recycled account ID to one role server-side and recheck access on each request. Never construct an actor from submitted command fields. The library enforces permissions but does not implement identity verification or a web session.
+- A manager's `verifiedAt` is the time in epoch milliseconds of the last successful strong verification. The five-minute window applies to exports, backups, audit reads, household approvals, credits, corrections, deposit matching, stopping schedules and closing periods. Fresh verification must come from the server's authentication service.
+- `clerk` handles daily invoices, payments, applying available funds, holds and schedules. `viewer` has read-only office access. `scheduler` can only issue due invoices. `member` can call statement only for an explicitly approved household. Removing the link takes effect on the next read. A current link grants access to the household's full history. Member logins and invitation verification are future integration work.
+- All amounts are positive whole US cents unless a signed net amount is specified. The maximum transaction amount is $9,999,999.99. Use calendar dates in YYYY-MM-DD form. The New York day controls issue dates. Prior-period reports reflect effective dates, including authorized backdated entries until the period is closed.
+- Persist a single random operation key in the client for each intended submission and reuse it for every uncertain retry. A committed key is tied to the actor and payload. Financial history is append-only via the library. SQLite triggers prevent accidental updates and deletes, not changes by a database administrator. A reconciliation batch can be unmatched by an authorized manager in an open period and corrected with a new reference.
+
+### Example for an isolated test
+
+```js
+import { openLedger } from './engine.mjs';
+import { randomUUID } from 'node:crypto';
+const db = openLedger();
+const clerk = { id:'test-clerk', role:'clerk' };
+const { today } = db.office(clerk);
+const { id:householdId } = db.command(clerk,{
+    type:'household', name:'Example family', key:randomUUID()
+});
+const invoice = db.command(clerk,{
+    type:'invoice', householdId, fund:'bais', description:'Membership',
+    amount:12000, date:today, due:today, key:randomUUID()
+});
+const payment = {
+    type:'payment', householdId, fund:'bais', method:'check', reference:'EX-01',
+    date:today, amount:5000, allocations:[{invoiceId:invoice.id,amount:5000}], key:randomUUID()
+};
+db.command(clerk,payment);
+db.command(clerk,payment);
+console.log(db.statement(clerk,householdId).open); // 7000
+db.close();
+```
+
+## Operational details
+
+| Interface | What it does |
+| --- | --- |
+| preview(actor, command) | Read-only review of importHouseholds or bulkSchedule. Supply the returned review value and a fresh key with the identical command to commit. |
+| command(actor, command) | Accepts the exact command shapes in posting.mjs and bulk.mjs. Use the examples in test/workflows.test.mjs and test/engine.test.mjs. Each command and all its ledger effects commit in one SQLite transaction. |
+| office(actor, asOf), statement(actor, householdId, asOf), report(actor, asOf) | Household totals, detailed activity and six fund totals with aging and control accounts. Omit asOf for current schedules and holds. The account list shows the current directory even with a historical cutoff. |
+| reminders(actor) | Returns overdue candidates, excluding paid, disputed and held invoices and accounts needing unapplied-credit review for that fund. Sends nothing. |
+| reconciliation(actor) | Shows receipts and reversals with deposit matches, netting fees only for the bank comparison. Match all portions of one split together. |
+| exportJournal(actor, asOf), audit(actor) | Formula-protected CSV of paired postings, or command history showing actor, time and result. Only successful mutations appear in that history. |
+| backup(actor, destination) | Creates a verified SQLite snapshot without overwriting an existing file. Use a private directory on a filesystem that supports hard links. Restore a separate copy with openLedger({path}) and compare balances, journal and audit before switching hosts. |
+| node run-due.mjs /absolute/path/to/ledger.sqlite | Optional local job for a trusted scheduler. Invoke daily if approved. Catch-up uses an immutable slot per schedule and never initiates a charge. No job is installed by the demo. |
+
+Funds map to the shul's six campaign labels. A split is a single recorded receipt with explicit fund portions. These are internal accounting categories and do not establish any Cardknox merchant, bank account or authority to move money between recipients. Report outstanding bills and unapplied money separately. The arithmetic net balance may include money restricted to a different fund. It is unsuitable as a checkout amount.
+
+A manual payment must represent money already confirmed. A void corrects a mistaken entry and frees its reference after the void date. A return records an actual reversal and keeps that reference reserved. A credit memo cannot become a cash refund. To record a partial refund, first release the relevant allocation. A partially refunded split cannot be reversed in full again. Review such exceptions with the bookkeeper. Fees in deposit matches are reconciliation metadata and are not posted to a general ledger.
+
+## Before real use
+
+1. Agree with the bookkeeper on starting balances, valid uses of each fund, treatment of pledges, DAF eligibility, accounting exports and retention. This is a receivables subledger, not a payroll system or statutory financial statements. Use one fund per invoice. Review overlapping or successor schedules before approval.
+2. Review staff MFA, session policy, origin controls, rate limits and access logs with the office. Use independently verified household invitations. Do not grant billing by matching phone-book data. Restrict access to exports and printouts. Recheck isolation in the actual deployed login system.
+3. Enable encryption, scheduled backups and alerts, test restoration, and keep a separate audit archive. File permissions alone do not encrypt data. Summary views currently read the journal for the selected period. Load-test representative volume before migration.
+4. Verify the authorized merchant and settlement path for each fund. Use Cardknox sandbox credentials, a hosted or tokenized capture flow, unique intents, server-side status checks, verified events and reconciliation. The staff tool has no live gateway integration, card fields, automatic debits, email delivery or public donation import. Never use the manual entry endpoint as a processor callback.
+5. Obtain an independent security review, reconcile a small pilot with the office and get approval before public rollout.
+
+See [research notes](research.md) for the workflow references. The test files contain fictional data only.

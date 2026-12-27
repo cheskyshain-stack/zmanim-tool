@@ -4,7 +4,7 @@ const {createMessagesFixture}=require('./shul-messages-service.cjs');
 const runtime=path.resolve(__dirname,'../worker/calendar');
 const {build}=require(require.resolve('esbuild',{paths:[runtime]}));
 const {Miniflare,convertV4MiniflareOptions}=require(require.resolve('miniflare',{paths:[runtime]}));
-const empty={calendar:false,messages:false,scheduleMessages:false,lectures:false,seating:false,yahrzeits:false,tvView:false,tv:false,phoneBook:false};
+const empty={calendar:false,messages:false,scheduleMessages:false,lectures:false,seating:false,yahrzeits:false,tvView:false,tv:false,phoneBook:false,billing:false};
 async function createAccountFixture(origin,options={}){
  const calendar=await createMessagesFixture(origin);await calendar.configure({CALENDAR_MESSAGE_IMPORT_ENABLED:'false',CALENDAR_REMINDERS_ENABLED:'false',GOOGLE_CALENDAR_ENABLED:'false'});
  const bundle=await build({entryPoints:[path.resolve(__dirname,'../worker/seats/worker.js')],bundle:true,format:'esm',platform:'browser',write:false});
@@ -26,6 +26,26 @@ async function verify(){
  const f=await createAccountFixture('http://127.0.0.1:8997');const {call,owner,viewer,seatCall}=f;
  try{
   const calendar=await f.invite('Calendar',{calendar:true}),messages=await f.invite('Messages',{messages:true}),seating=await f.invite('Seating',{seating:true}),scheduled=await f.invite('Scheduled',{scheduleMessages:true});
+  const bookkeeper=await f.invite('Bookkeeper',{billing:true});
+  const sessionFor=async account=>(await call('/api/session','GET',null,account.token)).body.user;
+  assert.equal((await sessionFor(owner)).permissions.billing,true);
+  for(const other of [viewer,calendar,messages,seating,scheduled])assert.equal((await sessionFor(other)).permissions.billing,false,'Existing tools do not imply billing');
+  assert.deepEqual((await sessionFor(bookkeeper)).permissions,{...empty,billing:true});
+  const olderClient={...empty,phoneBook:true};delete olderClient.billing;
+  const updateBookkeeper=(permissions,token=owner.token)=>call('/api/access/'+bookkeeper.user.id+'/permissions','POST',{permissions,revision:0},token);
+  assert.equal((await updateBookkeeper({...empty,billing:'true'})).status,400,'Billing must be a boolean');
+  assert.equal((await updateBookkeeper({...empty,billing:true},messages.token)).status,403,'Only the owner can grant billing');
+  assert.equal((await updateBookkeeper(olderClient)).status,200);
+  assert.deepEqual((await sessionFor(bookkeeper)).permissions,{...empty,phoneBook:true,billing:true},'Older clients preserve a billing grant');
+  assert.equal((await f.grant(bookkeeper,{phoneBook:true})).status,200);
+  assert.deepEqual((await sessionFor(bookkeeper)).permissions,{...empty,phoneBook:true},'Revocation takes effect on the same session');
+  assert.equal((await call('/api/billing/office','GET',null,bookkeeper.token)).status,403,'Revoked staff cannot access the office');
+  assert.equal((await f.grant(bookkeeper,{billing:true})).status,200);
+  for(const role of ['editor','viewer']){
+   const update=await call('/api/access/'+bookkeeper.user.id+'/role','POST',{role},owner.token);
+   assert.equal(update.status,200);
+   assert.equal(update.body.user.permissions.billing,true,'A legacy role-only edit preserves billing');
+  }
   const yahrzeit=await f.invite('Yahrzeit',{yahrzeits:true});
   assert.equal((await seatCall('/api/yahrzeits','GET',null,yahrzeit.token)).status,200);
   assert.equal((await seatCall('/api/plans','GET',null,yahrzeit.token)).status,401,'Yahrzeit access does not grant seating');
@@ -88,7 +108,7 @@ async function verify(){
   assert.equal((await f.grant(messages,empty)).status,200);assert.equal((await call('/api/announcements','POST',{id:'revoked-write-message',text:'Must not post'},messages.token)).status,403);
   assert.equal((await f.grant(calendar,empty)).status,200);assert.equal((await call('/api/events/revoked-calendar-item','PUT',event,calendar.token)).status,403);
   assert.equal((await f.grant(viewer,{seating:true})).status,200);assert.equal((await seatCall('/api/plans','GET',null,viewer.token)).status,200,'Existing viewer gains seating with the same login');
-  console.log('PASS independent account permissions, invitations, pending grants, owner-only controls, private calendar fields, same-token grants/revocations, blocked PIN bypass and WebSocket revocation.');
+  console.log('PASS independent account permissions including billing and legacy edits, invitations, pending grants, owner-only controls, private calendar fields, same-token grants/revocations, blocked PIN bypass and WebSocket revocation.');
  }finally{await f.dispose();}
 }
 if(require.main===module)verify().catch(error=>{console.error(error);process.exitCode=1;});

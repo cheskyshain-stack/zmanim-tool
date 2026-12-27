@@ -1,10 +1,10 @@
 import { calendarRequest, calendarSession, restoreCalendarSession } from './calendar/api.js';
-import { hasAccountPermission } from './account-permissions.js';
+import { hasSessionPermission } from './account-permissions.js';
 import { escText, escAttr } from './util.js';
 
 export const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
-const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasAccountPermission(user,permission);
+export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/billing/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
+const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasSessionPermission(user,permission);
 
 /** Discard the old private view before checking a changed account. A valid new
  * account needs an explicit reload, rather than inheriting the old tool state. */

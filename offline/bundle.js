@@ -49,6 +49,7 @@ const ACCOUNT_PERMISSIONS = [
   { key: 'tvView', label: 'View shul screen', description: 'See the shared shul screen.' },
   { key: 'tv', label: 'Manage shul screen', description: 'Edit and control the shul screen. Includes viewing.' },
   { key: 'phoneBook', label: 'View phone book', description: 'Search names, addresses and contact details in Info.' },
+  { key: 'billing', label: 'Billing & balances', description: 'Manage household balances, charges and payments.' },
 ];
 
 function accountPermissions(user) {
@@ -59,6 +60,11 @@ function accountPermissions(user) {
 
 const hasAccountPermission = (user, key) => accountPermissions(user)[key] === true;
 
+// Older session services can still authorize existing tools, but do not
+// advertise billing. Wait for that explicit grant even for the owner UI.
+const hasSessionPermission = (user, key) => key === 'billing'
+  ? user?.permissions?.billing === true : hasAccountPermission(user, key);
+
 function updatedAccountPermissions(user, key, checked) {
   const permissions = { ...accountPermissions(user), [key]: checked };
   if (key === 'tv' && checked) permissions.tvView = true;
@@ -68,11 +74,12 @@ function updatedAccountPermissions(user, key, checked) {
 
 function validatedAccountPermissions(value, previous = {}) {
   const keys = ACCOUNT_PERMISSIONS.map(item => item.key);
+  const optional = ['tvView', 'lectures', 'phoneBook', 'billing'];
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).some(key => !keys.includes(key))
-    || keys.some(key => ['tvView','lectures','phoneBook'].includes(key) && value[key] === undefined ? false : typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });
+    || keys.some(key => optional.includes(key) && value[key] === undefined ? false : typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });
   const previousView = previous.tv && !value.tv ? false : previous.tvView;
-  return Object.fromEntries(keys.map(key => [key, key === 'tvView' ? value.tv === true || (value.tvView ?? previousView ?? false) : ['lectures','phoneBook'].includes(key) ? value[key] ?? previous[key] ?? false : value[key]]));
+  return Object.fromEntries(keys.map(key => [key, key === 'tvView' ? value.tv === true || (value.tvView ?? previousView ?? false) : value[key] ?? (previous[key] === true)]));
 }
 
 // ==== calendar/api.js ====
@@ -393,8 +400,8 @@ function differsFromSchedule(a, b) {
 
 // ==== account-access.js ====
 const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-const accountReturnPath = value => ['/', '/donate/', '/tools/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
-const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasAccountPermission(user,permission);
+const accountReturnPath = value => ['/', '/donate/', '/tools/', '/billing/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
+const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasSessionPermission(user,permission);
 
 /** Discard the old private view before checking a changed account. A valid new
  * account needs an explicit reload, rather than inheriting the old tool state. */
@@ -14050,6 +14057,50 @@ function renderAdminHome(container, onOpenTab) {
   }));
 }
 
+// ==== billing-verification.js ====
+let confirming;
+function confirmBillingIdentity() {
+    const token = calendarSession()?.token;
+    if (!token) return Promise.resolve(false);
+    if (confirming) return confirming;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'cal-dialog billing-verification';
+    dialog.setAttribute('aria-labelledby', 'verify-title');
+    dialog.innerHTML = '<form class="cal-form"><h2 id="verify-title">Confirm billing access</h2>' +
+        '<label>Account password<input type="password" required autocomplete="current-password" autofocus></label>' +
+        '<p role="alert"></p><div class="actions cal-admin-actions"><button type="button">Cancel</button>' +
+        '<button class="primary cal-primary" type="submit">Continue</button></div></form>';
+    document.body.append(dialog);
+    const input = dialog.querySelector('input');
+    const submit = dialog.querySelector('[type=submit]');
+    const error = dialog.querySelector('[role=alert]');
+    dialog.querySelector('[type=button]').onclick = () => dialog.close();
+    dialog.querySelector('form').onsubmit = async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        submit.disabled = true;
+        const body = {password:input.value};
+        input.value = '';
+        try {
+            if (calendarSession()?.token !== token) { dialog.close(); return; }
+            await calendarRequest('/api/billing/verify',{method:'POST',body});
+            if (dialog.open) dialog.close('ok');
+            return;
+        } catch (err) { error.textContent = err.status ? err.message : 'Unable to verify. Check the connection and try again.'; }
+        submit.disabled = false;
+        input.focus();
+    };
+    confirming = new Promise(resolve => {
+        dialog.onclose = () => {
+            dialog.remove();
+            confirming = null;
+            resolve(dialog.returnValue === 'ok' && calendarSession()?.token === token);
+        };
+        dialog.showModal();
+    });
+    return confirming;
+}
+
 // ==== rain-prayer.js ====
 // The first daytime date, whose preceding evening begins recitation.
 function rainPrayerFirstDay(year, settings = {}) {
@@ -16893,7 +16944,10 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     if (user.role !== 'owner') {
       const view = dialog('<p>Your account can read messages and view the calendar. The shul administrator chooses your other tools.</p>'); view.title('Your access'); return;
     }
-    const permissionSwitches = (permissions, id = '') => `<fieldset class="cal-access-switches"><legend>Tools</legend>${ACCOUNT_PERMISSIONS.map(item => `<label><span><strong>${calEscape(item.label)}</strong><small>${calEscape(item.description)}</small></span><input type="checkbox" role="switch" name="permission-${item.key}" data-account-permission="${item.key}"${id ? ` data-account="${escAttr(id)}"` : ''} ${permissions[item.key] ? 'checked' : ''}></label>`).join('')}</fieldset>`;
+    // An older account service rejects unrecognized switches. Send only
+    // supported keys when editing a person or creating an invitation.
+    const switches = ACCOUNT_PERMISSIONS.filter(item => item.key !== 'billing' || user.permissions?.billing === true);
+    const permissionSwitches = (permissions, id = '') => `<fieldset class="cal-access-switches"><legend>Tools</legend>${switches.map(item => `<label><span><strong>${calEscape(item.label)}</strong><small>${calEscape(item.description)}</small></span><input type="checkbox" role="switch" name="permission-${item.key}" data-account-permission="${item.key}"${id ? ` data-account="${escAttr(id)}"` : ''} ${permissions[item.key] ? 'checked' : ''}></label>`).join('')}</fieldset>`;
     const view = dialog('<p role="status" class="cal-error" data-cal-access-status></p><section data-cal-access-list><div class="cal-people-toolbar"><input type="search" data-cal-people-search aria-label="Search people" placeholder="Search people…" autocomplete="off"><button type="button" data-cal-show-invite>+ Invite a person</button></div><div data-cal-users>Loading accounts…</div><details class="cal-access-more"><summary>' + (management === 'access' ? 'History' : 'History &amp; connections') + '</summary><div class="cal-person-actions" data-cal-access-more></div></details>' + previewBackupMarkup() + '</section><section data-cal-person-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><div data-cal-person-detail></div></section><section data-cal-invite-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form></section><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>');
     bindPreviewBackup(view.el);
     view.title('People & access');
@@ -16903,6 +16957,24 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     historyButton.addEventListener('click', () => { view.close(); openCalendarActivity({ dialog, timeZone: settings.timezone.id }); });
     if (!standalone && !previewing()) wireMessageConnections(view.el.querySelector('[data-cal-access-more]'), view.close);
     const status = view.el.querySelector('[data-cal-access-status]');
+    // A fresh password can authorize only the action that requested it.
+    // Keep the original target, body and revision even if the UI later changes.
+    const ownerToken = sessionToken, ownerId = user.id;
+    async function postAccess(source, path, body) {
+      const current = () => !disposed && toolPageIsActive() && view.el.isConnected && view.el.open
+        && view.el.contains(source) && !source.closest('[hidden]') && user?.id === ownerId && user.role === 'owner'
+        && ownerToken && sessionToken === ownerToken && calendarSession()?.token === ownerToken;
+      const send = () => {
+        if (!current()) throw new Error('Reopen People & access before making this change.');
+        return calendarRequest(path, { method: 'POST', body });
+      };
+      try { return await send(); }
+      catch (error) {
+        if (error.status !== 428 || !current()) throw error;
+        if (!await confirmBillingIdentity()) throw new Error('Verification cancelled. No changes were made.');
+        return send();
+      }
+    }
     const accounts = new Map();
     let selectedAccount = '', listScroll = 0, returnPerson = '';
     const panels = { list:view.el.querySelector('[data-cal-access-list]'), person:view.el.querySelector('[data-cal-person-panel]'), invite:view.el.querySelector('[data-cal-invite-panel]') };
@@ -16954,7 +17026,9 @@ function renderCalendar(host, settings, tables, { standalone = false, management
         const account = accounts.get(control.dataset.account), permissions = accountPermissions(account), key = control.dataset.accountPermission;
         const fieldset = control.closest('fieldset'), localStatus = control.closest('.cal-person').querySelector('[data-account-status]'); fieldset.disabled = true; localStatus.textContent = 'Saving access…';
         try {
-          const result = await calendarRequest('/api/access/' + account.id + '/permissions', { method: 'POST', body: { permissions: updatedAccountPermissions(account, key, control.checked), revision: account.accessRevision || 0 } });
+          const next = updatedAccountPermissions(account, key, control.checked);
+          const updates = Object.fromEntries(switches.map(({key}) => [key,next[key]]));
+          const result = await postAccess(control, '/api/access/' + account.id + '/permissions', { permissions: updates, revision: account.accessRevision || 0 });
           Object.assign(account, result.user); localStatus.textContent = 'Access updated.';
           fieldset.querySelectorAll('[data-account-permission]').forEach(input => { input.checked = account.permissions[input.dataset.accountPermission]; });
         } catch (error) {
@@ -16966,7 +17040,13 @@ function renderCalendar(host, settings, tables, { standalone = false, management
         const removing = !!button.dataset.calRevoke, id = button.dataset.calRevoke || button.dataset.calReinvite;
         if (!confirm(removing ? 'Remove this person’s account access?' : 'End this person’s sessions and create a new password invitation?')) return;
         button.disabled = true;
-        try { const result = await calendarRequest('/api/access/' + id, { method: removing ? 'DELETE' : 'POST' }); await list(); if (!removing) { invitation(result); view.el.querySelector(`[data-cal-reinvite="${id}"]`)?.focus({preventScroll:true}); } else { showPeople(); status.textContent = 'Account access removed.'; } }
+        try {
+          const path = '/api/access/' + id;
+          const result = removing ? await calendarRequest(path, { method: 'DELETE' }) : await postAccess(button, path);
+          await list();
+          if (!removing) { invitation(result); view.el.querySelector(`[data-cal-reinvite="${id}"]`)?.focus({preventScroll:true}); }
+          else { showPeople(); status.textContent = 'Account access removed.'; }
+        }
         catch (error) { status.textContent = error.message; button.disabled = false; }
       }));
     }
@@ -16974,17 +17054,17 @@ function renderCalendar(host, settings, tables, { standalone = false, management
       event.preventDefault(); const button = event.submitter; button.disabled = true;
       try {
         const form = event.currentTarget, fields = Object.fromEntries(new FormData(form));
-        const permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(({ key }) => [key, form.elements['permission-' + key].checked]));
-        invitation(await calendarRequest('/api/access', { method: 'POST', body: { name: fields.name, email: fields.email, permissions } })); await list();
+        const permissions = Object.fromEntries(switches.map(({ key }) => [key, form.elements['permission-' + key].checked]));
+        invitation(await postAccess(button, '/api/access', { name: fields.name, email: fields.email, permissions })); await list();
       }
       catch (error) { status.textContent = error.message; } finally { button.disabled = false; }
     });
     view.el.querySelector('.cal-invite-form').addEventListener('change', event => {
       const key = event.target.dataset.accountPermission;
       if (!['tv','tvView'].includes(key)) return;
-      const form = event.currentTarget, permissions = Object.fromEntries(ACCOUNT_PERMISSIONS.map(item => [item.key,form.elements['permission-' + item.key].checked]));
+      const form = event.currentTarget, permissions = Object.fromEntries(switches.map(item => [item.key,form.elements['permission-' + item.key].checked]));
       const next = updatedAccountPermissions({permissions}, key, event.target.checked);
-      for (const item of ACCOUNT_PERMISSIONS) form.elements['permission-' + item.key].checked = next[item.key];
+      for (const item of switches) form.elements['permission-' + item.key].checked = next[item.key];
     });
     view.el.querySelector('[data-cal-copy-invite]').addEventListener('click', async () => {
       const input = view.el.querySelector('[data-cal-invitation] input');
