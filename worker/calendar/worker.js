@@ -161,12 +161,35 @@ export class CommunityCalendar extends DurableObject {
     if (space!=='commons' && !(space==='maple' && role==='manager')) fail('Workspace unavailable.',403);
     const route=parts.join('/');
     if (route==='access' && request.method==='GET') return json({role});
-    const read=request.method==='GET' && /^(office|report|households\/[1-9]\d*|journal\.csv|lab\/(overview|profiles|contacts|payments|log|issues|invoices|receipts))$/.test(route);
-    const write=request.method==='POST' && /^(preview|commands|lab\/(payments|contacts|clock|issues|resolve))$/.test(route);
+    const read=request.method==='GET' && /^(office|report|households\/[1-9]\d*|journal\.csv|lab\/(overview|profiles|contacts|payments|log|issues|invoices|receipts|team|books|gateway))$/.test(route);
+    const write=request.method==='POST' && /^(preview|commands|lab\/(payments|contacts|clock|issues|resolve|team|books|gateway))$/.test(route);
     if (!read && !write) fail('Demo page not found.',404);
     if (write) await this.limited(request,'office-demo:'+user.id,120);
     const body=write ? await this.body(request,route==='lab/issues'?8192:524288) : null;
-    return this.env.OFFICE_DEMO.getByName(space).dispatch(space,{id:user.id,role},request.method,route,body);
+    const actor={id:user.id,role,accessRevision:user.accessRevision||0};
+    const demo=this.env.OFFICE_DEMO.getByName(space);
+    if(route==='lab/team') {
+      if(role!=='manager' || space!=='commons')fail('Only the owner can manage demo roles.',403);
+      // Names stay in the account service. Never copy the login directory into
+      // the demo database or return any contact or credential information.
+      const eligible=a=>a?.active && a.role!=='owner' && hasAccountPermission(a,'officeDemo');
+      if(write){
+        if(typeof body?.id!=='string'||!body.id||body.id.length>100)fail('Select a tester.',422);
+        const target=await this.ctx.storage.get('user:'+body.id);
+        if(!eligible(target)||(target.accessRevision||0)!==body.accessRevision)fail('Tester access changed. Refresh the list.',409);
+      }else{
+        const res=await demo.dispatch(space,actor,'GET',route,null);
+        if(!res.ok)return res;
+        const grants=new Map((await res.json()).map(row=>[row.subject,row]));
+        const users=await this.ctx.storage.list({prefix:'user:'});
+        return json([...users.values()].filter(eligible).map(a=>{
+          const entry=grants.get(a.id), accessRevision=a.accessRevision||0;
+          return {id:a.id,name:a.name,accessRevision,operator:entry?.operator,
+            revision:entry?.revision||0,enabled:entry?.enabled===1 && entry.eligibility===accessRevision};
+        }));
+      }
+    }
+    return demo.dispatch(space,actor,request.method,route,body);
   }
   async billingRequest(request, user, path) {
     if (!hasAccountPermission(user,'billing')) fail('Billing access is required.',403);
