@@ -1,6 +1,6 @@
 // Record a diagram of visible controls, never a screen capture or a serialized DOM.
 const sections=new Set(['desk','manager','accounts','contacts','household','invoices','reports','notices','donations',
-    'payments','member','groups','group','schedules','funds','import','settings','activity','issues','clock']);
+    'payments','member','groups','group','schedules','funds','import','settings','activity','issues','clock','books','gateway']);
 function snapshot(code,status) {
     const name=location.hash.slice(1).split('/')[0]||'desk';
     const ua=navigator.userAgent;
