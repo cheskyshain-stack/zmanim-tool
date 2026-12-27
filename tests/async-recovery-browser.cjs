@@ -59,6 +59,55 @@ const releaseConfig=()=>{configHold='';for(const res of held){if(!res.destroyed)
    await page.goto(origin+'/lectures/');await page.locator('#message').filter({hasText:'No lectures have been published yet'}).waitFor();assert.equal(await page.locator('#lecture-retry').count(),0);checks.push('honest-empty-catalog');await context.close();
   }
   {
+   // A real isolated Drive scan changes the catalog while the same listening page stays open.
+   const {context,page}=await open();
+   const library=fixture.endpoint+'/api/lectures/library';
+   const recordings=fixture.folders.get(ROOT).entries;
+   await page.clock.install();
+   await page.goto(origin+'/lectures/?view=albums');
+   const count=page.locator('.album-card-count');
+   await count.filter({hasText:'1 lecture'}).waitFor();
+   await page.locator('.album-card-link').focus();
+   recordings.push({id:'synthetic-count-second',title:'2 Second lecture.wav'});
+   await fixture.sync();
+   await page.clock.fastForward(120000);
+   await count.filter({hasText:'2 lectures'}).waitFor();
+   assert(await page.evaluate(()=>document.activeElement.matches('.album-card-link')));
+   await page.locator('.album-card-link').click();
+   // Firefox on a headless host can play the native media timeline without a sound device when muted.
+   if(engine==='firefox')await page.locator('#audio').evaluate(a=>{a.muted=true;});
+   await page.locator('.track-button').last().click();
+   await page.waitForFunction(()=>!document.getElementById('audio').paused && document.getElementById('audio').duration>90);
+   assert(await page.locator('#player-next').isDisabled());
+   await page.evaluate(()=>{
+    const audio=document.getElementById('audio');
+    window.playingAudio=audio;
+    audio.currentTime=30;
+   });
+   const search=page.locator('#filter');
+   await search.fill('lecture ');
+   recordings.push({id:'synthetic-count-third',title:'3 Third lecture.wav'});
+   await fixture.sync();
+   const outage=page.waitForResponse(r=>r.url()===library && r.status()===503);
+   await page.route(library,route=>route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':origin}}),{times:1});
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await outage;
+   assert.equal(await page.locator('.hero-count').innerText(),'2 lectures');
+   assert.equal(await page.locator('#lecture-retry').count(),0);
+   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+   await page.locator('.hero-count').filter({hasText:'3 lectures'}).waitFor();
+   assert.equal(await page.locator('.track-button').count(),3);
+   assert.equal(await search.inputValue(),'lecture ');
+   assert(await page.evaluate(()=>document.activeElement.id==='filter'));
+   assert(await page.locator('#audio').evaluate(a=>a===window.playingAudio && !a.error && !a.paused && a.currentTime>=29 && a.src.includes('synthetic-count-second')));
+   assert(await page.locator('#player-next').isEnabled());
+   await page.locator('#browse-albums').click();
+   assert.equal(await count.innerText(),'3 lectures');
+   await page.locator('#audio').evaluate(a=>{a.currentTime=a.duration-0.3;});
+   await page.waitForFunction(()=>window.playingAudio.src.includes('synthetic-count-third') && !window.playingAudio.paused);
+   checks.push('live-album-counts-preserve-search-playback-and-autoplay');await context.close();
+  }
+  {
    const {context,page}=await open({session:fixture.owner,fallback:true});await page.goto(origin+'/');await page.locator('#main[data-home-ready="1"]').waitFor();await page.evaluate(()=>document.querySelector('.luach-announce[open]')?.close());
    await page.locator('.luach-menu a[href="/week/"]').click();await page.locator('#week-host').waitFor();assert.equal(new URL(page.url()).pathname,'/week/');
    await page.goto(origin+'/donate/');await page.locator('.luach-give-page').waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

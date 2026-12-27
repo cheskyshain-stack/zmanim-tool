@@ -5,6 +5,7 @@ import { installLectureTracking } from './lecture-tracking.js';
 import { connectSpeechCleanup } from './lecture-clarity.js';
 import { lectureMediaArtwork } from './lecture-media-artwork.js';
 import { awaitWithSignal, combineAbortSignals } from './abort-signals.js';
+import { keepPosition } from './ui/keep-position.js';
 import './account-presence.js';
 
 function lectureLoadingMessage() {
@@ -60,7 +61,7 @@ function lectureListen(endpoint, focusLoaded = false) {
     let trackButtons = new Map();
     let lastStored = 0;
     let seeking = false;
-    let libraryRevision = 0, libraryAbort = null;
+    let libraryAbort = null, lastLibraryCheck = 0, catalogSnapshot = '';
     let trimEditor, endTimer = null, clipEnded = false, editResumeAt = 0, playbackRequested = false, startFromBeginning = false;
     const bounds = () => lecturePlaybackWindow(trimEditor?.editing() ? trimEditor.previewTrim() : active?.trim,audio.duration);
     const timeline = () => trimEditor?.editing() ? lecturePlaybackWindow(null,audio.duration) : bounds();
@@ -111,6 +112,8 @@ function lectureListen(endpoint, focusLoaded = false) {
     trimEditor = installLectureTrimEditor({endpoint,audio,host:lookup('lecture-trim-editor'),toggle:lookup('lecture-trim-toggle'),selected:() => active,
         onAccess:() => { if (loaded) draw(); },
         begin:track => {
+            // A pending catalog may predate the trim about to be saved.
+            libraryAbort?.abort();
             editResumeAt = active?.id===track.id ? audio.currentTime || 0 : 0;
             listening.setEnabled(false); pausePlayback(); selectLecture(track,true);
             fullPlayer.classList.add('is-trimming'); if (!fullPlayer.open) fullPlayer.showModal(); fullPlayer.scrollTop = 0;
@@ -316,6 +319,7 @@ function lectureListen(endpoint, focusLoaded = false) {
             const matches = visibleTracks(album, term).length;
             if (!matches) continue;
             const item = element("li");
+            item.dataset.id = album.id;
             const link = element("a", "album-card-link");
             const query = new URLSearchParams({ album: album.id });
             if (matches < album.tracks.length) query.set("q", filter.value.trim());
@@ -343,6 +347,7 @@ function lectureListen(endpoint, focusLoaded = false) {
         const list = element("ol", "track-list");
         for (const track of tracks) {
             const item = element("li");
+            item.dataset.id = track.id;
             const button = element("button", "track-button");
             const position = element("span", "track-position", String(track.position).padStart(2, "0"));
             const glyph = element("span", "row-play");
@@ -373,12 +378,12 @@ function lectureListen(endpoint, focusLoaded = false) {
         renderPlayback();
     }
 
-    function showRoute(focusHeading = false) {
+    function showRoute(focusHeading = false, refreshing = false) {
         const query = new URLSearchParams(location.search);
-        const id = query.get("album");
+        const id = query.get("album") ?? (refreshing && currentAlbum ? currentAlbum.id : null);
         currentAlbum = id !== null ? albums.find(album => album.id === id)
             : query.get("view") !== "albums" && albums.length === 1 ? albums[0] : undefined;
-        filter.value = query.get("q") ?? "";
+        if (!refreshing) filter.value = query.get("q") ?? "";
         lookup("filters").hidden = false;
         lookup("library-search").hidden = !albums.length;
         directory.hidden = Boolean(currentAlbum);
@@ -404,15 +409,20 @@ function lectureListen(endpoint, focusLoaded = false) {
         }
     }
 
+    function navigateLibrary(focusHeading) {
+        showRoute(focusHeading);
+        if (Date.now() - lastLibraryCheck >= 15000) refreshLibrary();
+    }
+
     document.addEventListener("click", event => {
         const link = event.target.closest("a[data-library-route]");
         if (!loaded || !link || event.defaultPrevented || event.button !== 0 ||
             event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         if (link.href !== location.href) history.pushState(null, "", link.href);
-        showRoute(true);
+        navigateLibrary(true);
     });
-    window.addEventListener("popstate", () => { if (loaded) showRoute(); });
+    window.addEventListener("popstate", () => { if (loaded) navigateLibrary(false); });
 
     playButton.addEventListener("click", () => { if (active) play(active); });
     fullPlay.addEventListener('click',() => { if (active) play(active); });
@@ -521,25 +531,47 @@ function lectureListen(endpoint, focusLoaded = false) {
         draw();
     });
     async function loadLibrary(focus = false) {
-        if (loaded) return;
+        if (libraryAbort) return;
         focusLoaded ||= focus;
-        const revision = ++libraryRevision; libraryAbort?.abort(); libraryAbort = new AbortController();
+        libraryAbort = new AbortController();
+        lastLibraryCheck = Date.now();
         const signal = combineAbortSignals([libraryAbort.signal,AbortSignal.timeout(20000)]);
-        lectureLoadingMessage();
+        if (!loaded) lectureLoadingMessage();
         try {
             const response = await awaitWithSignal(fetch(endpoint + '/api/lectures/library', {cache:'no-store',credentials:'omit',signal}),signal);
             if (!response.ok) throw new Error('Lectures could not be loaded. Please try again.');
             let catalog;
             try { catalog = await awaitWithSignal(response.json(),signal); }
             catch { throw new Error('The lecture list could not be read. Please try again.'); }
-            if (revision !== libraryRevision) return;
+            if (libraryAbort.signal.aborted) return;
             if (!lectureCatalogValid(catalog)) throw new Error('The lecture list could not be read. Please try again.');
-            albums = buildCatalog(catalog.lectures,catalog.albums); loaded = true; showRoute();
+            const snapshot = JSON.stringify(catalog);
+            if (snapshot === catalogSnapshot) return;
+            albums = buildCatalog(catalog.lectures,catalog.albums);
+            catalogSnapshot = snapshot;
+            if (loaded) {
+                // Refresh the published list and next-track queue without reloading the player.
+                keepPosition(lookup('listening-library'), () => showRoute(false, true));
+                return;
+            }
+            loaded = true;
+            showRoute();
             if (focusLoaded && document.visibilityState === 'visible') (lookup('featured-title') || heading).focus({preventScroll:true});
         } catch (error) {
-            if (revision === libraryRevision) lectureRetryMessage(signal.aborted ? 'Lectures took too long to load. Please try again.' : error.message,loadLibrary,focusLoaded);
+            // Background failures leave the last good catalog usable until the next check.
+            if (!loaded) lectureRetryMessage(signal.aborted ? 'Lectures took too long to load. Please try again.' : error.message,loadLibrary,focusLoaded);
+        } finally {
+            libraryAbort = null;
         }
     }
+    function refreshLibrary() {
+        if (loaded && !document.hidden && !trimEditor.editing()) void loadLibrary();
+    }
+    document.addEventListener('visibilitychange', refreshLibrary);
+    window.addEventListener('focus', refreshLibrary);
+    window.addEventListener('online', refreshLibrary);
+    window.addEventListener('pageshow', event => { if (event.persisted) refreshLibrary(); });
+    setInterval(refreshLibrary, 120000);
     void loadLibrary();
 }
 
