@@ -91,22 +91,69 @@ test('skip consumes precisely one slot, preserves older catch-up and never resta
     assert.equal(preview(skip).now,0);
     assert.equal(commit(skip).changed,1);
     assert.throws(()=>commit(skip),conflict);
-    assert.throws(()=>commit(change('skip','2027-02',[1])),conflict);
+    const adjacent = change('skip','2027-02',[1]);
+    assert.equal(preview(adjacent).eligible[0].resumeDate,'2027-04-30');
+    assert.equal(commit(adjacent).changed,1);
     commit(change('remove','2027-05',[1]));
     commit(change('skip','2027-01',[2]));
     const last = change('skip','2027-06',[3]);
     assert.equal(preview(last).nextDate,null);
+    assert.equal(preview(last).eligible[0].resumeDate,null);
     assert.equal(commit(last).created,0);
     on('2027-07-01');
     assert.throws(()=>run({type:'close',through:'2027-06-30'}),/Generate all scheduled bills/);
-    assert.equal(issue(),13);
+    assert.equal(issue(),12);
     assert.equal(issue(),0);
-    assert.deepEqual(bills(1),['2027-01-31','2027-02-28','2027-04-30']);
+    assert.deepEqual(bills(1),['2027-01-31','2027-04-30']);
     assert.deepEqual(bills(2),['2027-02-28','2027-03-31','2027-04-30','2027-05-31','2027-06-30']);
     assert.deepEqual(bills(3),['2027-01-31','2027-02-28','2027-03-31','2027-04-30','2027-05-31']);
     assert.equal(office().groups[0].nextDate,null);
     run({type:'close',through:'2027-06-30'});
     assert.equal(issue(),0);
+});
+
+test('a batch skip respects each later skip, removal and planned return, including no further bills',t=>{
+    const {create,commit,preview,on,issue,bills} = fixture(t);
+    create([1,2,3,4]);
+    commit(change('skip','2027-05',[1]));
+    commit(change('remove','2027-04',[2]));
+    commit(change('remove','2027-03',[3,4]));
+    commit(change('add','2027-06',[4]));
+    on('2027-02-28');
+    const skip = change('skip','2027-02',[1,2,3,4]);
+    const draft = preview(skip);
+    assert.deepEqual(draft.eligible.map(h=>[h.id,h.resumeDate]),[
+        [1,'2027-03-31'],[2,'2027-03-31'],[3,null],[4,'2027-06-30'],
+    ]);
+    assert.equal(draft.skipped.length,0);
+    for (const field of ['now','perCycle','total']) assert.equal(draft[field],4*template.amount);
+    assert.equal(commit(skip).changed,4);
+    assert.equal(issue(),4);
+    on('2027-06-30');
+    assert.equal(issue(),5);
+    assert.equal(issue(),0);
+    assert.deepEqual(bills(1),[start,'2027-03-31','2027-04-30','2027-06-30']);
+    assert.deepEqual(bills(2),[start,'2027-03-31']);
+    assert.deepEqual(bills(3),[start]);
+    assert.deepEqual(bills(4),[start,'2027-06-30']);
+});
+
+test('a changed restart date invalidates the entire skip preview before any household is changed',t=>{
+    const {create,commit,preview,run,on,issue,bills} = fixture(t);
+    create([1,2]);
+    const skip = change('skip','2027-02',[1,2]);
+    const initial = preview(skip);
+    assert.deepEqual(initial.eligible.map(h=>h.resumeDate),['2027-03-31','2027-03-31']);
+    commit(change('skip','2027-03',[2]));
+    assert.throws(()=>run({...skip,review:initial.review}),conflict);
+    const revised = preview(skip);
+    assert.equal(revised.total,initial.total);
+    assert.deepEqual(revised.eligible.map(h=>h.resumeDate),['2027-03-31','2027-04-30']);
+    assert.notEqual(revised.review,initial.review);
+    on('2027-04-30');
+    assert.equal(issue(),7);
+    assert.deepEqual(bills(1),[start,'2027-02-28','2027-03-31','2027-04-30']);
+    assert.deepEqual(bills(2),[start,'2027-02-28','2027-04-30']);
 });
 
 test('earlier removal cancels all future rejoins, counts only planned bills and keeps prior invoices',t=>{

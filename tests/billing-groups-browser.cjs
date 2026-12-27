@@ -234,6 +234,27 @@ async function test() {
         await el('#group-filter').fill('');
         assert.equal(await el('#group-list a').count(),3);
         await capture('groups');
+        // A previously scheduled departure still takes effect when two
+        // households subsequently ask to skip the preceding bill.
+        const departure={type:'groupChange',action:'remove',month:cycle(3),householdIds:[skipping.id],groupId:group.id};
+        const planned=await api('preview',departure);
+        await api('commands',{...departure,key:'later-removal',review:planned.review});
+        await openGroup();
+        await el('#cycle').selectOption(cycle(2));
+        await click('[data-change=skip]');
+        for (const h of [skipping,joining]) {
+            await el('#group-search').fill(h.name);
+            await el('#choices input[value="'+h.id+'"]').check();
+        }
+        const mixed=await preview();
+        assert.equal(mixed.result.total,24000);
+        const details=await el('#bulk-review .review-list').innerText();
+        assert.match(details,/Billing resumes on/);
+        assert.match(details,/No further bills/);
+        await commit(mixed);
+        await roster(2,398,[],[skipping,joining,leaving]);
+        await roster(3,399,[joining],[skipping,leaving]);
+        assert.deepEqual((await api('office')).households,final.households);
         assert.deepEqual(errors,[]);
         console.log('PASS',engine,'400-household named group, review, issue, scheduled skip, removal, addition, retained balances and saved rosters at desktop and phone widths.');
     } finally {

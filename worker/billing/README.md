@@ -17,7 +17,7 @@ Each group sets the rate, fund, description and billing dates for one obligation
 In **Groups**, open a group and choose its invoice date. Check the roster, changes from the previous bill, scheduled total and due date. Search by name or account number. After all of today's bills are issued, the group opens on the next date. Either the owner or a staff member granted billing access can review and confirm a roster change.
 
 - **Add** starts the household on the chosen bill. Joining a January 31 schedule in February keeps March 31 as the next date. Adding someone for today issues their bill on confirmation.
-- **Skip one bill** omits only this installment. The next scheduled installment resumes automatically if there is one. There is no catch-up for skipped dates. A skip is excluded when it would conflict with a later planned change.
+- **Skip one bill** omits only this installment. The next scheduled installment resumes automatically if there is one. There is no catch-up for skipped dates. A skip preserves any later planned departure, return or skipped bill. Review shows the actual next invoice date for each household when dates differ.
 - **Remove** stops billing from the selected date, including that date. A later planned return in this group is canceled and shown in review. The household can be added again on a future date.
 
 Issued invoices, historical balances and other groups remain unchanged. An overdue invoice from before an effective change still belongs on the account. An unissued installment from before the change can still be issued. Use the existing owner correction process to fix an issued invoice. Verify manual invoices separately before entering them.

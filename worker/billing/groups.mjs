@@ -111,13 +111,16 @@ export function reviewGroupChange(db, cmd, selected, today, conflicts) {
             reason = 'Not scheduled for this billing date.';
         } else if (affected.some(s => s.nextIndex > Math.max(index,s.firstSlot))) {
             reason = 'Already invoiced for this date. Review the invoice separately or choose a later month.';
-        } else if (action === 'skip' && current.endSlot !== null) {
-            // A single-cycle skip promises to resume on the following bill.
-            // Don't replace an already reviewed exit or resumption.
-            reason = 'A future removal or skip is already planned. Review this household separately.';
         }
         if (reason) skipped.push({...h, reason});
-        else {
+        else if (action === 'skip') {
+            // Split only the interval containing this bill. If it ends here,
+            // a later interval may already exist after a gap or prior removal.
+            const until = end(current);
+            const resume = index + 1 < until ? index + 1 : affected.find(s=>s.firstSlot > index)?.firstSlot;
+            eligible.push({...h, resumeDate:resume === undefined ? null : dateAt(group,resume)});
+            targets.push({scheduleId:current.scheduleId, cutoff:index, householdId:h.id, until});
+        } else {
             eligible.push(h);
             if (action === 'remove') {
                 // Cut off every later rejoin too. Only count live slots, never
@@ -128,7 +131,7 @@ export function reviewGroupChange(db, cmd, selected, today, conflicts) {
                     removedCycles += end(s) - cutoff;
                     if (s.firstSlot > index) canceledRejoins++;
                 }
-            } else if (action === 'skip') targets.push({scheduleId:current.scheduleId,cutoff:index});
+            }
         }
     }
     const perCycle = group.amount * eligible.length;
@@ -140,7 +143,7 @@ export function reviewGroupChange(db, cmd, selected, today, conflicts) {
 }
 
 export function commitGroupChange(db, key, result, context) {
-    const {groupId,action,eligible,effectiveDate,now,nextDate} = result;
+    const {groupId,action,eligible,effectiveDate,now} = result;
     const {group,index,targets} = context;
     const enroll = enrollmentWriter(db,key,group,groupId);
     let created = 0, generated = 0;
@@ -153,10 +156,13 @@ export function commitGroupChange(db, key, result, context) {
         // A skip leaves a permanent one-slot gap between immutable segments.
         // Missed invoices before the gap can still be issued by the normal job.
         const stop = db.prepare('INSERT INTO group_exits (scheduleId,endSlot,commandKey) VALUES (?,?,?)');
-        for (const {scheduleId,cutoff} of targets) stop.run(scheduleId,cutoff,key);
-        if (action === 'skip' && nextDate) {
-            for (const h of eligible) enroll(h.id,index + 1,null);
-            created = eligible.length;
+        for (const {scheduleId,cutoff,householdId,until} of targets) {
+            stop.run(scheduleId,cutoff,key);
+            if (action !== 'skip' || index + 1 >= until) continue;
+            const resumed = enroll(householdId,index + 1,null);
+            // Carry over the previously scheduled exit or skip unchanged.
+            if (until < group.occurrences) stop.run(resumed,until,key);
+            created++;
         }
     }
     return {groupId,action,effectiveDate,householdIds:eligible.map(h => h.id),created,generated,changed:eligible.length,

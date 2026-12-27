@@ -185,8 +185,13 @@ export function mountGroups({screen, office, groupId, esc, day, usd, option, mon
             `End billing for these households starting with the ${first} bill.`;
         const later = adding ? `The group’s last bill is ${day(group.lastDate)}.` :
             !once ? 'Earlier bills are unchanged. Any scheduled returns to this group will be canceled.' :
-            after ? `Billing resumes on ${day(after.date)}.` : 'This is the final bill in this schedule.';
+            after ? 'Later scheduled changes stay in place. Check the next bill in review.' : 'This is the final bill in this schedule.';
+        const nextBill = date => date ? `Billing resumes on ${day(date)}.` : 'No further bills are scheduled here.';
+        const mixedDates = data => once && new Set(data.eligible.map(h=>h.resumeDate)).size > 1;
         function effectNote(data, saved = false) {
+            if (once) return mixedDates(data) ?
+                'Next bill dates vary by household. Other scheduled changes stay in place.' :
+                nextBill(data.eligible[0].resumeDate);
             if (action !== 'remove') return later;
             const n = data.canceledRejoins;
             if (!n) return 'Earlier bills stay unchanged. These households won’t receive further bills from this group.';
@@ -240,13 +245,15 @@ export function mountGroups({screen, office, groupId, esc, day, usd, option, mon
             const n = data.eligible.length;
             const confirm = (adding ? 'Add ' : once ? 'Skip one bill for ' : 'Remove ') + count(n,'household');
             const impact = adding ? 'added' : 'removed';
+            const individualDates = mixedDates(data);
+            const included = individualDates ? data.eligible.map(h=>({...h,reason:nextBill(h.resumeDate)})) : data.eligible;
             review.innerHTML = `<button class="back link" id="revise">‹ Edit selection</button>
                 <div class="title"><h1>Review changes</h1><p>${label} · ${changes[action]} · ${first}</p></div>
                 <div class="group-grid">
                     <section class="card pad">
                         <h2>${count(n,'household')} included</h2>
                         ${reviewList(data.skipped,'Excluded',true,esc)}
-                        ${reviewList(data.eligible,'Included',!data.skipped.length,esc)}
+                        ${reviewList(included,'Included',individualDates || !data.skipped.length,esc)}
                     </section>
                     <section class="card pad">
                         ${n ? `<h2>${changes[action]}</h2><p>${terms}</p>
