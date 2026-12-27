@@ -1,5 +1,8 @@
 // Shared by the authenticated demo and the private, in-memory rehearsal server.
 // The caller supplies an isolated database. No public payment or mail client exists here.
+import {installTeam,hasBooksAccess,recordOperator,teamAction,teamState} from './lab-team.mjs';
+import {installBooks,booksAction,booksState} from './lab-books.mjs';
+import {gatewayAction,gatewayState,runGatewaySync} from './lab-gateway.mjs';
 import {summarize} from './reports.mjs';
 import {ledgerFor} from './ledger.mjs';
 import {schedules} from './posting.mjs';
@@ -58,8 +61,9 @@ function context(db,actor,today) {
     return {db,today,actor:{...actor,verifiedAt:clock().getTime()},ledger:ledgerFor(db,{transaction:(_,fn)=>fn(),clock})};
 }
 function saveEvent(ctx,action,summary='') {
-    ctx.db.prepare('INSERT INTO lab_log (day,recorded,actor,action,summary) VALUES (?,?,?,?,?)')
-        .run(ctx.today,new Date().toISOString(),ctx.actor.role,action,summary);
+    const event=ctx.db.prepare('INSERT INTO lab_log (day,recorded,actor,action,summary) VALUES (?,?,?,?,?)')
+        .run(ctx.today,new Date().toISOString(),ctx.accounting&&ctx.actor.role==='clerk'?'accountant':ctx.actor.role,action,summary);
+    recordOperator(ctx,event.lastInsertRowid);
 }
 function advance(ctx,body) {
     fields(body,['from','to']);
@@ -78,7 +82,11 @@ function advance(ctx,body) {
                 .map(s=>s.upcoming[0].date).sort();
             next=future[0] || '3000-01-01';
         }
+        // Import external activity before considering a local installment.
+        const sync=runGatewaySync(row);
+        if(sync.imported || sync.recovered) result.gateway=(result.gateway||0)+sync.imported+sync.recovered;
         const runs=runPayments(row);
+        if(runs.held) result.held=(result.held||0)+runs.held;
         result.approved+=runs.approved;
         result.declined+=runs.declined;
         result.notices+=runNotices(row);
@@ -114,6 +122,8 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
         db.exec(`CREATE TABLE IF NOT EXISTS lab_clock (id INTEGER PRIMARY KEY CHECK(id=1), day TEXT NOT NULL, space TEXT NOT NULL) STRICT;
         CREATE TABLE IF NOT EXISTS lab_log (id INTEGER PRIMARY KEY, day TEXT NOT NULL, recorded TEXT NOT NULL,
             actor TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL) STRICT;`);
+        installTeam(db);
+        installBooks(db);
         installContacts(db);
         installPayments(db);
         installIssues(db);
@@ -135,11 +145,13 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                 const today=db.prepare('SELECT day FROM lab_clock WHERE id=1').get().day;
                 const ctx=context(db,actor,today);
                 const {ledger,actor:user}=ctx;
+                ctx.accounting=hasBooksAccess(db,user);
+                if(path==='lab/books'||path==='lab/gateway')check(ctx.accounting,'Accounting access required.',403);
                 if(method==='GET') {
                     if(path==='office') {
                         const office=ledger.office(user);
                         const pending=owner?db.prepare('SELECT COUNT(*) AS n FROM lab_issues WHERE resolved=0').get().n:null;
-                        return {...office,lab:{space,title:workspaces[space],owner,pending}};
+                        return {...office,lab:{space,title:workspaces[space],owner,pending,accounting:ctx.accounting}};
                     }
                     if(['lab/overview','lab/invoices','lab/receipts'].includes(path)) {
                         const data=summarize(db.prepare('SELECT * FROM entries WHERE date<=? ORDER BY date,id').all(today),today);
@@ -151,11 +163,14 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                     }
                     if(path==='report')return ledger.report(user);
                     if(path==='journal.csv')return ledger.exportJournal(user);
+                    if(path==='lab/books')return booksState(ctx);
+                    if(path==='lab/gateway')return gatewayState(ctx);
+                    if(path==='lab/team')return teamState(ctx);
                     if(path==='lab/profiles')return profiles(ctx);
                     if(path==='lab/contacts')return contactState(ctx);
                     if(path==='lab/payments')return paymentState(ctx);
                     if(path==='lab/issues'){allowed(user,['manager']);return issues(db);}
-                    if(path==='lab/log')return db.prepare('SELECT * FROM lab_log ORDER BY id DESC LIMIT 150').all();
+                    if(path==='lab/log')return db.prepare('SELECT l.*,o.operator FROM lab_log l LEFT JOIN lab_event_operator o ON l.id=o.event ORDER BY l.id DESC LIMIT 150').all();
                     const match=path.match(/^households\/([1-9]\d*)$/);
                     if(match)return ledger.statement(user,Number(match[1]));
                 } else if(method==='POST') {
@@ -167,6 +182,19 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                         result=ledger.command(user,body);
                         action=body.type;
                         if(['invoice','bulkSchedule','createGroup','groupChange','run'].includes(action))runNotices(ctx);
+                    } else if(path==='lab/team') {
+                        result=teamAction(ctx,body);
+                        action=result.enabled?'Granted demo accounting':'Removed demo accounting';
+                        summary='Operator #'+result.operator;
+                    } else if(path==='lab/books') {
+                        result=booksAction(ctx,body);
+                        if(body.type==='report')return result;
+                        action='Accounting · '+body.type;
+                        summary=body.fund || '';
+                    } else if(path==='lab/gateway') {
+                        result=gatewayAction(ctx,body);
+                        action='Gateway · '+body.type;
+                        summary=body.fund || '';
                     } else if(path==='lab/payments') {
                         result=paymentAction(ctx,body);
                         action='payments · '+body.type;
