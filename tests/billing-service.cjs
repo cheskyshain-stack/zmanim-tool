@@ -74,6 +74,7 @@ async function verify() {
         return res.body;
     };
     try {
+        assert.deepEqual((await call('info?billing-release=1')).body,{billingReady:true});
         assert.equal((await send('office',null,{})).status,401);
         assert.equal((await call('billing/office','GET',null,owner.token,{Origin:'https://invalid.test'})).status,403);
         assert.equal((await call('billing/office','GET',null,clerk.token,{'X-Billing-Actor':'owner'})).status,403);

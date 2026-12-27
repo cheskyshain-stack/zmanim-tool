@@ -53,6 +53,10 @@ export class HouseholdLedger extends DurableObject {
         super(ctx,env);
         this.ledger=ledgerFor(database(ctx.storage),{transaction:(_,fn)=>ctx.storage.transactionSync(fn)});
     }
+    ready() {
+        // Validate the installed schema without reading a single household.
+        return this.ctx.storage.sql.exec('SELECT version FROM billing_schema').one().version === 2;
+    }
     issueDue() {
         return this.ledger.command({role:'scheduler',id:'billing-job'},{type:'run',key:crypto.randomUUID()});
     }
@@ -95,6 +99,9 @@ export class HouseholdLedger extends DurableObject {
 
 export default class BillingService extends WorkerEntrypoint {
     fetch() { return new Response('Not found',{status:404}); }
+    ready() {
+        return this.env.BOOKS.getByName('lakewood-commons').ready();
+    }
     billing(actor,method,path,body) {
         return this.env.BOOKS.getByName('lakewood-commons').dispatch(actor,method,path,body);
     }
