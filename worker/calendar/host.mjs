@@ -1,4 +1,5 @@
 import calendar from './worker.js';
+export { ShulOfficeDemo } from '../billing/lab-service.mjs';
 export { CommunityCalendar, LectureLibrary } from './worker.js';
 export { HouseholdLedger } from '../billing/service.mjs';
 

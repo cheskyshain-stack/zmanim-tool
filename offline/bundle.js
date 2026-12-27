@@ -49,6 +49,7 @@ const ACCOUNT_PERMISSIONS = [
   { key: 'tvView', label: 'View shul screen', description: 'See the shared shul screen.' },
   { key: 'tv', label: 'Manage shul screen', description: 'Edit and control the shul screen. Includes viewing.' },
   { key: 'phoneBook', label: 'View phone book', description: 'Search names, addresses and contact details in Info.' },
+  { key: 'officeDemo', label: 'Shul office demo', description: 'Practice with fictional records, payments and message previews only.' },
   { key: 'billing', label: 'Billing & balances', description: 'Manage household balances, charges and payments.' },
 ];
 
@@ -61,9 +62,9 @@ function accountPermissions(user) {
 const hasAccountPermission = (user, key) => accountPermissions(user)[key] === true;
 
 // Older session services can still authorize existing tools, but do not
-// advertise billing. Wait for that explicit grant even for the owner UI.
-const hasSessionPermission = (user, key) => key === 'billing'
-  ? user?.permissions?.billing === true : hasAccountPermission(user, key);
+// advertise either office tool. Wait for an explicit grant even for the owner UI.
+const hasSessionPermission = (user, key) => ['officeDemo','billing'].includes(key)
+  ? user?.permissions?.[key] === true : hasAccountPermission(user, key);
 
 function updatedAccountPermissions(user, key, checked) {
   const permissions = { ...accountPermissions(user), [key]: checked };
@@ -74,7 +75,7 @@ function updatedAccountPermissions(user, key, checked) {
 
 function validatedAccountPermissions(value, previous = {}) {
   const keys = ACCOUNT_PERMISSIONS.map(item => item.key);
-  const optional = ['tvView', 'lectures', 'phoneBook', 'billing'];
+  const optional = ['tvView', 'lectures', 'phoneBook', 'officeDemo', 'billing'];
   if (!value || typeof value !== 'object' || Array.isArray(value)
     || Object.keys(value).some(key => !keys.includes(key))
     || keys.some(key => optional.includes(key) && value[key] === undefined ? false : typeof value[key] !== 'boolean')) throw Object.assign(new Error('Choose each access switch.'), { status: 400 });
@@ -400,7 +401,7 @@ function differsFromSchedule(a, b) {
 
 // ==== account-access.js ====
 const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-const accountReturnPath = value => ['/', '/donate/', '/tools/', '/billing/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
+const accountReturnPath = value => ['/', '/donate/', '/tools/', '/billing/', '/office-demo/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
 const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasSessionPermission(user,permission);
 
 /** Discard the old private view before checking a changed account. A valid new
@@ -16946,7 +16947,7 @@ function renderCalendar(host, settings, tables, { standalone = false, management
     }
     // An older account service rejects unrecognized switches. Send only
     // supported keys when editing a person or creating an invitation.
-    const switches = ACCOUNT_PERMISSIONS.filter(item => item.key !== 'billing' || user.permissions?.billing === true);
+    const switches = ACCOUNT_PERMISSIONS.filter(item => !['billing','officeDemo'].includes(item.key) || user.permissions?.[item.key] === true);
     const permissionSwitches = (permissions, id = '') => `<fieldset class="cal-access-switches"><legend>Tools</legend>${switches.map(item => `<label><span><strong>${calEscape(item.label)}</strong><small>${calEscape(item.description)}</small></span><input type="checkbox" role="switch" name="permission-${item.key}" data-account-permission="${item.key}"${id ? ` data-account="${escAttr(id)}"` : ''} ${permissions[item.key] ? 'checked' : ''}></label>`).join('')}</fieldset>`;
     const view = dialog('<p role="status" class="cal-error" data-cal-access-status></p><section data-cal-access-list><div class="cal-people-toolbar"><input type="search" data-cal-people-search aria-label="Search people" placeholder="Search people…" autocomplete="off"><button type="button" data-cal-show-invite>+ Invite a person</button></div><div data-cal-users>Loading accounts…</div><details class="cal-access-more"><summary>' + (management === 'access' ? 'History' : 'History &amp; connections') + '</summary><div class="cal-person-actions" data-cal-access-more></div></details>' + previewBackupMarkup() + '</section><section data-cal-person-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><div data-cal-person-detail></div></section><section data-cal-invite-panel hidden><button type="button" class="cal-people-back" data-cal-people-back>‹ People</button><form class="cal-form cal-invite-form"><h3>Invite a person</h3><label>Name<input name="name" required maxlength="60" autocomplete="off"></label><label>Email<input name="email" type="email" required autocomplete="off"></label>' + permissionSwitches(accountPermissions({ role: 'viewer' })) + '<button class="cal-primary" type="submit">Create invitation</button></form></section><div data-cal-invitation hidden><label>Private invitation link<input readonly aria-label="Private invitation link"></label><button type="button" data-cal-copy-invite>Copy invitation</button><p class="cal-form-note">Share this link privately. It expires after seven days and works once.</p></div>');
     bindPreviewBackup(view.el);

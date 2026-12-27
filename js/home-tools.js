@@ -13,6 +13,7 @@ const icons = {
   seating:'<path d="M5 12V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v5M5 19v3m14-3v3M3 12h3v4h12v-4h3v7H3z"/>',
   yahrzeits:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 2v6m8-6v6M3 11h18m7 5 2 2 4-4"/>',
   tvView:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  officeDemo:'<path d="M9 3h6m-5 0v6l-6 10a1.4 1.4 0 0 0 1 2h14a1.4 1.4 0 0 0 1-2L14 9V3M8 14h8"/><circle cx="12" cy="17" r=".7"/>',
   billing:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h3m4 0h1M8 16h3m4 0h1"/>',
   access:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/>',
   lectureStatistics:'<path d="M4 3v18h17M8 17v-4m5 4V8m5 9V5"/>',
@@ -26,6 +27,7 @@ const tasks = [
   ['yahrzeits','Yahrzeit Calendar','/yahrzeits/','yahrzeits'],
   ['tvView','Shul Screen View','/tv/','screen'],
   ['tv','Screen controls','/tv/controls/','screen-controls'],
+  ['officeDemo','Shul office demo','/office-demo/','office-demo'],
   ['billing','Billing & balances','/billing/','billing'],
   ['access','People & access','/messages/?tab=calendar&access=1','access'],
   ['lectureStatistics','Lecture statistics','/lectures/statistics/','lecture-statistics'],
@@ -42,7 +44,7 @@ export function installHomeTools(main) {
   const allowed = task => allowedFor(user,task);
   const grants = actor => tasks.filter(task => allowedFor(actor,task)).map(task => task.id).join(',');
   const validUser = actor => actor && typeof actor.id === 'string' && !!actor.id.trim() && typeof actor.name === 'string' && !!actor.name.trim() && ['owner','editor','viewer'].includes(actor.role)
-    && actor.permissions && !Array.isArray(actor.permissions) && ACCOUNT_PERMISSIONS.every(({key}) => typeof actor.permissions[key] === 'boolean' || key === 'billing' && actor.permissions[key] === undefined);
+    && actor.permissions && !Array.isArray(actor.permissions) && ACCOUNT_PERMISSIONS.every(({key}) => typeof actor.permissions[key] === 'boolean' || ['billing','officeDemo'].includes(key) && actor.permissions[key] === undefined);
   const available = () => tasks.some(allowed);
   const navigate = (url, back = false) => { const link = document.createElement('a'); link.href = url; if (back) link.dataset.toolsReturn = ''; document.body.append(link); link.click(); link.remove(); };
   const isPage = () => page?.isConnected && main.classList.contains('is-tools');
@@ -70,7 +72,7 @@ export function installHomeTools(main) {
     drawn = signature;
     const selected = new URLSearchParams(location.search).get('tool'), task = tasks.find(item => item.id === selected);
     const previous = screen?.current();
-    const permitted = task && allowed(task) && (!stale || task.key !== 'billing' && previous?.id === task.id), ready = !!token && !!user;
+    const permitted = task && allowed(task) && (!stale || !['billing','officeDemo'].includes(task.key) && previous?.id === task.id), ready = !!token && !!user;
     if (!ready) screen.clear();
     else if (previous && (!permitted || previous.id !== task.id)) screen.suspend();
     const title = permitted ? task.label : 'My tools';

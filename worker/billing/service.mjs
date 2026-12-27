@@ -8,7 +8,7 @@ import { protectHistory, installGroups, checkGroupSchema } from './schema.mjs';
 import { ledgerFor } from './ledger.mjs';
 import { BillingError, VerificationRequired, allowed, check } from './policy.mjs';
 
-function database(storage) {
+export function database(storage) {
     const sql=storage.sql;
     const db={
         exec:query=>sql.exec(query),

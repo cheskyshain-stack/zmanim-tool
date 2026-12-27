@@ -1,3 +1,4 @@
+export const demo=null;
 // Website only. This tab keeps the account that opened the tool, even if
 // someone subsequently signs into another tab on the same device.
 import { calendarConfig, calendarSession, restoreCalendarSession, calendarSessionWasCleared } from '/js/calendar/api.js';

@@ -15,7 +15,7 @@ async function billingFixture(origin) {
     // Test-only clock fixture. Preserve the valid login and exercise the
     // real server's lapsed financial verification without waiting 30 minutes.
     const accountModule={resolveDir:runtime,contents:`
-        export { default, HouseholdLedger } from './host.mjs';
+        export { default, HouseholdLedger, ShulOfficeDemo } from './host.mjs';
         import { CommunityCalendar as AccountService } from './worker.js';
         export class CommunityCalendar extends AccountService {
             async ageVerification(key,minutes) {
@@ -31,6 +31,7 @@ async function billingFixture(origin) {
             BOOTSTRAP_SHA256:createHash('sha256').update(setupToken).digest('hex')},
             compatibilityFlags:['nodejs_compat'],
             durableObjects:{CALENDAR:{className:'CommunityCalendar',useSQLite:true},
+                OFFICE_DEMO:{className:'ShulOfficeDemo',useSQLite:true},
                 BOOKS:{className:'HouseholdLedger',useSQLite:true}}},
     ]};
     const backend=new Miniflare(convertV4MiniflareOptions(opts));

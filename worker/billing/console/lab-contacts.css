@@ -1,0 +1,110 @@
+/* Simulator only. Match the office cards and keep the directory usable on a phone. */
+.lc-lab form { padding: 0; }
+.lc-lab [role=alert]:not(:empty) { margin-block: 12px; font-weight: 600; }
+.lc-lab .line { flex-wrap: wrap; }
+.lc-lab [role=status] { color: var(--paid); }
+.lc-lab button:disabled { cursor: default; }
+.lc-lab :focus-visible { outline-offset: 0; }
+.lc-lab .filters input { flex: 1; }
+.lc-lab .filters select { width: 185px; }
+.lc-lab .card { box-shadow: none; background: #fff; border-color: #dfe3e6; border-radius: 9px; }
+.lc-lab h1, .lc-lab h2 { font-family: inherit; color: #232b31; }
+.lc-lab h2 { font-size: 19px; }
+.lc-lab h1 { font-size: clamp(24px, 3vw, 30px); }
+.lc-lab .primary { background: #14763e; border-color: #14763e; color: #fff; }
+.lc-lab .primary:hover { background: #0d6133; }
+.lc-lab .group-link { background: white; border: 1px solid #14763e; color: #116835; }
+.lc-lab .group-link:hover { background: #f1f9f4; }
+.lc-lab input[type=checkbox] { accent-color: #14763e; }
+#contact-list { container-type: inline-size; max-height: max(370px,64vh); overflow-y: auto; overscroll-behavior: contain; }
+#contact-list table { border-spacing: 0; width: 100%; table-layout: fixed; text-align: left; font-size: 14px; }
+#contact-list th, #contact-list td { padding: 9px 14px; border-bottom: 1px solid #e5e9eb; font-weight: 400; }
+#contact-list thead th {
+    position: sticky; top: 0; z-index: 1; background: #f3f5f6; padding-block: 0; color: #404950; font-weight: 600;
+}
+#contact-list thead th:first-child { width: 34%; }
+#contact-list thead th:nth-child(2) { width: 17%; }
+#contact-list thead th:nth-child(3) { width: 22%; }
+#contact-list thead th:nth-child(4) { width: 13%; }
+#contact-list thead button { border: 0; padding: 0; border-radius: 0; font-size: 14px; background: transparent; }
+#contact-list [aria-sort=ascending] button::after { content: ' ↑'; }
+#contact-list [aria-sort=descending] button::after { content: ' ↓'; }
+#contact-list :is(th,td):last-child { text-align: right; }
+#contact-list tbody tr:last-child > * { border-bottom: 0; }
+#contact-list tbody tr:has(a) { cursor: pointer; }
+#contact-list tbody tr:hover { background: #f6faf8; }
+#contact-list a { display: inline-block; color: #146443; font-weight: 600; }
+#contact-list a:hover { text-decoration: underline; }
+#contact-list small { font-weight: 400; font-size: 13px; margin-top: 1px; }
+#contact-list .lc-mobile-phone { display: none; }
+#contact-list .badge { display: inline-block; font-size: 12px; border-radius: 5px; padding: 3px 7px; }
+#contact-count { margin-top: 9px; }
+.lc-lab .lc-check { display: flex; align-items: flex-start; gap: 12px; padding-block: 14px; font-weight: 600; cursor: pointer; }
+.lc-check small { font-weight: 400; }
+.lc-check input { height: 20px; min-height: 20px; width: 20px; flex: none; margin: 2px 0; accent-color: var(--paid); }
+.lc-check + .lc-check, #relatives fieldset, .lc-copy + .lc-copy { border-top: 1px solid var(--line); }
+.lc-family, .lc-latest { margin-top: 20px; }
+#relatives { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 22px; }
+#relatives fieldset { padding-top: 15px; }
+#relatives .link { justify-self: start; margin-top: -7px; }
+#notice-picker { margin-top: 12px; }
+#notice-choices { margin-top: 9px; max-height: 210px; }
+#notice-choices label { font-weight: normal; }
+#preview-notice { margin-block: 16px 7px; width: 100%; }
+#notice-settings .line { margin-top: 12px; }
+#notice-review, #outbox-list { scroll-margin-top: 15px; }
+#notice-review:not(:empty) { margin-top: 20px; }
+#notice-review section { border-top: 3px solid #14763e; }
+#notice-review .lc-items { border-block: 1px solid var(--line); max-height: min(56vh,535px); overflow-y: auto; margin-block: 16px; }
+.lc-copy summary, .lc-skips summary { cursor: pointer; min-height: 44px; padding-block: 12px; }
+.lc-copy summary {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; align-items: center; gap: 12px;
+}
+.lc-copy summary::-webkit-details-marker { display: none; }
+.lc-copy summary::after { content: '⌄'; color: #556068; font-size: 22px; }
+.lc-copy[open] summary::after { transform: rotate(180deg); }
+.lc-copy summary span + span { text-align: right; font-size: 15px; }
+.lc-copy p { background: #f5f8fa; padding: 16px; border-radius: 10px; white-space: pre-line; color: var(--navy); margin-bottom: 16px; }
+.lc-skips summary { font-weight: 600; color: var(--blue); }
+.lc-skips div { max-height: 180px; overflow-y: auto; }
+.lc-skips p { padding-block: 6px; }
+.lc-skips a { text-decoration: underline; color: var(--blue); }
+#outbox-list .lc-copy { padding-inline: 18px; }
+.lc-pages { margin-top: 15px; }
+@media (max-width: 930px) {
+    #relatives { grid-template-columns: 1fr; }
+    #contact-list th, #contact-list td { padding-inline: 10px; }
+}
+@container (max-width: 915px) {
+    #contact-list .lc-phone { display: none; }
+    #contact-list .lc-mobile-phone:not(:empty) { display: block; }
+    #contact-list thead th:nth-child(3) { width: 28%; }
+    #contact-list thead th:nth-child(4) { width: 17%; }
+}
+@container (max-width: 715px) {
+    #contact-list .lc-email { display: none; }
+    #contact-list thead th:first-child { width: 49%; }
+    #contact-list thead th:nth-child(4) { width: 24%; }
+}
+@container (max-width: 500px) {
+    #contact-list :is(th,td):last-child:not([colspan]) { display: none; }
+    #contact-list thead th:first-child { width: 66%; }
+    #contact-list thead th:nth-child(4) { width: 34%; }
+    #contact-list :is(th,td):nth-child(4) { text-align: right; }
+}
+@media (max-width: 580px) {
+    #contact-list .badge { padding: 4px 6px; font-size: 12px; }
+    .lc-lab .filters { flex-wrap: wrap; }
+    .lc-lab .filters input[type=search] { flex-basis: 100%; }
+    .lc-lab .filters select { width: 100%; max-width: none; }
+    .lc-lab .filters #outbox-search { flex: 1; }
+    .lc-lab .title .actions { justify-content: space-between; }
+    .lc-lab .title .actions .group-link { flex: 0 1 auto; }
+    .lc-lab .lc-pages { gap: 6px; }
+    .lc-pages button { padding-inline: 9px; }
+    .lc-copy summary { grid-template-columns: 1fr auto; gap: 5px; }
+    .lc-copy summary span + span { text-align: left; font-size: 14px; }
+    .lc-copy summary::after { grid-area: 1/2/3/3; }
+    .lc-copy p { font-size: 14px; padding: 12px; }
+    #queue-notices { width: 100%; }
+}

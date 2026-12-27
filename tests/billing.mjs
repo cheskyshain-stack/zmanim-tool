@@ -6,3 +6,6 @@ import '../worker/billing/test/workflows.test.mjs';
 import '../worker/billing/test/demo.test.mjs';
 import '../worker/billing/test/bulk.test.mjs';
 import '../worker/billing/test/groups.test.mjs';
+import '../worker/billing/test/lab-contacts.test.mjs';
+import '../worker/billing/test/lab-payments.test.mjs';
+import '../worker/billing/test/lab.test.mjs';

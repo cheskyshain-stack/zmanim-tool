@@ -46,7 +46,45 @@ node tests/account-permissions-browser.cjs
 worker/calendar/node_modules/.bin/wrangler deploy --dry-run --config worker/calendar/wrangler.jsonc
 ```
 
-## Try the office
+## Shul office demo
+
+Use **My tools → Shul office demo** on a build with the demo service enabled. The separate **Shul office demo** switch in **People & access** grants testers access to the shared fictional office. The manager dashboard groups tasks by household, receivables, payments, communication and office controls. The **+ New** menu works throughout the office. Search for a household or enter an invoice number such as **Invoice #1**.
+
+| Area | What to try |
+| --- | --- |
+| Households and contacts | Open household 1, edit optional address, phone, text number, email and relatives. Use numbers in the 555-0100 through 555-0199 range and email at example.test. Review delivery preferences after changing a destination. |
+| Billing groups | Compare monthly membership for 300 families, quarterly building pledges for 85 and annual seats for 152. The groups overlap. Review a one-cycle skip and check the next roster. |
+| Invoices | Choose an invoice and use **Receive payment** for manual receipts or **Preview member payment** to test the other side. A manual receipt represents money already received. |
+| Member portal | Choose a fictional household, pay some or all of one open invoice, schedule installments or make a recurring gift. Choose an approval or a decline and confirm. Check the receipt and household ledger. Only the staff preview can switch households. |
+| Donations and payments | The six funds take simulated donations. Review card approvals and declines. Use **All payment methods** to include cash and checks and to see net receipts after refunds and returns. |
+| Statements & notices | Preview invoice notices, due reminders and prior-quarter statements. Review exclusions and add copies to the demo outbox. No delivery service is connected. |
+| Demo date | Select the date at the top. Advance by up to 93 days per run. This processes new bills, test payments and notice copies in that order. The date is shared across testers in one workspace. A stale starting date is rejected. |
+| Reports | Compare outstanding balances, aging, receipts and funds. Filter, print and export matching rows. The owner can also export the journal. The activity log shows the last 150 actions by role. |
+| Error reports | The owner can create a test report, review a masked layout and resolve or reopen a report. Browser errors, rejected promises, failed loads and server faults produce limited diagnostics. Client reporting is best effort with throttling. The latest 100 reports per workspace are kept. |
+
+### Scope and data separation
+
+- The web build places the demo console in `dist/office-demo/` and uses the authenticated `/api/office-demo/` routes. The owner or an explicitly granted user can access the Lakewood Commons demo. Only the owner can switch to the smaller Maple Hill Shul demo in Settings. Each has its own SQLite database in the OFFICE_DEMO namespace. Neither is a copy of the BOOKS database. The production scheduler never advances demo dates.
+- The owner retains manager corrections, journal export, diagnostics and workspace switching. Delegated testers are clerks. Their actions affect the shared sample data for everyone in that workspace. No demo permission grants live billing access or access to actual members. The member portal here is a staff simulation. A real member login must be bound to a verified household and restricted by the server on every read and write.
+- Use only invented information. The simulator accepts two fixed test card profiles and has no card number, CVV or API key input. A successful simulation records an internal transfer. A decline leaves balances unchanged. Scheduled attempts consume one scheduled slot even if declined. Paying an invoice in full, voiding it or placing it on hold ends its active payment plan. Reopening a bill does not renew authorization.
+- Browser reports contain only a page category, error category, HTTP status, browser family, connectivity, viewport size and a layout of rectangles. The service rejects arbitrary fields. No text, form values, raw screenshots, URLs or stack traces are collected. Reports may be lost during network outages. Service errors get a separate record without exception details.
+- No Cardknox key is configured. Before connecting the sandbox, confirm the participating merchant for each fund and which vaulted customer and payment method references that merchant can use. Match the correct household explicitly. Obtain payment authorization. Keep provider credentials server-side, tokenize with the provider, verify callbacks, deduplicate attempts and reconcile settlements, reversals and declines before testing any real money.
+- The two sample workspaces demonstrate separate ledgers. Independent shul websites, provisioning, per-shul identity, support access and remote incident management require a separate rollout. Larger histories will also need server-side filtering and pagination of registers.
+
+### Run the expanded demo locally
+
+With Node.js 24.19, from the repository root run `node worker/billing/lab-server.mjs` and open the loopback address printed by the server. Stopping the process discards both in-memory workspaces. This local server assumes a fictional owner and must stay on loopback. The hosted demo uses the site login and retains the sample workspaces across visits.
+
+After installing the existing test dependencies and building the website, run the following isolated checks.
+
+```sh
+node --test tests/billing.mjs
+node tests/office-demo-service.cjs
+node tests/office-demo-browser.cjs
+node tests/office-demo-site.cjs
+```
+
+## Try the original billing office
 
 For the local demo, from the directory containing this file, run these commands in a terminal with Node.js 24.19 or a compatible newer version.
 
