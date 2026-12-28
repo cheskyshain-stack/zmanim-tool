@@ -12,6 +12,8 @@
 .gw-guide button {flex:none}
 .gw-funds {margin-bottom:18px}
 .gw-funds > div,.gw-plans > div {border-top:1px solid var(--line);padding:12px 19px}
+.gw-funds .gw-compare {flex-wrap:wrap;overflow-wrap:anywhere}
+.gw-funds .gw-compare small {display:block;line-height:1.5}
 .gw-funds summary {cursor:pointer;font-weight:600;padding:14px 19px}
 .gw-funds p,.gw-plans p {font-size:14px;padding:0 19px 14px}
 .gw-filter {grid-template-columns:1.5fr 1fr 1fr;gap:10px;padding:16px}
