@@ -1,6 +1,7 @@
 // Demo DB only. The host wraps each action and its nested ledger commands in
 // one synchronous transaction. No gateway configuration or payment credentials.
 import { createHash, randomUUID } from 'node:crypto';
+import { installGateway, guardPayment, gatewayHold } from './lab-gateway.mjs';
 import { addDays, occurrence } from './calendar.mjs';
 import { allowed, BillingError, check, date, fields, fund, funds, integer, label, money } from './policy.mjs';
 
@@ -9,6 +10,7 @@ const staff = ['manager','clerk'];
 const hash = value => createHash('sha256').update(value).digest('hex');
 
 export function installPayments(db) {
+    installGateway(db);
     db.exec(`CREATE TABLE IF NOT EXISTS lab_cards (
         id INTEGER PRIMARY KEY, householdId INTEGER NOT NULL REFERENCES households,
         profile TEXT NOT NULL CHECK(profile IN ('approved','declined')),
@@ -27,6 +29,10 @@ export function installPayments(db) {
     CREATE UNIQUE INDEX IF NOT EXISTS lab_invoice_plan ON lab_payment_plans(invoiceId)
         WHERE nextDate IS NOT NULL;
     CREATE INDEX IF NOT EXISTS lab_next_payment ON lab_payment_plans(nextDate);
+    CREATE TABLE IF NOT EXISTS lab_plan_pauses (
+        planId INTEGER PRIMARY KEY REFERENCES lab_payment_plans, held TEXT,
+        skipped INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS lab_receipts (
         id INTEGER PRIMARY KEY, householdId INTEGER NOT NULL, cardId INTEGER NOT NULL,
         date TEXT NOT NULL, kind TEXT NOT NULL, fund TEXT NOT NULL, description TEXT NOT NULL,
@@ -66,9 +72,20 @@ export function paymentState({db,actor,today}) {
     allowed(actor,staff);
     const cards = db.prepare('SELECT id,householdId,profile FROM lab_cards WHERE removed=0 ORDER BY id')
         .all().map(c=>({...c,last4:lastFour[c.profile]}));
-    const schedules = db.prepare('SELECT * FROM lab_payment_plans ORDER BY id DESC').all()
+    const schedules = db.prepare(`SELECT p.*,h.held,COALESCE(h.skipped,0) AS skipped
+        FROM lab_payment_plans p LEFT JOIN lab_plan_pauses h ON p.id=h.planId ORDER BY p.id DESC`).all()
         .map(p=>({...p,canceled:Boolean(p.canceled),kind:p.invoiceId ? 'invoice':'donation'}));
     const receipts = db.prepare(receiptRows+' ORDER BY r.date DESC,r.id DESC').all().map(receipt);
+    // A matched import refers to an existing ledger posting. Display it once
+    // without copying it into lab_receipts or exposing the gateway queue.
+    const external=db.prepare(`SELECT 'G'||e.id AS id,e.householdId,p.date,s.fund,s.amount,
+        e.invoiceId,e.paymentId,e.kind,s.reference,i.description,s.day AS gatewayDate,
+        (SELECT SUM(amount) FROM entries WHERE receiptId=p.id AND kind IN ('refund','return','voidPayment')) AS reversed
+        FROM lab_gateway_events e JOIN lab_gateway_source s ON s.id=e.id
+        JOIN entries p ON p.id=e.paymentId LEFT JOIN entries i ON i.id=e.invoiceId
+        WHERE e.status='posted' ORDER BY e.id DESC`).all();
+    for(const row of external) receipts.push({...row,external:true,status:'approved',
+        kind:row.kind==='gift'?'donation':row.kind,description:row.description||'Gateway payment'});
     return {today,funds,cards,schedules,receipts};
 }
 
@@ -125,13 +142,20 @@ function installment(ctx,plan) {
     return result;
 }
 
-// The simulator advances one civil day at a time. Each due plan consumes
-// exactly one slot, including declines. Retrying that day is harmless.
+// The simulator advances one civil day at a time. An unresolved approval
+// blocks collection without freeing the invoice for a second schedule.
 export function runPayments(ctx) {
     allowed(ctx.actor,staff);
     const counts = {approved:0,declined:0};
     const due = ctx.db.prepare('SELECT * FROM lab_payment_plans WHERE nextDate=? ORDER BY id').all(date(ctx.today));
-    for (const plan of due) counts[installment(ctx,plan).status]++;
+    for (const plan of due) {
+        if (ctx.db.prepare('SELECT 1 FROM lab_plan_pauses WHERE planId=? AND held IS NOT NULL').get(plan.id)) continue;
+        if (gatewayHold(ctx,plan)) {
+            ctx.db.prepare(`INSERT INTO lab_plan_pauses(planId,held) VALUES(?,?)
+                ON CONFLICT(planId) DO UPDATE SET held=excluded.held`).run(plan.id,ctx.today);
+            counts.held=(counts.held||0)+1;
+        } else counts[installment(ctx,plan).status]++;
+    }
     return counts;
 }
 
@@ -169,6 +193,25 @@ function action(ctx,body) {
         return {cardId:db.prepare('INSERT INTO lab_cards (householdId,profile) VALUES (?,?)')
             .run(householdId,profile).lastInsertRowid};
     }
+    if (type==='resume') {
+        fields(body,[...base,'scheduleId','expectedHeld','asOf']);
+        check(ctx.accounting===true,'Accounting access required.',403);
+        const p=db.prepare(`SELECT p.*,h.held FROM lab_payment_plans p JOIN lab_plan_pauses h ON h.planId=p.id
+            WHERE p.id=? AND p.householdId=? AND p.nextDate IS NOT NULL AND h.held IS NOT NULL`)
+            .get(integer(scheduleId),householdId);
+        check(p && p.held===body.expectedHeld && body.asOf===today,'The plan changed. Refresh it before continuing.',409);
+        check(!gatewayHold(ctx,p),'Resolve the gateway activity before resuming this plan.',409);
+        // Resume only the original future installments. Never catch up old charges.
+        let i=p.processed, next=null;
+        for(;i<p.occurrences;i++){
+            const day=occurrence(p.start,p.frequency,i);
+            if(day>today){next=day;break;}
+        }
+        const skipped=i-p.processed;
+        db.prepare('UPDATE lab_payment_plans SET processed=?,nextDate=? WHERE id=?').run(i,next,p.id);
+        db.prepare('UPDATE lab_plan_pauses SET held=NULL,skipped=skipped+? WHERE planId=?').run(skipped,p.id);
+        return {scheduleId:p.id,next,skipped};
+    }
     if (type==='cancel') {
         fields(body,[...base,'scheduleId']);
         check(db.prepare('SELECT 1 FROM lab_payment_plans WHERE id=? AND householdId=? AND nextDate IS NOT NULL')
@@ -203,12 +246,14 @@ function action(ctx,body) {
         check(description.replace(/\P{Nd}/gu,'').length<13,'Keep payment details out of the description.');
         Object.assign(source,{fund:fund(body.fund),description});
     }
+    guardPayment(ctx,source,recurring);
     if (recurring) return schedule(ctx,source,body);
     return {receipt:charge(ctx,source,today)};
 }
 
 export function paymentAction(ctx,body) {
     allowed(ctx.actor,staff);
+    if(body?.type==='resume')check(ctx.accounting===true,'Accounting access required.',403);
     check(typeof body?.key==='string' && /^[a-zA-Z0-9_-]{8,100}$/.test(body.key),'Use a unique payment request key.');
     const key = hash(body.key);
     // Requests are flat and strictly whitelisted. Keep no untrusted raw payload.

@@ -1,5 +1,8 @@
 // Shared by the authenticated demo and the private, in-memory rehearsal server.
 // The caller supplies an isolated database. No public payment or mail client exists here.
+import {installTeam,hasBooksAccess,recordOperator,teamAction,teamState} from './lab-team.mjs';
+import {installBooks,booksAction,booksState} from './lab-books.mjs';
+import {gatewayAction,gatewayState,runGatewaySync,guardManualGateway} from './lab-gateway.mjs';
 import {summarize} from './reports.mjs';
 import {ledgerFor} from './ledger.mjs';
 import {schedules} from './posting.mjs';
@@ -58,8 +61,9 @@ function context(db,actor,today) {
     return {db,today,actor:{...actor,verifiedAt:clock().getTime()},ledger:ledgerFor(db,{transaction:(_,fn)=>fn(),clock})};
 }
 function saveEvent(ctx,action,summary='') {
-    ctx.db.prepare('INSERT INTO lab_log (day,recorded,actor,action,summary) VALUES (?,?,?,?,?)')
-        .run(ctx.today,new Date().toISOString(),ctx.actor.role,action,summary);
+    const event=ctx.db.prepare('INSERT INTO lab_log (day,recorded,actor,action,summary) VALUES (?,?,?,?,?)')
+        .run(ctx.today,new Date().toISOString(),ctx.accounting&&ctx.actor.role==='clerk'?'accountant':ctx.actor.role,action,summary);
+    recordOperator(ctx,event.lastInsertRowid);
 }
 function advance(ctx,body) {
     fields(body,['from','to']);
@@ -68,6 +72,10 @@ function advance(ctx,body) {
     const days=daysBetween(today,date(body.to));
     check(days>0 && days<=93,'Advance between 1 and 93 days.');
     const result={invoices:0,approved:0,declined:0,notices:0,today:body.to};
+    // Replay the provider history once before the daily loop. A clock jump
+    // cannot add new provider records while this transaction holds the ledger.
+    const sync=runGatewaySync(ctx);
+    if(sync.imported || sync.recovered) result.gateway=sync.imported+sync.recovered;
     let next;
     for(let index=0;index<=days;index++){
         const day=addDays(today,index);
@@ -79,6 +87,7 @@ function advance(ctx,body) {
             next=future[0] || '3000-01-01';
         }
         const runs=runPayments(row);
+        if(runs.held) result.held=(result.held||0)+runs.held;
         result.approved+=runs.approved;
         result.declined+=runs.declined;
         result.notices+=runNotices(row);
@@ -93,9 +102,9 @@ function overview(db,today,data) {
     const outstanding=data.invoices.filter(i=>i.open).sort((a,b)=>a.due.localeCompare(b.due)||a.id-b.id);
     const {plans,attempts,notices}=db.prepare(`SELECT
         (SELECT COUNT(*) FROM lab_payment_plans WHERE nextDate IS NOT NULL) AS plans,
-        (SELECT COUNT(*) FROM lab_receipts) AS attempts,
+        ((SELECT COUNT(*) FROM lab_receipts)+(SELECT COUNT(*) FROM lab_gateway_events WHERE status='posted')) AS attempts,
         (SELECT COUNT(*) FROM lab_notices) AS notices`).get();
-    const gifts=new Set(db.prepare("SELECT paymentId FROM lab_receipts WHERE kind='donation' AND paymentId IS NOT NULL").all().map(r=>r.paymentId));
+    const gifts=new Set(db.prepare("SELECT paymentId FROM lab_receipts WHERE kind='donation' AND paymentId IS NOT NULL UNION SELECT paymentId FROM lab_gateway_events WHERE kind='gift' AND status='posted'").all().map(r=>r.paymentId));
     let received=0,donations=0,giftCount=0;
     for(const receipt of data.receipts) {
         if(receipt.method==='credit')continue;
@@ -108,12 +117,34 @@ function overview(db,today,data) {
         plans,attempts,notices,received,donations,giftCount};
 }
 
+// Compare the simulated merchant report with actual receipt postings, not
+// just queue flags. A lost response stays unresolved until a history pull.
+function gatewayReport(ctx) {
+    const data=gatewayState(ctx);
+    const rows=ctx.db.prepare(`SELECT s.merchant,COUNT(*) AS reported,
+        SUM(CASE WHEN e.status IS NULL OR e.status='unknown' THEN 1 ELSE 0 END) AS missing,
+        SUM(CASE WHEN e.status='review' THEN 1 ELSE 0 END) AS review,
+        SUM(CASE WHEN e.status IN ('posted','review') AND s.result='approved' THEN s.amount ELSE 0 END) AS approved,
+        SUM(CASE WHEN p.kind='payment' THEN p.amount ELSE 0 END) AS booked
+        FROM lab_gateway_source s LEFT JOIN lab_gateway_events e ON e.id=s.id
+        LEFT JOIN entries p ON p.id=e.paymentId AND p.fund=s.fund AND p.householdId=e.householdId
+        GROUP BY s.merchant`).all();
+    for(const m of data.merchants){
+        const r=rows.find(row=>row.merchant===m.merchant);
+        m.coverage=r?{...r,difference:r.approved-r.booked}:
+            {reported:0,missing:0,review:0,approved:0,booked:0,difference:0};
+    }
+    return data;
+}
+
 export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) {
     check(Object.hasOwn(workspaces,space),'Unknown demo workspace.');
     transaction(db,()=>{
         db.exec(`CREATE TABLE IF NOT EXISTS lab_clock (id INTEGER PRIMARY KEY CHECK(id=1), day TEXT NOT NULL, space TEXT NOT NULL) STRICT;
         CREATE TABLE IF NOT EXISTS lab_log (id INTEGER PRIMARY KEY, day TEXT NOT NULL, recorded TEXT NOT NULL,
             actor TEXT NOT NULL, action TEXT NOT NULL, summary TEXT NOT NULL) STRICT;`);
+        installTeam(db);
+        installBooks(db);
         installContacts(db);
         installPayments(db);
         installIssues(db);
@@ -135,11 +166,14 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                 const today=db.prepare('SELECT day FROM lab_clock WHERE id=1').get().day;
                 const ctx=context(db,actor,today);
                 const {ledger,actor:user}=ctx;
+                ctx.accounting=hasBooksAccess(db,user);
+                if(path==='lab/books'||path==='lab/gateway')check(ctx.accounting,'Accounting access required.',403);
                 if(method==='GET') {
+                    if(path==='access')return {role:user.role,accounting:ctx.accounting};
                     if(path==='office') {
                         const office=ledger.office(user);
                         const pending=owner?db.prepare('SELECT COUNT(*) AS n FROM lab_issues WHERE resolved=0').get().n:null;
-                        return {...office,lab:{space,title:workspaces[space],owner,pending}};
+                        return {...office,lab:{space,title:workspaces[space],owner,pending,accounting:ctx.accounting}};
                     }
                     if(['lab/overview','lab/invoices','lab/receipts'].includes(path)) {
                         const data=summarize(db.prepare('SELECT * FROM entries WHERE date<=? ORDER BY date,id').all(today),today);
@@ -151,11 +185,14 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                     }
                     if(path==='report')return ledger.report(user);
                     if(path==='journal.csv')return ledger.exportJournal(user);
+                    if(path==='lab/books')return booksState(ctx);
+                    if(path==='lab/gateway')return gatewayReport(ctx);
+                    if(path==='lab/team')return teamState(ctx);
                     if(path==='lab/profiles')return profiles(ctx);
                     if(path==='lab/contacts')return contactState(ctx);
                     if(path==='lab/payments')return paymentState(ctx);
                     if(path==='lab/issues'){allowed(user,['manager']);return issues(db);}
-                    if(path==='lab/log')return db.prepare('SELECT * FROM lab_log ORDER BY id DESC LIMIT 150').all();
+                    if(path==='lab/log')return db.prepare('SELECT l.*,o.operator FROM lab_log l LEFT JOIN lab_event_operator o ON l.id=o.event ORDER BY l.id DESC LIMIT 150').all();
                     const match=path.match(/^households\/([1-9]\d*)$/);
                     if(match)return ledger.statement(user,Number(match[1]));
                 } else if(method==='POST') {
@@ -164,9 +201,23 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                     let result,action,summary='';
                     if(path==='commands') {
                         check(supported.has(body?.type),'Unsupported demo action.',422);
+                        guardManualGateway(ctx,body);
                         result=ledger.command(user,body);
                         action=body.type;
                         if(['invoice','bulkSchedule','createGroup','groupChange','run'].includes(action))runNotices(ctx);
+                    } else if(path==='lab/team') {
+                        result=teamAction(ctx,body);
+                        action=result.enabled?'Granted demo accounting':'Removed demo accounting';
+                        summary='Operator #'+result.operator;
+                    } else if(path==='lab/books') {
+                        result=booksAction(ctx,body);
+                        if(body.type==='report')return result;
+                        action='Accounting · '+body.type;
+                        summary=body.fund || '';
+                    } else if(path==='lab/gateway') {
+                        result=gatewayAction(ctx,body);
+                        action='Gateway · '+body.type;
+                        summary=body.fund || '';
                     } else if(path==='lab/payments') {
                         result=paymentAction(ctx,body);
                         action='payments · '+body.type;

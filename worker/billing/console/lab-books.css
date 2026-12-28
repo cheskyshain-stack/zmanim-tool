@@ -1,0 +1,114 @@
+/* Keep the accounting screens within the demo console. */
+#books {container-type:inline-size;display:grid;gap:14px;min-width:0;max-width:100%}
+#books :is(.bk-head,.bk-pager,.bk-book-head) {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#books .bk-head small {font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--paid);font-weight:700}
+#books a {color:var(--blue);font-weight:600}
+#books a:hover {text-decoration:underline}
+#books nav {order:0;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-start;border-bottom:1px solid var(--line)}
+#books nav a {font-size:14px;padding:9px 12px;border-radius:4px 4px 0 0;color:var(--muted);border-bottom:3px solid transparent}
+#books nav a:is([aria-current],:hover) {background:#e6f4ed;color:#075e38;border-color:var(--paid);text-decoration:none}
+#books .bk-switch {display:none}
+#books .bk-stamp {font-size:13px}
+#books-body {display:grid;gap:16px}
+#books :is(.bk-grid,.bk-line,.bk-item,.bk-stats) {display:grid;align-items:end;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr))}
+#books .bk-grid.card {padding:14px 18px;grid-template-columns:2fr minmax(160px,1fr) auto auto}
+#books .bk-grid.card:has([name=from]) {grid-template-columns:2fr minmax(160px,1fr) minmax(160px,1fr) auto auto}
+#books .bk-grid > [role=alert] {grid-column:1/-1}
+#books .bk-grid > .link {justify-self:center}
+#books :is(.bk-pad,.bk-pager,.bk-book-head) {padding:17px 20px}
+#books .bk-pad h2 {margin-bottom:6px}
+#books .bk-pad p+p {margin-top:8px}
+#books .bk-caption {color:var(--navy);font-size:14px;font-weight:600}
+#books .card {overflow:hidden}
+#books .bk-stats {gap:0;align-items:stretch;background:#fff}
+#books .bk-stats > div {padding:16px 18px;border-left:1px solid var(--line)}
+#books .bk-stats > div:first-child {border-left:0}
+#books .bk-stats strong {font-size:clamp(18px,2vw,24px);letter-spacing:-.02em;font-weight:650;display:block;margin-top:4px}
+#books .bk-stats small {font-size:13px;margin:0}
+#books .bk-form .bk-stats {border:1px solid var(--line);border-radius:6px}
+#books .bk-scroll {max-width:100%;overflow:auto}
+#books .bk-scroll:focus-visible {outline:2px solid var(--blue);outline-offset:-2px}
+#books .bk-table {width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+#books .bk-table :is(th,td) {padding:11px 18px;border-bottom:1px solid #e4e9ed;vertical-align:middle}
+#books .bk-table tbody th {font-weight:500}
+#books .bk-table thead th {background:#f4f7f8;color:#455b69;font-size:12px;letter-spacing:.025em;font-weight:650}
+#books .bk-table tfoot th,#books .bk-table tfoot td {font-weight:700;background:#edf6f0;border:0}
+#books .bk-table tbody tr:hover {background:#fafcfc}
+#books .bk-value {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#books .bk-table tr.bk-found {background:#eaf7ed}
+#books .bk-table summary {cursor:pointer;min-width:100px;color:var(--blue);font-weight:600}
+#books .bk-controls {grid-template-columns:1fr 1fr auto}
+#books .bk-book {border-top:1px solid #cfd9e0}
+#books .bk-book-head {align-items:flex-start}
+#books .bk-pager {background:#eff3f6;font-size:14px;font-weight:600}
+#books .bk-book .bk-table {table-layout:fixed}
+#books .bk-book .bk-value {width:22%;white-space:normal}
+#books .bk-book .bk-table :is(th,td) {padding-block:7px}
+#books .bk-book small {font-size:13px}
+#books label {display:grid;gap:4px;font-weight:600;font-size:14px}
+#books :is(select,input) {font-size:16px;margin:0}
+#books :is(input[type=date],select) {min-width:0;width:100%}
+#books input[type=checkbox] {width:19px;height:19px;min-height:0;accent-color:var(--paid);margin-top:2px}
+#books label.bk-confirm {display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+#books label.bk-confirm input {flex:none}
+#books label small {font-weight:400}
+#books fieldset {gap:16px;margin:18px 0}
+#books fieldset > button {justify-self:start}
+#books [role=alert] {font-weight:600;color:var(--late)}
+#books [role=alert]:empty {display:none}
+#books .bk-alert {background:#fff9eb;border-block:1px solid #d7c597}
+#books .bk-line {grid-template-columns:2fr 1fr 1fr 45px;padding-block:10px;border-bottom:1px solid var(--line)}
+#books .bk-line button {padding:4px;width:45px;font-size:18px}
+#books .bk-line input {text-align:right;font-variant-numeric:tabular-nums}
+#books .bk-pool {max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+#books .bk-item {grid-template-columns:1fr 118px;align-items:center;gap:12px;padding:10px 14px}
+#books .bk-item + .bk-item {border-top:1px solid var(--line)}
+#books .bk-item:has(:checked) {background:#edf8f1}
+#books .bk-item input:disabled {background:#f4f6f8}
+#books .bk-form + .bk-scroll {margin-top:16px}
+@container (max-width:830px) {
+    #books nav {display:none}
+    #books .bk-switch {display:grid}
+    #books .bk-grid.card,#books .bk-grid.card:has([name=from]) {grid-template-columns:1fr 1fr}
+    #books .bk-grid.card:has([name=from]) label:first-child {grid-column:1/-1}
+    #books .bk-controls {grid-template-columns:1fr 1fr}
+    #books .bk-controls .link {grid-column:1/-1;justify-self:start}
+    #books .bk-stats {grid-template-columns:repeat(2,1fr)}
+    #books .bk-stats > div {border-bottom:1px solid var(--line)}
+    #books .bk-stats > div:last-child:nth-child(odd) {grid-column:1/-1}
+    #books .bk-stats > div:nth-child(odd) {border-left:0}
+}
+@container (max-width:600px) {
+    #books :is(.bk-pad,.bk-pager,.bk-book-head,.bk-grid.card) {padding:13px}
+    #books .bk-table {font-size:13px}
+    #books .bk-table :is(th,td) {padding:10px 8px}
+    #books .bk-head .actions {width:100%}
+    #books .bk-head button {flex:1}
+    #books .bk-controls {grid-template-columns:1fr;gap:8px}
+    #books .bk-stats > div {padding:12px}
+    #books .bk-book .bk-value {width:28%}
+    #books .bk-line {grid-template-columns:1fr 1fr 45px;gap:9px}
+    #books .bk-line label:first-child {grid-column:1/-1}
+    #books .bk-form fieldset > button {width:100%}
+    #books .bk-table button {padding-inline:9px}
+    #books .bk-item {grid-template-columns:1fr 84px;gap:6px;padding:10px}
+    #books .bk-grid.card {gap:8px}
+    #books .bk-grid.card input {padding-inline:6px}
+}
+@container (max-width:350px) {
+    #books .bk-grid.card,#books .bk-grid.card:has([name=from]) {grid-template-columns:1fr}
+    #books .bk-stats {grid-template-columns:1fr}
+}
+@media print {
+    #books {display:block;container-type:normal}
+    #books :is(.bk-head .actions,.bk-switch,nav,.bk-form,.bk-controls,#books-filter,#books-reversal) {display:none!important}
+    #books-body {display:block}
+    #books .card,#books .bk-scroll {overflow:visible;box-shadow:none;border:none}
+    #books .bk-table {font-size:9pt}
+    #books .bk-table :is(th,td),#books .bk-book-head {padding:4px 5px}
+    #books .bk-book,#books .bk-table tr,#books .bk-stats {break-inside:avoid}
+    #books .bk-table tfoot {display:table-row-group}
+    #books .bk-stats > div {padding:6pt}
+    #books .bk-stats strong {font-size:13pt}
+    #books .bk-stamp,#books .bk-caption {margin-bottom:8pt}
+}

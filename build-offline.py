@@ -1103,7 +1103,8 @@ def write_billing_console(demo=False):
         files["index.html"] = source / "console" / "lab.html"
         files["transport.js"] = source / "lab-site.js"
         for name in ("lab.js", "lab.css", "lab-diagnostics.js", "lab-payments.js", "lab-payments.css",
-                     "lab-contacts.js", "lab-contacts.css", "lab-reports.js", "lab-reports.css"):
+                     "lab-contacts.js", "lab-contacts.css", "lab-reports.js", "lab-reports.css",
+                     "lab-books.js", "lab-books.css", "lab-gateway.js", "lab-gateway.css"):
             files[name] = source / "console" / name
     version = hashlib.sha256(b"".join(f.read_bytes() for f in files.values())).hexdigest()[:12]
     for name, path in files.items():

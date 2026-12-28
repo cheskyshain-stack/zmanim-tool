@@ -35,7 +35,7 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
     const {today} = data;
     const byHouse = r => !member || r.householdId === id;
     const filter = r => byHouse(r) && (!gifts || r.kind === 'donation');
-    const receipts = data.receipts.filter(filter).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+    const receipts = data.receipts.filter(filter).sort((a,b)=>b.date.localeCompare(a.date)||String(b.id).localeCompare(String(a.id),'en',{numeric:true}));
     const schedules = data.schedules.filter(filter);
     const cards = data.cards.filter(byHouse);
     const postings = new Map(account?.receipts.map(r=>[r.id,r]));
@@ -59,7 +59,7 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
         root.innerHTML = `<h1>Member view</h1><p>Choose a household on file to preview its account.</p>${back('#accounts','Households')}`;
         return;
     }
-    if (scope === 'receipt') return receiptPage(receipts.find(r => r.id===Number(path.at(-1))));
+    if (scope === 'receipt') return receiptPage(receipts.find(r => String(r.id)===path.at(-1)));
     if (member && scope === 'pay') return checkout(account.invoices.find(i=>i.id===Number(path[3])));
     if ((member && scope === 'donate') || (gifts && scope === 'new')) return checkout(null);
     if (member) memberPage();
@@ -121,7 +121,7 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
                                 <div class="line">
                                     <div><small class="${i.due<today ? 'late' : ''}">Due ${day(i.due)}</small>
                                         ${i.amount!==i.open?`<small>Original amount ${usd(i.amount)}</small>`:''}
-                                        ${plan ? `<small>Scheduled · ${day(plan.nextDate)}</small>`:''}</div>
+                                        ${plan ? `<small>${plan.held?'On hold for gateway review':'Scheduled · '+day(plan.nextDate)}</small>`:''}</div>
                                     ${i.held?'<small>Contact the office</small>':
                                         `<a class="action primary" href="${home}/pay/${i.id}">Pay invoice</a>`}
                                 </div>
@@ -220,9 +220,13 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
             <a href="#reports/receipts" class="link">Net receipts report →</a>
         </div>` : ''}`;
     }
+    function purpose(r) {
+        return r.kind==='donation'?'Donation':r.kind==='invoice'?'Invoice #'+r.invoiceId:r.kind==='existing'?'Linked receipt':'Unapplied payment';
+    }
     function memberStatus(r) {
         const posted = postings.get(r.paymentId);
         if (posted?.voided) return 'Voided';
+        if (r.reversed) return usd(r.reversed)+' reversed';
         if (posted?.refunded) return usd(posted.refunded)+' reversed';
         return r.status==='approved' ? 'Approved' : 'Declined';
     }
@@ -232,9 +236,9 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
             <tbody>${rows.map(r=>`<tr class="row">
                 <td>${day(r.date)}</td>
                 <td>${household(r.householdId)}</td>
-                <td>${r.kind==='donation'?'Donation':'Invoice #'+r.invoiceId}</td>
+                <td>${purpose(r)}</td>
                 <td>${fund(r.fund)}</td>
-                <td><span class="plab-status ${r.status==='approved'?'paid':'late'}">${r.status==='approved'?'Approved':'Declined'}</span></td>
+                <td><span class="plab-status ${r.status==='approved'?'paid':'late'}">${memberStatus(r)}</span></td>
                 <td class="plab-amt">${usd(r.amount)}</td>
                 <td><a class="link" href="${home}/receipt/${r.id}">${r.status==='approved'?'Receipt':'Attempt'} #${r.id}</a></td>
             </tr>`).join('')}</tbody>
@@ -242,7 +246,7 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
         return rows.map(r=>`<a href="${home}/receipt/${r.id}" class="row">
             <div><b>${esc(r.description)}</b>
                 <small>${day(r.date)} · ${fund(r.fund)}</small>
-                <small>${r.kind==='invoice'?'Invoice #'+r.invoiceId:'Donation'} · ${r.status==='approved'?'Receipt':'Attempt'} #${r.id}</small></div>
+                <small>${purpose(r)} · ${r.status==='approved'?'Receipt':'Attempt'} #${r.id}</small></div>
             <div class="right"><b>${usd(r.amount)}</b>
                 <small class="${r.status==='approved' && !postings.get(r.paymentId)?.refunded?'paid':'late'}">${memberStatus(r)}</small>
             </div><span class="arrow">›</span>
@@ -257,7 +261,7 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
             const rows = receipts.filter(r=>
                 (!status || r.status===status) && (!key || key===r.fund) &&
                 [households.get(r.householdId)?.name,office.funds.find(f=>f.id===r.fund)?.name,
-                    r.reference,r.description,'#'+r.id,r.kind==='invoice'?'Invoice #'+r.invoiceId:'Donation']
+                    r.reference,r.description,'#'+r.id,purpose(r)]
                     .some(s=>s?.toLowerCase().includes(term)));
             const sort = el('#payment-sort').value;
             if (sort==='amount') rows.sort((a,b)=>b.amount-a.amount);
@@ -273,8 +277,10 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
 
     function plans() {
         const sorted = [...schedules].sort((a,b)=>(a.nextDate||'z').localeCompare(b.nextDate||'z'));
-        const cancel = s => active(s)?`<button type="button" class="link late" data-cancel-plan="${s.id}">Cancel plan</button>`:'';
-        const next = s => active(s)?day(s.nextDate):s.canceled?'Canceled':'Ended';
+        const cancel = s => active(s)?`${s.held && office.lab.accounting && !member?
+            `<a class="link" href="#gateway">Review gateway</a> <button type="button" class="link" data-resume-plan="${s.id}">Resume</button> `:''}<button type="button" class="link late" data-cancel-plan="${s.id}">Cancel plan</button>`:'';
+        const next = s => active(s)?(s.held?'On hold since '+day(s.held):day(s.nextDate)):s.canceled?'Canceled':'Ended';
+        const progress = s => (s.processed-s.skipped)+' of '+s.occurrences+(s.skipped?' ('+s.skipped+' skipped)':'');
         if (!member && sorted.length) return `<section><h2>Scheduled payments</h2>
             <div class="card plab-history"><table class="plab-register">
             <thead><tr><th>Next date</th><th>Household</th><th>Frequency</th><th>Purpose</th><th>Processed</th><th class="plab-amt">Amount</th><th>Action</th></tr></thead>
@@ -283,23 +289,34 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
                 <td><a class="link" href="#member/${s.householdId}">${household(s.householdId)}</a></td>
                 <td>${planLabel(s)}</td>
                 <td>${esc(s.description)}<small>${fund(s.fund)}</small></td>
-                <td>${s.processed} of ${s.occurrences}</td>
+                <td>${progress(s)}</td>
                 <td class="plab-amt">${usd(s.amount)}</td>
                 <td>${cancel(s)}</td>
             </tr>`).join('')}</tbody></table></div></section>`;
         return `<section><h2>Scheduled payments</h2><div class="card plab-history">
             ${sorted.map(s=>`<article class="entry">
                 <div class="line"><b>${esc(s.description)}</b><b>${usd(s.amount)}</b></div>
-                <small>${fund(s.fund)} · ${planLabel(s)} · ${s.processed} of ${s.occurrences} processed</small>
+                <small>${fund(s.fund)} · ${planLabel(s)} · ${progress(s)} processed</small>
                 <small>Plan #${s.id} · ${s.kind==='invoice'?'Invoice #'+s.invoiceId:'Donation'}</small>
                 <div class="line">
-                    <small>${active(s)?'Next · ':''}${next(s)}</small>${cancel(s)}
+                    <small>${active(s)&&!s.held?'Next · ':''}${next(s)}</small>${cancel(s)}
                 </div>
             </article>`).join('') || empty('No scheduled payments.')}
         </div></section>`;
     }
 
     function bindPlans() {
+        for (const b of root.querySelectorAll('[data-resume-plan]')) {
+            b.onclick = () => {
+                const plan = schedules.find(s=>s.id===Number(b.dataset.resumePlan));
+                confirmAction('Resume future installments',`${household(plan.householdId)} · ${esc(plan.description)}
+                    · ${usd(plan.amount)} · ${planLabel(plan)}. Skip all dates through ${day(today)}.
+                    Only future dates on the original plan will run. If none remain, the plan ends.
+                    No catch-up payment will be taken.`,
+                    {type:'resume',scheduleId:plan.id,householdId:plan.householdId,expectedHeld:plan.held,asOf:today},
+                    ()=>refresh('Plan reviewed. No past payments were collected.'),'Confirm');
+            };
+        }
         for (const b of root.querySelectorAll('[data-cancel-plan]')) {
             b.onclick = () => {
                 const plan = schedules.find(s=>s.id===Number(b.dataset.cancelPlan));
@@ -552,8 +569,8 @@ export async function mountPayments({screen,route,office,esc,day,usd,option,navi
                     ${adjustment ? row('Originally approved',usd(r.amount))+row('Reversed',usd(adjustment)) : ''}
                     ${row('Fund',fund(r.fund))}
                     ${row('Purpose',esc(r.description))}
-                    ${row('Type',r.kind==='invoice'?'Invoice #'+r.invoiceId:'Donation')}
-                    ${row('Card','Test •••• '+esc(r.last4))}
+                    ${row('Type',purpose(r))}
+                    ${r.external?row('Gateway date',day(r.gatewayDate)):row('Card','Test •••• '+esc(r.last4))}
                     ${row('Reference',esc(r.reference))}
                     ${schedule ? row('Plan','#'+schedule.id+' · '+planLabel(schedule)) : ''}
                     ${active(schedule||{})?row('Next attempt',day(schedule.nextDate)):''}
