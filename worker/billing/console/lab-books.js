@@ -15,6 +15,7 @@ const normal = type => ['asset','expense'].includes(type) ? 1 : -1;
 const amountCell = n => `<td class="bk-value">${n ? money(n) : '—'}</td>`;
 const total = (title,amount) => `<div><small>${title}</small><strong>${money(amount)}</strong></div>`;
 const firstDay='1900-01-01';
+const closedMessage='<p class="bk-pad card">The books are closed through today. <a href="#clock">Advance the demo date</a> before posting an entry, a reversal or a deposit.</p>';
 
 function cents(input,signed=false) {
     const s=input.value.trim();
@@ -129,6 +130,7 @@ export async function mountBooks(ctx) {
     const env={...ctx,data,funds,fund,account,labels,caption,target};
     screen.innerHTML=`<section id="books">${top}
       <p class="bk-stamp">${esc(office.lab.title)} · Fictional records · ${closedThrough?'Closed through '+day(closedThrough):'No closed periods'}</p>
+      ${closedThrough===today&&['ledger','journal','bank'].includes(page)?closedMessage:''}
       ${filters}<div id="books-body"></div></section>`;
     const $=s=>screen.querySelector(s);
     const select=$('.bk-switch select');
@@ -167,7 +169,7 @@ function accountLink(ctx,a) {
 }
 
 function chart(body,ctx) {
-    const {data,esc,option}=ctx;
+    const {data,option}=ctx;
     const rows=data.accounts;
     body.innerHTML=`<section class="card bk-pad">
         <h2>Add an account</h2>
@@ -237,13 +239,15 @@ function statement(body,ctx,page) {
 function ledger(body,ctx) {
     const {data,esc,option,labels,caption,day}=ctx;
     const all=[...data.journal].reverse();
+    const households=new Map(ctx.office.households.map(h=>[h.id,h.name]));
+    const family=j=>households.get(j.householdId)||'';
     const pageSize=25;
     let rows=all,offset=0;
     body.innerHTML=`<section class="card">
         <div class="bk-pad bk-grid bk-controls">
         <label>Account<select id="books-which">${option('','All accounts')+data.accounts.map(a=>option(a.code,a.code+' · '+a.name)).join('')}</select></label>
-        <label>Find an entry<input id="books-find" type="search" placeholder="Description, ID or reference"></label>
-        <a class="link" href="#books/journal">+ Journal entry</a></div>
+        <label>Find an entry<input id="books-find" type="search" placeholder="Household, description, ID or reference"></label>
+        ${data.closedThrough===data.today?'':'<a class="link" href="#books/journal">+ Journal entry</a>'}</div>
         <div id="books-reversal"></div>
         <div id="books-roll"></div><div id="books-ledger"></div></section>`;
     const $=s=>body.querySelector(s),which=$('#books-which'),search=$('#books-find'),list=$('#books-ledger');
@@ -254,10 +258,11 @@ function ledger(body,ctx) {
         const info=code?esc(code+' · '+labels.get(code))+' · ':'';
         const term=search.value.trim();
         const draw=(j,index)=>`<article class="bk-book">
-            <div class="bk-book-head"><div><strong>${esc(j.description)}</strong>
+            <div class="bk-book-head"><div><strong>${esc(j.description||j.kind||j.source)}</strong>
+            ${family(j)?`<small><a href="#household/${j.householdId}">${esc(family(j))} · #${j.householdId}</a></small>`:''}
             <small>${day(j.date)} · ${esc(caption(j.fund))} · ${esc(j.id)} · ${esc(j.source)}</small>
             <small>${esc([j.reference,j.actor].filter(Boolean).join(' · '))}</small></div>
-            ${j.reversible&&!printing?`<button type="button" data-reverse="${index}">Reverse</button>`:''}</div>
+            ${j.reversible&&!printing&&data.closedThrough!==data.today?`<button type="button" data-reverse="${index}">Reverse</button>`:''}</div>
             ${table(['Account','$Debit','$Credit'],j.lines.map(l=>`<tr${code===l.code?' class="bk-found"':''}>
                 <td>${esc(l.code+' · '+labels.get(l.code))}</td>${amountCell(l.debit)}${amountCell(l.credit)}</tr>`).join(''))}</article>`;
         const count=rows.length;
@@ -281,7 +286,7 @@ function ledger(body,ctx) {
         const term=search.value.trim().toLowerCase();
         const a=data.accounts.find(a=>a.code===which.value);
         rows=all.filter(j=>(!a||j.lines.some(l=>l.code===a.code)) &&
-            (!term||[j.id,j.description,j.reference,j.actor].join(' ').toLowerCase().includes(term)));
+            (!term||[j.id,j.description,j.reference,j.actor,family(j),j.householdId?'#'+j.householdId:''].join(' ').toLowerCase().includes(term)));
         $('#books-roll').innerHTML=a&&!term?`<div class="bk-stats">
             ${total('Opening (debit less credit)',a.opening)}${total('Debits',a.debit)}${total('Credits',a.credit)}${total('Closing (debit less credit)',a.balance)}</div>`:'';
         offset=0;
@@ -290,8 +295,8 @@ function ledger(body,ctx) {
     which.onchange=search.oninput=filter;
     filter();
     return {before:()=>display(true),after:()=>display(),
-        csv:()=>[['Entry','Date','Fund','Source','Description','Reference','Actor','Code','Account','Debit','Credit'],
-            ...rows.flatMap(j=>j.lines.map(l=>[j.id,j.date,caption(j.fund),j.source,j.description,j.reference,j.actor,l.code,labels.get(l.code),l.debit/100,l.credit/100]))]};
+        csv:()=>[['Entry','Date','Fund','Household','Household ID','Source','Description','Reference','Actor','Code','Account','Debit','Credit'],
+            ...rows.flatMap(j=>j.lines.map(l=>[j.id,j.date,caption(j.fund),family(j),j.householdId,j.source,j.description,j.reference,j.actor,l.code,labels.get(l.code),l.debit/100,l.credit/100]))]};
 }
 
 function dateInput(data,name='date',value=data.today) {
@@ -300,7 +305,7 @@ function dateInput(data,name='date',value=data.today) {
 }
 
 function correction(el,ctx,entry) {
-    const {esc,data,day}=ctx;
+    const {esc,data}=ctx;
     const manual=!!entry.id;
     const label=manual?'Reverse entry':'Undo deposit match';
     const subject=manual?entry.id+' · '+entry.description:entry.batch+' · '+money(entry.net);
@@ -321,6 +326,7 @@ function correction(el,ctx,entry) {
 }
 
 function journal(body,ctx) {
+    if(ctx.data.closedThrough===ctx.data.today)return;
     const {data,option,funds}=ctx;
     const manual=data.accounts.filter(a=>a.manual);
     const choices=option('','Choose account')+manual.map(a=>option(a.code,a.code+' · '+a.name)).join('');
@@ -404,6 +410,7 @@ function closing(body,ctx) {
 function bank(body,ctx) {
     const {data,esc,day,caption}=ctx;
     const {unmatched,deposits,statements,today}=data;
+    const closed=data.closedThrough===today;
     const bankAccount=data.accounts.find(a=>a.code==='1000');
     const line=row=>`<div class="bk-item">
         <label class="bk-confirm"><input type="checkbox" name="entryId" value="${row.entryId}">
@@ -417,7 +424,7 @@ function bank(body,ctx) {
         <div><small>Transactions to match</small><strong>${unmatched.length}</strong></div></div>
         <section class="card bk-pad"><h2>Match a bank deposit</h2>
         <p>Select the payments and returns included in one deposit, then enter each processing fee. Use a fictional reference and the net amount shown on the test statement.</p>
-        ${unmatched.length?form('reconcile',`<div class="bk-grid">
+        ${closed?'<p>Unmatched transactions stay in clearing until the next open period.</p>':unmatched.length?form('reconcile',`<div class="bk-grid">
             <label>Deposit reference<input name="batch" maxlength="64" placeholder="DEMO-BATCH-1" required></label>
             <label>Settlement date${dateInput(data,'settled')}</label></div>
             <label>Find a transaction<input type="search" placeholder="Name, fund, ID or reference"></label>
