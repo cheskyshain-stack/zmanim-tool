@@ -185,8 +185,8 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
     const original = primaryPages[index] || weekdayPages[index];
     const page = document.createElement('div');
     page.className = 'page is-combined-chart';
-    page.dataset.chartPrintLayout = options.printLayout === 'combined-legal' ? 'combined-legal' : 'combined';
-    page.classList.toggle('is-combined-legal', page.dataset.chartPrintLayout === 'combined-legal');
+    page.dataset.chartPrintLayout = shared ? 'combined-legal' : 'combined';
+    page.classList.toggle('is-combined-legal', shared);
     page.dataset.sheetLabel = sheetLabel(shabbos);
     page.dataset.pageIndex = index;
     const primaryTables = [...(primaryPages[index]?.querySelectorAll('table') || [])];
@@ -220,11 +220,14 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
       const table = document.createElement('table');
       table.className = 'combined-chart-table';
       table.dir = 'ltr';
-      const weights = shared && definitions.some(d => d.key === 'J')
+      const hasPlag = definitions.some(column => column.key === 'J');
+      const weights = shared && hasPlag
         ? { B: 96, C: 146, D: 108, E: 94, F: 62, G: 104, H: 96, I: 86, J: 86, K: 80, L: 138 }
-        : definitions.some(definition => definition.key === 'J')
+        : hasPlag
         ? { B: 100, C: 175, D: 100, E: 90, F: 65, G: 100, H: 85, I: 75, J: 75, K: 75, L: 175 }
-        : { B: 90, C: 95, D: 100, E: 90, F: 55, G: 65, H: shared ? 85 : 80, I: 170, L: 170 };
+        : shared
+        ? { B: 88, C: 93, D: 96, E: 89, F: 49, G: 65, H: 91, I: 179, L: 179 }
+        : { B: 90, C: 95, D: 100, E: 90, F: 55, G: 65, H: 80, I: 170, L: 170 };
       const weightFor = definition => Number(shabbos.columnWidths?.[definition.key]) > 0
         ? Number(shabbos.columnWidths[definition.key]) : weights[definition.key] || 90;
       const weightSum = definitions.reduce((sum, definition) => sum + weightFor(definition), 0);
