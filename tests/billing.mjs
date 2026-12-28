@@ -9,3 +9,6 @@ import '../worker/billing/test/groups.test.mjs';
 import '../worker/billing/test/lab-contacts.test.mjs';
 import '../worker/billing/test/lab-payments.test.mjs';
 import '../worker/billing/test/lab.test.mjs';
+import '../worker/billing/test/lab-books.test.mjs';
+import '../worker/billing/test/lab-gateway.test.mjs';
+import '../worker/billing/test/lab-integration.test.mjs';
