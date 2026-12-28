@@ -122,7 +122,7 @@ export const demo={
             select.dispatchEvent(new Event('change',{bubbles:true}));
         };
     },
-    familyLinks:id=>`<div class="family-links"><a href="#contacts/${id}">Edit contact</a><a href="#notices/${id}">Statement & notices</a><a href="#member/${id}">View as member →</a></div>`,
+    familyLinks:id=>`<div class="family-links"><a href="#contacts/${id}">Edit contact</a><a href="#notices/${id}">Statement & notices</a><a href="#member/${id}">View as member →</a>${current.office.lab.owner?'<a href="#gateway">Adjust a gateway gift →</a>':''}</div>`,
     async mount(ctx) {
         const {route,office,screen,read,current}=ctx;
         const section=(route.slice(1).split('/')[0] || 'desk');
