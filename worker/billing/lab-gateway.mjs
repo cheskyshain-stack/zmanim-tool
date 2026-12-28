@@ -193,6 +193,19 @@ function simulate(ctx,b) {
 // Once a provider reference is recorded, entering only its raw ID manually
 // must not credit the same fund again. Existing keys still reach normal replay.
 export function guardManualGateway({db},body) {
+    // A gift uses an automatically generated invoice. Only Gateway activity
+    // can reverse the receipt and the related gift income together. Protect
+    // any allowance created for a partial refund in the same way.
+    if(['unapply','refund','return','voidPayment','cancelCredit'].includes(body?.type)){
+        const receiptId=integer(body.receiptId);
+        const linked=db.prepare(`SELECT 1 FROM lab_gateway_events g
+            WHERE g.kind='gift' AND g.status='posted' AND
+                (g.paymentId=? OR EXISTS(SELECT 1 FROM entries a
+                    WHERE a.invoiceId=g.invoiceId AND a.receiptId=? AND a.kind='apply')) LIMIT 1`)
+            .get(receiptId,receiptId);
+        check(!linked,'Use Gateway activity → Adjust for this gift. Its payment and donation must be corrected together.',409);
+        return;
+    }
     if(!['payment','split'].includes(body?.type) || body.method!=='transfer'
         || typeof body.reference!=='string' || typeof body.key!=='string')return;
     const reference=body.reference.trim().toUpperCase();
@@ -240,8 +253,9 @@ function match(ctx,b) {
         paymentId=b.paymentId;
     }else{
         check(!previous.length || b.distinct===true,'A manual transfer may already match. Link it or confirm a distinct transaction.',409);
-        check(!db.prepare(`SELECT 1 FROM entries WHERE kind='payment' AND method='transfer'
-            AND fund=? AND upper(reference) IN (?,?)`).get(fund,ref(row),row.reference),
+        check(!db.prepare(`SELECT 1 FROM entries p WHERE p.kind='payment' AND p.method='transfer'
+            AND p.fund=? AND upper(p.reference) IN (?,?)
+            AND NOT EXISTS (SELECT 1 FROM entries v WHERE v.receiptId=p.id AND v.kind='voidPayment')`).get(fund,ref(row),row.reference),
             'The gateway reference is already on a receipt. Review that transfer before posting.',409);
         if(kind==='invoice')invoiceId=invoice(ctx,householdId,b.invoiceId,fund,amount);
         if(kind==='gift')invoiceId=ledger.command(actor,{type:'invoice',key:key+'_gift',...line,
