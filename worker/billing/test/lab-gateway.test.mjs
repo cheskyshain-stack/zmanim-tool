@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {openDatabase,transaction} from '../storage.mjs';
 import {ledgerFor,BillingError} from '../ledger.mjs';
 import {installPayments,paymentAction} from '../lab-payments.mjs';
-import {installGateway,gatewayAction,gatewayState,gatewayHold,guardPayment} from '../lab-gateway.mjs';
+import {installGateway,guardManualGateway,gatewayAction,gatewayState,gatewayHold,guardPayment} from '../lab-gateway.mjs';
 
 const start='2027-01-31';
 const direct={type:'simulate',origin:'direct',scenario:'approved',reference:'TEST-AB12',day:start,amount:1800,fund:'bais'};
@@ -145,4 +145,50 @@ test('merchant adjustments preserve gift balances, reopen invoices and reject st
     act({type:'voidPayment',id:third.id,expected:1800,amount:1800});
     assert.equal(statement().balance,4000);
     assert.equal(state().merchants.find(m=>m.id==='bais').net,1300);
+});
+
+test('manual transfers cannot duplicate a posted raw or qualified reference for the same fund',t=>{
+    const {ctx,act}=setup(t);
+    const {id}=act(direct);
+    act(sync);
+    act({type:'match',id,kind:'gift',householdId:1});
+    const body={type:'payment',method:'transfer',fund:'bais',reference:'test-ab12',key:'manual_duplicate'};
+    assert.throws(()=>guardManualGateway(ctx,body),conflict);
+    assert.throws(()=>guardManualGateway(ctx,{...body,type:'split',parts:[{fund:'bais'},{fund:'building'}],
+        reference:'GW-SIM-BAIS-TEST-AB12'}),conflict);
+    assert.doesNotThrow(()=>guardManualGateway(ctx,{...body,fund:'ravs'}));
+});
+
+test('a timed-out decline must be checked before another saved-profile attempt',t=>{
+    const {act,ctx,state}=setup(t);
+    act({...vault,scenario:'timeout',cardId:2,method:'SIM-BAIS-M2'});
+    assert.equal(gatewayHold(ctx,vault),true);
+    assert.throws(()=>act({...vault,reference:'TEST-NEWW'}),conflict);
+    act(sync);
+    assert.equal(gatewayHold(ctx,vault),false);
+    assert.equal(state().events[0].status,'declined');
+});
+
+test('a manual entry on a later day can match the exact reference and replay its original key',t=>{
+    const {ctx,act,office,state,statement}=setup(t);
+    const manual={type:'payment',method:'transfer',amount:1800,householdId:1,fund:'bais',
+        date:start,allocations:[],reference:'TEST-AB12',key:'gateway-manual-earlier'};
+    const {id:paymentId}=office(manual);
+    const {id}=act({...direct,day:'2027-01-30'});
+    act(sync);
+    assert.equal(state().events[0].candidates[0].date,start);
+    act({type:'match',id,kind:'existing',paymentId,householdId:1});
+    guardManualGateway(ctx,manual);
+    assert.equal(office(manual).id,paymentId);
+    assert.equal(statement().receipts.length,1);
+});
+
+test('an unapplied timeout recovery does not display a linked invoice',t=>{
+    const {act,state,invoiceId,statement}=setup(t);
+    const {id}=act({...vault,invoiceId,scenario:'timeout'});
+    act(sync);
+    act({type:'match',id,kind:'unapplied',householdId:1});
+    assert.equal(state().events[0].invoiceId,null);
+    assert.equal(statement().open,4000);
+    assert.equal(statement().available,1800);
 });
