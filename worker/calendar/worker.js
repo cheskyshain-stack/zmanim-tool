@@ -160,8 +160,7 @@ export class CommunityCalendar extends DurableObject {
     const [space,...parts]=path.split('/');
     if (space!=='commons' && !(space==='maple' && role==='manager')) fail('Workspace unavailable.',403);
     const route=parts.join('/');
-    if (route==='access' && request.method==='GET') return json({role});
-    const read=request.method==='GET' && /^(office|report|households\/[1-9]\d*|journal\.csv|lab\/(overview|profiles|contacts|payments|log|issues|invoices|receipts|team|books|gateway))$/.test(route);
+    const read=request.method==='GET' && /^(access|office|report|households\/[1-9]\d*|journal\.csv|lab\/(overview|profiles|contacts|payments|log|issues|invoices|receipts|team|books|gateway))$/.test(route);
     const write=request.method==='POST' && /^(preview|commands|lab\/(payments|contacts|clock|issues|resolve|team|books|gateway))$/.test(route);
     if (!read && !write) fail('Demo page not found.',404);
     if (write) await this.limited(request,'office-demo:'+user.id,120);
