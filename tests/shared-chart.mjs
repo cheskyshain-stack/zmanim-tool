@@ -98,36 +98,8 @@ test('Shared table prints each week once and groups only consecutive matching we
     const chart = page.locator('#pages .page:not(.is-hidden-chart-part)');
     const capture = async (name, index) => {
       const target = chart.nth(index);
-      const sizing = await target.evaluate(el => {
-        const size = parseFloat(el.style.getPropertyValue('--sheet-font-size'));
-        const copy = el.cloneNode(true);
-        copy.style.cssText = el.style.cssText + ';position:absolute;left:0;top:0;visibility:hidden';
-        document.body.append(copy);
-        const issues = [];
-        for (const pt of [7, 8, 9, 10]) {
-          copy.style.setProperty('--sheet-font-size', pt+'pt');
-          for (const e of copy.querySelectorAll('tr, table, .page-header,.page-footer,.combined-chart-body')) e.style.height = '';
-          const ink = [];
-          for (const cell of copy.querySelectorAll('td, th, .chart-mornings')) {
-            const box = cell.getBoundingClientRect();
-            const walk = document.createTreeWalker(cell,NodeFilter.SHOW_TEXT);
-            while(walk.nextNode()) {
-              if(!walk.currentNode.textContent.trim())continue;
-              const r = new Range();
-              r.selectNodeContents(walk.currentNode);
-              for (const rect of r.getClientRects()) {
-                const dx = Math.max(box.left-rect.left, rect.right-box.right);
-                const dy = Math.max(box.top-rect.top, rect.bottom-box.bottom);
-                if(dx>1 || dy>1) ink.push([walk.currentNode.data,dx.toFixed(2),dy.toFixed(2)]);
-              }
-            }
-          }
-          issues.push([pt,copy.offsetHeight,ink.length,ink.slice(0,4)]);
-        }
-        copy.remove();
-        return {size,issues};
-      });
-      console.log('Chart measurements',name,JSON.stringify(sizing));
+      const points = await target.evaluate(el => parseFloat(el.style.getPropertyValue('--sheet-font-size')));
+      assert.ok(points >= 7.5, name + ' sample too small at ' + points + 'pt');
       const size = await target.boundingBox();
       assert.ok(Math.abs(size.width - 1056) < 1 && Math.abs(size.height - 816) < 1, JSON.stringify(size));
       assert.ok(await page.locator('#page-overflow-warning').isHidden(), name + ' overflow');
@@ -137,12 +109,7 @@ test('Shared table prints each week once and groups only consecutive matching we
         const pdf = await page.pdf({printBackground:true, preferCSSPageSize:true});
         assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, await chart.count());
         await writeFile(join(output, 'shared-table', name + '.pdf'), pdf);
-        // Temporary review export of the default fixture only.
-        const jpeg = await target.screenshot({type:'jpeg', quality:86});
-        const encoded = jpeg.toString('base64');
-        for (let i=0;i<encoded.length;i+=3000) console.log('CHARTJPG',name,i,encoded.slice(i,i+3000));
       }
-      assert.ok(sizing.size >= 7.5, name + ' sample too small at ' + sizing.size);
     };
 
     await draw('choref', 5787);
