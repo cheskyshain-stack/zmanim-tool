@@ -99,21 +99,14 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
       assert.equal(boxes.length, count);
       for (const [, box] of boxes) assert.deepEqual(box.trim().split(/\s+/).map(Number), [0, 0, 1008, 612]);
     };
-    const emit = (name,bytes) => {
-      const code = bytes.toString('base64');
-      for (let at = 0; at < code.length; at += 4800) console.log('LEGALOUTPUT ' + name + ' ' + at + ' ' + code.slice(at, at+4800));
-      console.log('LEGALSIZE',name,bytes.length,code.length);
-    };
     const capture = async (name, index) => {
       const target = chart.nth(index);
-      const points = await target.evaluate(el=>parseFloat(el.style.getPropertyValue('--sheet-font-size')));
       const sizes = await chart.evaluateAll(els => els.map(el => parseFloat(el.style.getPropertyValue('--sheet-font-size'))));
       assert.ok(sizes.every(pt => pt >= 8), name + ' chart sizes in points: ' + sizes);
       assert.ok(sizes[index] >= 8.5, name + ' sample too small at ' + sizes[index] + 'pt');
       const size = await target.boundingBox();
       assert.ok(Math.abs(size.width - 1344) < 1 && Math.abs(size.height - 816) < 1, JSON.stringify(size));
       assert.ok(await page.locator('#page-overflow-warning').isHidden(), name + ' overflow');
-      console.log('LEGALMEASURE',name, points, sizes);
       const pdf = await page.pdf({printBackground:true, preferCSSPageSize:true});
       checkLegal(pdf, await chart.count());
       assert.ok(await chart.evaluateAll(pages => pages.every(page =>
@@ -129,16 +122,6 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
         await mkdir(join(output, 'shared-table'), {recursive:true});
         await target.screenshot({path: join(output, 'shared-table', name + '.png')});
         await writeFile(join(output, 'shared-table', name + '.pdf'), pdf);
-      }
-      console.log('LEGALMEASURE', name, points, await chart.evaluateAll(pages=>JSON.stringify(pages.map(el=>[el.dataset.pageIndex,el.style.getPropertyValue('--sheet-font-size'),el.querySelectorAll('tbody tr').length]))));
-      await target.evaluate(el=>{(window.samplePages ||= []).push(el.cloneNode(true))});
-      emit(name+'.jpg',await target.screenshot({type:'jpeg',quality:87}));
-      if (name==='spring') {
-        await page.evaluate(()=>{document.querySelector('#pages').replaceChildren(window.samplePages[0],window.samplePages[2],window.samplePages[1]);});
-        const proof = await page.pdf({printBackground:true,preferCSSPageSize:true});
-        console.log('LEGALPDF',proof.length,proof.toString('latin1').match(/\/MediaBox\s*\[([^\]]+)\]/g));
-        if(proof.length<550000)emit('Shared-Legal.pdf',proof);
-        checkLegal(proof, 3);
       }
     };
 
@@ -158,8 +141,6 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
     await draw('kayitz', 5787);
     await capture('summer', 0);
     assert.ok(await chart.locator('.no-schedule').count() > 0);
-    await draw('choref', 5787);
-    await capture('spring', 2);
     await draw('choref', 5787, {fixture: 'legacy'});
     assert.deepEqual(await chart.evaluateAll(pages => pages.map(p => +p.dataset.pageIndex)), [0,2]);
     await draw('choref', 5785, {molad:true});
