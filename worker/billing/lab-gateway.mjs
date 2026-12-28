@@ -61,7 +61,7 @@ function localPlan(db,householdId,fund) {
 export function gatewayHold({db},{householdId,fund,invoiceId=null}) {
     return Boolean(watch(db,householdId,fund) || db.prepare(`SELECT 1 FROM lab_gateway_source s
         LEFT JOIN lab_gateway_events e ON e.id=s.id
-        WHERE s.householdId=? AND s.fund=? AND s.result='approved'
+        WHERE s.householdId=? AND s.fund=? AND (s.result='approved' OR e.status='unknown')
         AND (s.invoiceId IS NULL OR s.invoiceId=?)
         AND (e.status IS NULL OR e.status IN ('unknown','review')) LIMIT 1`)
         .get(householdId,fund,invoiceId));
@@ -76,7 +76,7 @@ export function guardPayment(ctx,source,recurring=false) {
 
 const activity = `SELECT s.id,s.day,s.merchant,s.reference,s.fund,s.amount,s.origin,s.cardId,s.watchId,
     COALESCE(e.status,'waiting') AS status,e.paymentId,e.postedDay,e.importedDay,e.kind,
-    COALESCE(e.householdId,s.householdId) AS householdId,COALESCE(e.invoiceId,s.invoiceId) AS invoiceId,
+    COALESCE(e.householdId,s.householdId) AS householdId,CASE WHEN e.status='posted' THEN e.invoiceId ELSE s.invoiceId END AS invoiceId,
     COALESCE((SELECT SUM(amount) FROM entries WHERE receiptId=e.paymentId
         AND kind IN ('refund','return','voidPayment')),0) AS reversed,
     (SELECT kind FROM entries WHERE receiptId=e.paymentId AND kind IN ('refund','return','voidPayment')
@@ -183,24 +183,41 @@ function simulate(ctx,b) {
         const status=scenario==='timeout'?'unknown':result==='approved'?'review':result;
         db.prepare('INSERT INTO lab_gateway_events(id,status,importedDay) VALUES (?,?,?)').run(id,status,today);
         // If a manual receipt already exists, keep both records intact for review.
-        if(status==='review' && !candidates(db,{householdId,fund:b.fund,amount,day}).length)
+        if(status==='review' && !candidates(db,{householdId,fund:b.fund,amount,day,merchant,reference}).length)
             return match(ctx,{id,householdId,invoiceId,kind:invoiceId?'invoice':'gift'});
         return {id,status};
     }
     return {id,status:'waiting'};
 }
 
+// Once a provider reference is recorded, entering only its raw ID manually
+// must not credit the same fund again. Existing keys still reach normal replay.
+export function guardManualGateway({db},body) {
+    if(!['payment','split'].includes(body?.type) || body.method!=='transfer'
+        || typeof body.reference!=='string' || typeof body.key!=='string')return;
+    const reference=body.reference.trim().toUpperCase();
+    if(!reference.startsWith('TEST-') && !reference.startsWith('GW-'))return;
+    if(db.prepare('SELECT 1 FROM commands WHERE key=?').get(body.key))return;
+    const targets=body.type==='payment'?[body.fund]:
+        (Array.isArray(body.parts)?body.parts.map(item=>item?.fund):[]);
+    const prior=db.prepare(`SELECT s.fund FROM lab_gateway_source s LEFT JOIN lab_gateway_events e ON e.id=s.id
+        WHERE (s.result='approved' OR e.status='unknown') AND (s.reference=? OR 'GW-'||s.merchant||'-'||s.reference=?)`)
+        .all(reference,reference);
+    check(!prior.some(p=>targets.includes(p.fund)),'This gateway transfer was already recorded. Check Gateway activity.',409);
+}
+
 function candidates(db,row) {
     // A payer may have reported a transfer before the feed caught up. Link
     // only an unambiguous, previously recorded manual receipt after review.
-    return db.prepare(`SELECT p.id,p.householdId FROM entries p
-        WHERE p.kind='payment' AND p.method='transfer' AND p.fund=? AND p.amount=? AND p.date=?
+    return db.prepare(`SELECT p.id,p.householdId,p.date FROM entries p
+        WHERE p.kind='payment' AND p.method='transfer' AND p.fund=? AND p.amount=?
+        AND (p.date=? OR upper(p.reference) IN (?,?))
         AND (? IS NULL OR p.householdId=?)
         AND NOT EXISTS (SELECT 1 FROM entries n WHERE n.commandKey=p.commandKey AND n.kind='payment' AND n.id<>p.id)
         AND NOT EXISTS (SELECT 1 FROM lab_gateway_events g WHERE g.paymentId=p.id)
         AND NOT EXISTS (SELECT 1 FROM lab_receipts r WHERE r.paymentId=p.id)
         AND NOT EXISTS (SELECT 1 FROM entries n WHERE n.receiptId=p.id AND n.kind IN ('refund','return','voidPayment'))
-        ORDER BY p.id`).all(row.fund,row.amount,row.day,row.householdId,row.householdId);
+        ORDER BY p.id`).all(row.fund,row.amount,row.day,ref(row),row.reference,row.householdId,row.householdId);
 }
 function match(ctx,b) {
     const {db,actor,today,ledger}=ctx;
