@@ -9,7 +9,7 @@ export const canManage=()=>role==='manager';
 export const request=diagnostics.request;
 
 const space=new URLSearchParams(location.search).get('space')==='maple'?'maple':'commons';
-let endpoint,token,role,checking,timer,closed=false;
+let endpoint,token,role,accounting,checking,timer,closed=false;
 function lock(message) {
     if(closed)return;
     closed=true;
@@ -48,7 +48,9 @@ function refreshAccess(){
     checking=(async()=>{
         const res=await send('access');
         if(!res.ok)throw new Error();
-        const next=(await res.json()).role;
+        const {role:next,accounting:enabled}=await res.json();
+        if(accounting && !enabled)return lock('Accounting access changed. Reopen the demo to see your current tools.');
+        accounting=enabled;
         checkAccount();
         if(!['manager','clerk'].includes(next)||(role && role!==next))throw new Error();
         role=next;
