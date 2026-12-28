@@ -97,3 +97,25 @@ test('review, gift posting, fee and bank match tie out to the same fund once',t=
     assert.ok(!after.unmatched.some(i=>i.entryId===gift.paymentId));
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
+
+test('a household correction cannot reopen a gateway gift as a debt, including after a partial refund',t=>{
+    const {db,get,gateway}=demo(t);
+    const lab=sandbox(db,transaction,{start});
+    const command=body=>lab.dispatch(owner,'POST','commands',{date:start,key:'correct_gift_'+body.type,
+        reason:'Correct a test gift',...body});
+    const initial=get('overview').open;
+    const {id}=gateway({type:'simulate',origin:'direct',scenario:'approved',reference:'TEST-SAFE',
+        day:start,amount:1800,fund:'bais'});
+    gateway({type:'sync'});
+    const gift=gateway({type:'match',id,householdId:1,kind:'gift'});
+    for(const type of ['return','voidPayment','unapply']){
+        assert.throws(()=>command({type,receiptId:gift.paymentId,...(type==='unapply'?{amount:1800,invoiceId:gift.invoiceId}:{})}),error(409));
+    }
+    gateway({type:'refund',id,amount:700,expected:1800});
+    const credit=db.prepare("SELECT receiptId FROM entries WHERE kind='apply' AND invoiceId=? AND receiptId<>?").get(gift.invoiceId,gift.paymentId);
+    assert.throws(()=>command({type:'cancelCredit',receiptId:credit.receiptId}),error(409));
+    assert.equal(get('overview').open,initial);
+    gateway({type:'refund',id,amount:1100,expected:1100});
+    assert.equal(get('overview').open,initial);
+    assert.equal(get('gateway').events[0].reversed,1800);
+});
