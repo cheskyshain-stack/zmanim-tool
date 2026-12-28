@@ -72,6 +72,10 @@ function advance(ctx,body) {
     const days=daysBetween(today,date(body.to));
     check(days>0 && days<=93,'Advance between 1 and 93 days.');
     const result={invoices:0,approved:0,declined:0,notices:0,today:body.to};
+    // Replay the provider history once before the daily loop. A clock jump
+    // cannot add new provider records while this transaction holds the ledger.
+    const sync=runGatewaySync(ctx);
+    if(sync.imported || sync.recovered) result.gateway=sync.imported+sync.recovered;
     let next;
     for(let index=0;index<=days;index++){
         const day=addDays(today,index);
@@ -82,9 +86,6 @@ function advance(ctx,body) {
                 .map(s=>s.upcoming[0].date).sort();
             next=future[0] || '3000-01-01';
         }
-        // Import external activity before considering a local installment.
-        const sync=runGatewaySync(row);
-        if(sync.imported || sync.recovered) result.gateway=(result.gateway||0)+sync.imported+sync.recovered;
         const runs=runPayments(row);
         if(runs.held) result.held=(result.held||0)+runs.held;
         result.approved+=runs.approved;
@@ -101,9 +102,9 @@ function overview(db,today,data) {
     const outstanding=data.invoices.filter(i=>i.open).sort((a,b)=>a.due.localeCompare(b.due)||a.id-b.id);
     const {plans,attempts,notices}=db.prepare(`SELECT
         (SELECT COUNT(*) FROM lab_payment_plans WHERE nextDate IS NOT NULL) AS plans,
-        (SELECT COUNT(*) FROM lab_receipts) AS attempts,
+        ((SELECT COUNT(*) FROM lab_receipts)+(SELECT COUNT(*) FROM lab_gateway_events WHERE status='posted')) AS attempts,
         (SELECT COUNT(*) FROM lab_notices) AS notices`).get();
-    const gifts=new Set(db.prepare("SELECT paymentId FROM lab_receipts WHERE kind='donation' AND paymentId IS NOT NULL").all().map(r=>r.paymentId));
+    const gifts=new Set(db.prepare("SELECT paymentId FROM lab_receipts WHERE kind='donation' AND paymentId IS NOT NULL UNION SELECT paymentId FROM lab_gateway_events WHERE kind='gift' AND status='posted'").all().map(r=>r.paymentId));
     let received=0,donations=0,giftCount=0;
     for(const receipt of data.receipts) {
         if(receipt.method==='credit')continue;
@@ -148,6 +149,7 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                 ctx.accounting=hasBooksAccess(db,user);
                 if(path==='lab/books'||path==='lab/gateway')check(ctx.accounting,'Accounting access required.',403);
                 if(method==='GET') {
+                    if(path==='access')return {role:user.role,accounting:ctx.accounting};
                     if(path==='office') {
                         const office=ledger.office(user);
                         const pending=owner?db.prepare('SELECT COUNT(*) AS n FROM lab_issues WHERE resolved=0').get().n:null;
