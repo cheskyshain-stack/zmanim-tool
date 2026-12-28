@@ -90,9 +90,34 @@ async function test(){
             await click('#books nav a[href="#books/'+section+'"]');
             await el('#books h1').filter({hasText:title}).waitFor();
             await show('books-'+section,'#books-body');
+            if(section==='journal'){
+                const form=el('#books-journal');
+                await form.locator('[name=fund]').selectOption('building');
+                await form.locator('[name=description]').fill('Practice expense');
+                const line=form.locator('.bk-line');
+                await line.nth(0).locator('[name=code]').selectOption('5200');
+                await line.nth(0).locator('[name=debit]').fill('12.50');
+                await line.nth(1).locator('[name=code]').selectOption('1000');
+                await line.nth(1).locator('[name=credit]').fill('12.40');
+                await form.locator('[type=submit]').click();
+                await form.locator('[role=alert]').filter({hasText:'balance'}).waitFor();
+                await line.nth(1).locator('[name=credit]').fill('12.50');
+                await form.locator('[type=submit]').click();
+                await el('#status').filter({hasText:'Entry posted'}).waitFor();
+                await el('#books-journal [name=description]').evaluate(e=>e.blur());
+            }
         }
         await click('#nav-gateway');
         await show('gateway-activity','#screen h1:has-text("Gateway activity")');
+        await click('#gw-add');
+        await el('.gw-edit input[name=reference]').fill('TEST-WEB02');
+        await click('.gw-edit button[type=submit]');
+        await el('#gw-rows').filter({hasText:'Awaiting sync'}).waitFor();
+        await click('#gw-sync');
+        await el('#gw-rows').filter({hasText:'Needs review'}).waitFor();
+        await click('#gw-sync');
+        await el('#status').filter({hasText:'1 already on file'}).waitFor();
+        assert.equal(await el('#gw-rows [data-event]').count(),1);
         await click('#nav-desk');
         await el('.desk-stats').waitFor();
         await click('#create');
