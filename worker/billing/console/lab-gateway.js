@@ -69,9 +69,14 @@ export async function mountGateway({screen,office,esc,day,usd,option,read,post,r
               <div>Needs review<strong>${review}</strong></div><div>Net recorded<strong>${usd(net)}</strong></div></div>
             <div class="gw-guide"><p>Sync history imports direct payments and checks missing responses. It never retries a charge. Approvals wait for a household match.</p>
               <button id="gw-watch">External schedules (${watches.length})</button></div>
-            <details class="card gw-funds"><summary>Net receipts by test merchant</summary>
-              <p>These six example mappings are fictional. Net receipts include reversals and exclude processing fees.</p>
-              ${merchants.map(m=>`<div><span>${esc(m.name)}<small>${esc(m.merchant)}</small></span><strong>${usd(m.net)}</strong></div>`).join('')}
+            <details class="card gw-funds"><summary>Compare gateway history with the ledger</summary>
+              <p>These six test merchants are fictional. Sync first, then review the difference between confirmed approvals and gross receipts. Net receipts reflect reversals before processing fees.</p>
+              ${merchants.map(m=>{
+                const c=m.coverage;
+                return `<div class="gw-compare"><span><b>${esc(m.name)}</b><small>${esc(m.merchant)} · ${c.reported} in history · ${c.missing} awaiting sync · ${c.review} to review</small>
+                    <small>Approved ${usd(c.approved)} · In ledger ${usd(c.booked)} · Net ${usd(m.net)}</small></span>
+                    <strong class="${c.missing||c.difference||c.review?'late':'paid'}">${c.missing?'Sync needed':c.difference?usd(c.difference)+' difference':c.reported?'Balanced':'No activity'}</strong></div>`;
+              }).join('')}
             </details>
             <section class="card"><div class="gw-filter">
               <input aria-label="Find gateway transactions" type="search" placeholder="Find name or reference">
@@ -228,7 +233,7 @@ export async function mountGateway({screen,office,esc,day,usd,option,read,post,r
             const invoicesHere=e.invoiceId?option(e.invoiceId,'Original invoice #'+e.invoiceId):billOptions(id,e.fund,e.amount);
             const lockedGift=e.origin==='vault'&&!e.invoiceId;
             one('#gw-destination').innerHTML=`
-                ${candidates.length?'<p>A transfer for this amount and date already exists. Check the receipt before creating another.</p>':''}
+                ${candidates.length?'<p>A transfer for this amount matches the date or reference. Check the receipt before creating another.</p>':''}
                 <label>Record as<select name="kind" required>${option('','Choose a destination')}
                 ${candidates.length?option('existing','Link a recorded transfer'):''}
                 ${invoicesHere&&!lockedGift?option('invoice','Payment toward invoice'):''}
@@ -238,7 +243,7 @@ export async function mountGateway({screen,office,esc,day,usd,option,read,post,r
             f.kind.onchange=()=>{
                 const kind=f.kind.value;
                 one('#gw-detail').innerHTML=kind==='existing'?
-                    `<label>Transfer<select name="receipt" required>${candidates.map(p=>option(p.id,'Receipt #'+p.id)).join('')}</select></label><p>Linking leaves the existing balance and allocation unchanged.</p>`:
+                    `<label>Transfer<select name="receipt" required>${candidates.map(p=>option(p.id,'Receipt #'+p.id+' · '+day(p.date))).join('')}</select></label><p>Linking leaves the existing balance and allocation unchanged.</p>`:
                     (kind==='invoice'?`<label>Invoice<select name="invoice" required>${invoicesHere}</select></label>`:'')+
                     (candidates.length?'<label class="gw-check"><input type="checkbox" name="distinct" required> This is a separate transaction.</label>':'');
                 form.querySelector('[type=submit]').textContent=kind==='existing'?'Link existing transfer':'Record payment';
