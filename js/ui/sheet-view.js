@@ -12,7 +12,7 @@ import { roshChodeshSchedule } from '../posters/rosh-chodesh-schedule.js';
 import { enteredTimeTraces, zman } from '../zmanim/trace.js';
 import { inSpringDstWindow } from '../sheets/common.js';
 import { hebrewLang, escText, escAttr, useStraightHebrewQuotes, SLASH } from '../util.js';
-import { splitWeeksIntoPages } from '../pagination.js';
+import { alignPageSizesTo, splitWeeksIntoPages } from '../pagination.js';
 import { applyRules } from '../rules.js';
 import { mergeRow } from '../overrides.js';
 import { announcedWeekCell } from '../announced.js';
@@ -25,7 +25,7 @@ import {
 } from '../format.js';
 import { setPrintPage, wirePrintButton, printDocumentName } from './print-page.js';
 import { switchHtml, wireSwitch } from './switch.js';
-import { chartExplanationAttrs, timeExplanationAttrs } from './time-explanations.js';
+import { chartExplanationAttrs, timeExplanationAttrs, groupTimeExplanations } from './time-explanations.js';
 import { attachZmanimReference } from './zmanim-references.js';
 import { chartReferenceDates } from '../zmanim/references.js';
 import { chartPrintLayoutHtml, isCombinedChartLayout, chartPrintSize, stackChartPages } from './chart-print-layout.js';
@@ -36,6 +36,7 @@ import { canUseFourSections, fourSectionChartPages, sizeFourSectionPages } from 
 const chartInk = state => state.settings.chartInk ?? state.settings.sheetStyle?.ink ?? 'colour';
 const CHART_PAD_MIN = 0.15, CHART_SIDE_PAD_MIN = 0.25, CHART_PAD_MAX = 0.75;
 const COMBINED_CHART_FONT_SCALE = 1.2;
+const SHARED_SIDE_PADDING = 0.30;
 // Fractional screen placement can make an 816px DOMRect read 816.00024px.
 // Ignore floating-point noise, while still detecting a real 1/64px layout excess.
 const PAGE_HEIGHT_EPSILON = 1 / 256;
@@ -172,7 +173,12 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
   const shared = options.printLayout === 'combined-letter';
   const weekdayKeys = shared ? ['B', 'C'] : ['B', 'C', 'E'];
   const primaryPages = options.primaryPages ?? buildSheetPages(shabbos, state, { ...options, compactFullSeason: false });
-  const weekdayPages = options.weekdayPages ?? buildSheetPages(weekday, state, { ...options, compactFullSeason: false });
+  // Old saved pairs may have independent page breaks. Align by the first Shabbos
+  // on each part before rendering its date-specific morning schedules.
+  const sizes = shared ? alignPageSizesTo(shabbos.weeks, shabbos.pageSizes, weekday.weeks) : weekday.pageSizes;
+  const aligned = sizes.length === weekday.pageSizes.length && sizes.every((n, i) => n === weekday.pageSizes[i]);
+  const weekdayPages = (aligned && options.weekdayPages) || buildSheetPages(
+    aligned ? weekday : { ...weekday, pageSizes: sizes }, state, { ...options, compactFullSeason: false });
   const settings = resolveSettings(state.settings);
   const fallbackColumns = shabbos.season === 'kayitz' ? KAYITZ_COLUMNS : CHOREF_COLUMNS;
   return Array.from({ length: Math.max(primaryPages.length, weekdayPages.length) }, (_, index) => {
@@ -241,24 +247,19 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
         header.append(cell);
       }
       if (shared) {
-        // Only the two weekday services need a group heading.
+        // Real column headings let assistive technology distinguish the two services.
         const group = table.tHead.rows[0];
-        const label = group.cells[1];
+        group.className = 'combined-service-head';
+        group.cells[0].remove();
+        const label = group.cells[0];
         label.className = 'weekday-label';
-        const services = document.createElement('div');
-        services.className = 'weekday-services';
-        services.style.setProperty('--weekday-widths', `${rightWidths.B}fr ${rightWidths.C}fr`);
-        for (const head of [...header.cells].slice(definitions.length)) {
-          const name = document.createElement('span');
-          name.append(...head.childNodes);
-          services.append(name);
-          head.remove();
+        label.scope = 'colgroup';
+        for (const head of [...header.cells].slice(0, definitions.length)) {
+          head.rowSpan = 2;
+          head.scope = 'col';
+          group.insertBefore(head, label);
         }
-        label.append(services);
-        const parshaHead = group.cells[2];
-        parshaHead.rowSpan = 1;
-        header.append(label, parshaHead);
-        group.remove();
+        for (const head of header.cells) head.scope = 'col';
       }
       for (const serial of dates) {
         const primary = primaryRows.get(serial), chol = weekdayRows.get(serial);
@@ -287,12 +288,23 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
         const parsha = (primary?.parsha || chol?.parsha)?.cloneNode(true) || document.createElement('td');
         parsha.classList.add('parsha-cell', 'combined-parsha');
         parsha.style.minWidth = '0';
+        if (shared && primary && chol?.parsha?.hasAttribute('data-chanukah-weekdays')
+          && chanukahShabbosLabel(serial, settings) !== 'chanukah') {
+          const note = document.createElement('span');
+          note.className = 'parsha-note';
+          note.lang = 'he';
+          note.textContent = 'חנוכה בימות החול';
+          parsha.append(document.createElement('br'), note);
+        }
         row.append(parsha);
         table.tBodies[0].append(row);
         allWeeks.set(serial, { serial });
       }
+      if (shared) mergeWeekdayTimes(table.tBodies[0]);
       body.append(table);
     });
+    // A zero-week split is legal. Keep the original indices and any weekday-only page.
+    if (!allWeeks.size) return null;
     const panel = weekdayPages[index]?.querySelector('.shacharis-panel')?.cloneNode(true);
     if (panel && !shared) {
       panel.classList.add('combined-morning-panel');
@@ -308,7 +320,37 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
     applyStyle(page, shabbos.style, chartInk(state));
     useStraightHebrewQuotes(page);
     return page;
-  });
+  }).filter(Boolean);
+}
+
+// Runs are local to a table, so a page or spring header always starts a new run.
+// Ignore calculation IDs and week serials, but keep the rendered room marks,
+// line breaks, notices and overrides in the comparison.
+function mergeWeekdayTimes(body) {
+  for (const key of ['B', 'C']) {
+    const groups = [];
+    let group;
+    for (const row of body.rows) {
+      const td = row.querySelector('td[data-combined-col="' + key + '"]');
+      const cell = td?.querySelector('.cell');
+      const serial = Number(row.dataset.weekSerial);
+      const value = cell?.textContent.trim() && !row.querySelector('.no-schedule') ? cell.innerHTML : '';
+      if (!value || !group || group.last + 7 !== serial || group.value !== value) {
+        group = { value, last: serial, cells: [] };
+        if (td) groups.push(group);
+      }
+      group.last = serial;
+      if (td) group.cells.push(td);
+    }
+    groups.forEach(({ cells }, index) => {
+      const [first, ...rest] = cells;
+      if (index % 2) first.classList.add('weekday-tint');
+      if (!rest.length) return;
+      groupTimeExplanations(cells.map(td => td.querySelector('.cell')));
+      first.rowSpan = cells.length;
+      for (const cell of rest) cell.remove();
+    });
+  }
 }
 
 // Balance plain time lists only. Keep tags, custom notes and special schedules intact.
@@ -339,6 +381,8 @@ function morningStrip(panel) {
   const strip = document.createElement('div');
   strip.className = 'chart-mornings';
   strip.dir = 'rtl';
+  const explain = panel.querySelector('[data-time-explain]')?.dataset.timeExplain;
+  if (explain) strip.dataset.timeExplain = explain;
   const schedule = panel.querySelector('.sh-sched');
   if (!schedule) {
     strip.append(...panel.firstElementChild.childNodes);
@@ -444,7 +488,7 @@ function syncCombinedChartHeights(pagesEl) {
           panel.style.width = `${column.width * 0.92}px`;
         }
       }
-      centerMoladNotes(pagesEl);
+      pages.forEach(centerMoladNotes);
       const overflow = layouts.some(({ page, body }) => body.scrollHeight > body.clientHeight + 1
         || page.getBoundingClientRect().height > paperHeight + PAGE_HEIGHT_EPSILON || combinedChartInkOverflows(page));
       if (overflow) high = scale;
@@ -459,7 +503,7 @@ function syncCombinedChartHeights(pagesEl) {
 }
 
 function combinedChartInkOverflows(page) {
-  const holders = [...page.querySelectorAll('table th,table td:not([data-combined-col="E"]),.combined-morning-panel')];
+  const holders = [...page.querySelectorAll('table th,table td:not([data-combined-col="E"]),.combined-morning-panel,.chart-mornings')];
   return holders.some(holder => {
     const box = holder.getBoundingClientRect();
     const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
@@ -555,6 +599,10 @@ export function chartPaperFitter(pagesEl, { height = 8.5, combined = false } = {
   };
   const overflowing = () => pageEls.filter(el => {
     if (el.getBoundingClientRect().height > paperHeight + PAGE_HEIGHT_EPSILON) return true;
+    if (el.classList.contains('is-combined-chart')) {
+      const body = el.querySelector('.combined-chart-body');
+      return body.scrollHeight > body.clientHeight + 1 || combinedChartInkOverflows(el);
+    }
     if (el.classList.contains('is-full-season') || el.classList.contains('is-stacked-chart-half') || el.classList.contains('is-four-section-chart')) {
       const page = el.getBoundingClientRect(), style = getComputedStyle(el);
       const left = page.left + parseFloat(style.paddingLeft), right = page.right - parseFloat(style.paddingRight);
@@ -590,7 +638,7 @@ export function chartPaperFitter(pagesEl, { height = 8.5, combined = false } = {
         applyScale(1);
         overflowPages = overflowing();
       }
-      while (overflowPages.length && scale > floor) {
+      while (!combined && overflowPages.length && scale > floor) {
         scale = Math.max(floor, scale - step);
         applyScale(scale);
         overflowPages = overflowing();
@@ -639,7 +687,7 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
   const sharedLetterhead = stackedPrint && sheet.style.stackedLetterhead === 'shared';
   const padY = printLayout === 'combined-letter' ? 'gridPaddingY' : stackedPrint ? 'stackedPaddingY' : fourSections ? 'fourSectionPaddingY' : 'paddingY';
   const padX = printLayout === 'combined-letter' ? 'gridPaddingX' : stackedPrint ? 'stackedPaddingX' : fourSections ? 'fourSectionPaddingX' : 'paddingX';
-  const originalY = printLayout === 'combined-letter' ? 0.25 : stackedPrint ? 0.15 : fourSections ? 0.25 : 0.35, originalX = printLayout === 'combined-letter' ? 0.28 : stackedPrint ? CHART_SIDE_PAD_MIN : fourSections ? 0.35 : 0.5;
+  const originalY = printLayout === 'combined-letter' ? 0.25 : stackedPrint ? 0.15 : fourSections ? 0.25 : 0.35, originalX = printLayout === 'combined-letter' ? SHARED_SIDE_PADDING : stackedPrint ? CHART_SIDE_PAD_MIN : fourSections ? 0.35 : 0.5;
   const originalPadding = (field, original) => paddingSheets.every(target =>
     Math.abs(chartPad((target.style || state.settings.sheetStyle)?.[field], original,
       field === padX ? CHART_SIDE_PAD_MIN : CHART_PAD_MIN) - original) < 0.001);
@@ -690,6 +738,7 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
           ])}</div>` : ''}
           <details id="chart-settings-help" class="chart-settings-help">
             <summary>Explain settings</summary>
+            ${combinedPrint ? '<p class="hint">Each landscape sheet shows one row per Parsha. Matching weekday Mincha and Maariv times share a cell across consecutive weeks. Use Explain times to choose a week.</p>' : ''}
             ${stackedPrint ? '<p class="hint">Each portrait Letter sheet holds Shabbos above its matching Weekday chart. One per sheet puts a single header at the top and footer at the bottom, keeping both charts\' room explanations and saved notes. Padding is remembered separately for this layout. Use one page per sheet in the printer dialog.</p>' : ''}
             ${winterSheet ? '<p class="hint">Separate headers keeps winter columns above the clock change and starts summer columns below it, on the same page. Applies to this print layout.</p>' : ''}
             <p class="hint">Padding applies to ${companion ? 'both charts in this ' + (hideBack ? 'season' : 'saved copy') : 'this chart'}. Side padding starts at 0.25in for printer clearance. Ink, Molad and Molad format apply to every Shabbos chart page in any view here - Molad prints the molad under the parsha name on a שבת that is שבת מברכים. These settings do not change the congregation's copy. Visitors have their own short Molad toggle for viewing and printing.</p>
@@ -734,7 +783,7 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
   const pagesEl = container.querySelector('#pages');
   if (combinedPrint) {
     pagesEl.append(...buildCombinedChartPages(primarySheet, weekdaySheet, state, {
-      primaryPages, weekdayPages: companionPages, printLayout, showMolad: Boolean(state.settings.showMolad),
+      primaryPages, weekdayPages: companionPages, printLayout, readOnly, showMolad: Boolean(state.settings.showMolad),
     }));
   } else if (fourSections) {
     const condensed = fourSectionChartPages(primaryPages,companionPages,{english:isEnglish});
@@ -817,10 +866,13 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
       const overflowWarningEl = container.querySelector('#page-overflow-warning');
       if (overflowPages.length) {
         const items = overflowPages.map((el) => {
+          if (combinedPrint) return `${el.dataset.sheetLabel}, page ${Number(el.dataset.pageIndex) + 1}`;
           const height = el.getBoundingClientRect().height;
           return `${el.dataset.sheetLabel}, page ${Number(el.dataset.pageIndex) + 1} (${Math.round(height)}px, ${Math.ceil(height - FIT_TOLERANCE)}px over one sheet)`;
         });
-        overflowWarningEl.textContent = `This chart still has content taller than one sheet after fitting: ${items.join('; ')}. Adjust the weeks per page to move some weeks to another page.`;
+        overflowWarningEl.textContent = combinedPrint
+          ? `Some times may be clipped on ${items.join(', ')}. Check column widths, margins and weeks per page before printing.`
+          : `This chart still has content taller than one sheet after fitting: ${items.join('; ')}. Adjust the weeks per page to move some weeks to another page.`;
         overflowWarningEl.hidden = false;
       } else {
         overflowWarningEl.textContent = '';
@@ -1002,7 +1054,7 @@ function applyStyle(target, style, ink = style.ink) {
   target.style.padding = chartPad(stacked ? style.stackedPaddingY : fourSections ? style.fourSectionPaddingY : style.paddingY, stacked ? 0.15 : fourSections ? 0.25 : 0.35) + 'in '
     + chartPad(stacked ? style.stackedPaddingX : fourSections ? style.fourSectionPaddingX : style.paddingX, stacked ? CHART_SIDE_PAD_MIN : fourSections ? 0.35 : 0.5, CHART_SIDE_PAD_MIN) + 'in';
   if (target.classList.contains('is-combined-letter')) {
-    target.style.padding = chartPad(style.gridPaddingY, 0.25) + 'in ' + chartPad(style.gridPaddingX, 0.28, CHART_SIDE_PAD_MIN) + 'in';
+    target.style.padding = chartPad(style.gridPaddingY, 0.25) + 'in ' + chartPad(style.gridPaddingX, SHARED_SIDE_PADDING, CHART_SIDE_PAD_MIN) + 'in';
   }
   // CSS filters rasterize chart text in PDFs. Set neutral colours directly instead.
   target.style.filter = '';
@@ -1535,7 +1587,7 @@ function renderPage(pageWeeks, pageIndex, totalPages, columns, buildRow, setting
         ? `<div class="parsha-cell-name">${nl2br(parshaCell)}</div>`
           + `<div class="parsha-cell-sub">${[mevarchimNote, erevChanukahNote].filter(Boolean).join('<br>')}</div>`
         : nl2br(parshaCell) + [mevarchimNote, erevChanukahNote].filter(Boolean).map((n) => '<br>' + n).join('');
-      const parshaTd = `<td class="${parshaClass}"${parshaWidth}${hebrewLang(parshaCell)}>${parshaHtml}</td>`;
+      const parshaTd = `<td class="${parshaClass}"${weekAllChanukah ? ' data-chanukah-weekdays' : ''}${parshaWidth}${hebrewLang(parshaCell)}>${parshaHtml}</td>`;
       return `<tr data-week-serial="${Number(week.serial)}">${isEnglish ? cells + parshaTd : parshaTd + cells}</tr>`;
     })
     .join('');

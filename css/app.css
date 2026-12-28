@@ -188,6 +188,8 @@ h3 { font-size: 1.05rem; margin: 1.75rem 0 0.75rem; color: var(--accent-dark); }
 .time-explain-bar button[aria-pressed="true"] { background:#f0dfb3; color:#15283f; border-color:#f0dfb3; }
 .time-explain-bar span { color:#d4dce5; font-size:.72rem; line-height:1.45; }
 .time-explain-kind { font-weight:700; color:#17344d; margin:.6rem 0; }
+.time-explain-week { display:grid; gap:.25rem; margin-bottom:.8rem; }
+.time-explain-week select { min-width:0; width:100%; min-height:44px; }
 .zmanim-reference-bar button:disabled { opacity: .5; }
 .zmanim-reference-panel {
   box-sizing: border-box; width: min(100%, 68rem); margin: 0 0 1.25rem;
@@ -4797,7 +4799,7 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
   #chart-layout-panel .poster-year-step .poster-year-reset { padding-inline:0.5rem; }
   .poster-bar .chart-print-layout { min-width:0; max-width:100%; }
   .poster-bar .chart-print-layout .week-switch.is-three { min-width:0; }
-  .poster-bar .chart-print-layout .week-switch.is-three .week-switch-side {
+  .poster-bar .chart-print-layout .week-switch:is(.is-three,.is-four) .week-switch-side {
     min-width:0; white-space:normal; padding:0.4rem; min-height:44px;
     display:flex; align-items:center; justify-content:center;
   }
@@ -6270,15 +6272,17 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
 .page.is-combined-letter :is(th,td) { padding:0.12em 0.09em; line-height:1.12; }
 .page.is-combined-letter .cell { white-space:nowrap; line-height:1.2; }
 .page.is-combined-letter .combined-service-head th { font-size:var(--sheet-font-size); }
-.page.is-combined-letter .weekday-label { background:color-mix(in srgb,var(--sheet-accent) 88%,black); border-left:2px solid #aaa; padding-inline:0; }
-.weekday-services { display:grid; grid-template-columns:var(--weekday-widths); margin-top:0.25em; }
-.weekday-services span + span { border-left:1px solid #aaa; }
-.page.is-combined-letter .combined-weekday-cell { background:color-mix(in srgb,var(--sheet-accent) 23%,white); }
-.page.is-combined-letter tbody tr:nth-child(even) .combined-weekday-cell { background:color-mix(in srgb,var(--sheet-accent) 65%,white); }
+.page.is-combined-letter :is(.weekday-label,.combined-weekday-head) { background:var(--sheet-accent); }
+.page.is-combined-letter :is(.weekday-label,.combined-weekday-head:first-child,td[data-combined-col="B"],td.no-schedule[colspan="2"]) { border-left:2px solid #969696; }
+.page.is-combined-letter .combined-weekday-head { border-top:1px solid #aaa; }
+.page.is-combined-letter td.combined-weekday-cell {
+  vertical-align:middle;
+  background:color-mix(in srgb,var(--sheet-accent) 16%,white);
+  border-top:1px solid #a8a8a8;
+}
+.page.is-combined-letter td.combined-weekday-cell.weekday-tint { background:color-mix(in srgb,var(--sheet-accent) 46%,white); }
 .page.is-combined-letter tbody tr td.no-schedule { background:white; }
 .page.is-combined-letter .maariv-line { white-space:nowrap; line-height:1.12; }
-.page.is-combined-letter .combined-weekday-head:nth-last-child(3) { border-left:1px solid #d2d2d2; }
-.page.is-combined-letter .combined-weekday-head:nth-last-child(2) { border-left:2px solid #aaa; }
 .is-combined-letter .page-footer { flex-wrap:wrap; row-gap:0.05in; }
 .chart-mornings { flex:0 0 100%; display:flex; flex-wrap:wrap; justify-content:center; background:#f1f1f1; font-size:calc(var(--sheet-font-size) + 1.5pt); text-align:center; }
 .chart-mornings > div { flex:1 1 auto; padding:0.32em; }
@@ -6292,7 +6296,10 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
 .chart-mornings strong { direction:rtl; }
 @media (max-width:600px) {
   .poster-bar .chart-print-layout .week-switch:is(.is-three,.is-four) { width:100%; display:grid; grid-template-columns:repeat(2,1fr); border-radius:12px; }
-  .poster-bar .chart-print-layout .week-switch .week-switch-side { min-width:0; white-space:normal; text-align:center; border-radius:10px; }
+  .poster-bar .chart-print-layout .week-switch .week-switch-side {
+    min-width:0; min-height:44px; display:flex; align-items:center; justify-content:center;
+    padding:0.4rem; white-space:normal; text-align:center; border-radius:10px;
+  }
   .chart-print-layout .week-switch:is(.is-three,.is-four) .week-switch-thumb { display:none; }
   .chart-print-layout .week-switch-radio:checked + label { background:var(--accent,#234669); color:white; }
 }
