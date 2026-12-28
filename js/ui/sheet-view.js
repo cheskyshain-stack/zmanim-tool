@@ -240,18 +240,46 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
         cell.classList.add('combined-weekday-head');
         header.append(cell);
       }
+      if (shared) {
+        // Only the two weekday services need a group heading.
+        const group = table.tHead.rows[0];
+        const label = group.cells[1];
+        label.className = 'weekday-label';
+        const services = document.createElement('div');
+        services.className = 'weekday-services';
+        services.style.setProperty('--weekday-widths', `${rightWidths.B}fr ${rightWidths.C}fr`);
+        for (const head of [...header.cells].slice(definitions.length)) {
+          const name = document.createElement('span');
+          name.append(...head.childNodes);
+          services.append(name);
+          head.remove();
+        }
+        label.append(services);
+        const parshaHead = group.cells[2];
+        parshaHead.rowSpan = 1;
+        header.append(label, parshaHead);
+        group.remove();
+      }
       for (const serial of dates) {
         const primary = primaryRows.get(serial), chol = weekdayRows.get(serial);
         const row = document.createElement('tr');
         row.dataset.weekSerial = serial;
-        for (const definition of definitions) row.append(primary?.cells.get(definition.key)?.cloneNode(true) || document.createElement('td'));
-        for (const key of weekdayKeys) {
+        const blank = span => {
+          const cell = row.insertCell();
+          cell.colSpan = span;
+          cell.className = 'no-schedule';
+        };
+        if (shared && !primary) blank(definitions.length);
+        else for (const definition of definitions) row.append(primary?.cells.get(definition.key)?.cloneNode(true) || document.createElement('td'));
+        if (shared && !chol) blank(weekdayKeys.length);
+        else for (const key of weekdayKeys) {
           const cell = key !== 'E' && chol?.cells.get(key) ? chol.cells.get(key).cloneNode(true) : document.createElement('td');
           if (shared) {
             // Let long weekday lists wrap between times. Preserve the time marks and saved markup.
             const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
             for (let node; (node = text.nextNode());) node.data = node.data.replaceAll('\u00a0/\u00a0', '\u2002 ');
           }
+          if (shared && key === 'B') balanceMaariv(cell.querySelector('.cell'));
           cell.classList.add('combined-weekday-cell');
           cell.dataset.combinedCol = key;
           row.append(cell);
@@ -283,6 +311,29 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
   });
 }
 
+// Balance plain time lists only. Keep tags, custom notes and special schedules intact.
+function balanceMaariv(cell) {
+  if (!cell || cell.querySelector(':not(u,br)')) return;
+  const items = [];
+  for (const node of cell.childNodes) {
+    if (node.nodeName === 'BR') continue;
+    if (node.nodeType === Node.TEXT_NODE) items.push(...node.data.split(/\s+/).filter(Boolean));
+    else items.push(node);
+  }
+  if (items.length < 7 || !items.every(item => /^\d{1,2}:\d{2}\*{0,2}$/.test(item.textContent ?? item))) return;
+  const rows = Math.ceil(items.length / 3);
+  cell.replaceChildren();
+  for (let remaining = rows; remaining; remaining--) {
+    const line = document.createElement('div');
+    line.className = 'maariv-line';
+    for (const item of items.splice(0, Math.floor(items.length / remaining))) {
+      if (line.childNodes.length) line.append('\u2002');
+      line.append(item);
+    }
+    cell.append(line);
+  }
+}
+
 // Use the weekday renderer's actual schedules, including dated and Chanukah groups.
 function morningStrip(panel) {
   const strip = document.createElement('div');
@@ -300,7 +351,7 @@ function morningStrip(panel) {
       block = document.createElement('div');
       const title = document.createElement('strong');
       if (heading) title.append(...line.childNodes);
-      else title.textContent = 'שחרית';
+      else title.textContent = 'Weekday שחרית';
       block.append(title);
       strip.append(block);
       if (heading) continue;
