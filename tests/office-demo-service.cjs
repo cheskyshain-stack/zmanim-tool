@@ -76,6 +76,39 @@ async function verify() {
         await request(books+'lab/contacts',owner,undefined,404);
         await request(commons+'verify',clerk,{},404);
 
+        // The account service supplies the tester roster, while each demo
+        // ledger validates accounting grants separately on every request.
+        for(const route of ['lab/books','lab/gateway','lab/team']){
+            await request(commons+route,clerk,undefined,403);
+            await request(commons+route,clerk,{},403);
+            await request(books+route,owner,undefined,404);
+        }
+        const member=(await request(commons+'lab/team',owner)).find(r=>r.id===clerk.user.id);
+        assert.ok(member.name && !member.enabled && !member.email);
+        const assign={id:member.id,enabled:true,revision:0,accessRevision:member.accessRevision};
+        await request(commons+'lab/team',clerk,assign,403);
+        await request(commons+'lab/team',owner,assign);
+        await request(commons+'lab/team',owner,assign,409);
+        assert.equal((await demo('office')).lab.accounting,true);
+        const report=await demo('lab/books');
+        assert.equal(report.trial.debit,report.trial.credit);
+        const entry={type:'journal',date:report.today,key:'demo_expense_test',fund:'bais',description:'Test supplies',
+            lines:[{code:'5200',debit:1800,credit:0},{code:'1000',debit:0,credit:1800}]};
+        const posted=await demo('lab/books',entry);
+        assert.deepEqual(await demo('lab/books',entry),posted);
+        assert.equal((await demo('lab/books')).income.net,report.income.net-1800);
+        await demo('lab/books',{type:'reverse',key:'demo_reverse_test',date:report.today,id:posted.id,reason:'Test reversal'});
+        assert.equal((await demo('lab/books')).income.net,report.income.net);
+        assert.equal((await demo('lab/gateway')).merchants.length,6);
+        const external={type:'simulate',key:'simulate_ext01',origin:'direct',scenario:'declined',
+            reference:'TEST-WEB01',day:report.today,amount:1000,fund:'bais'};
+        await demo('lab/gateway',external);
+        await demo('lab/gateway',{type:'sync',key:'sync_gateway_01'});
+        assert.equal((await demo('lab/gateway')).events[0].status,'declined');
+        await request(commons+'lab/team',owner,{...assign,enabled:false,revision:1});
+        await request(commons+'lab/books',clerk,entry,403);
+        await request(commons+'lab/gateway',clerk,undefined,403);
+        assert.equal((await demo('office')).lab.accounting,false);
         const other=await snapshot(maple,readRoutes);
         assert.equal(other.access.role,'manager');
         assert.equal(other.office.lab.space,'maple');
