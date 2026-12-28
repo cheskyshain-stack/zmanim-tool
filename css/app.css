@@ -6265,3 +6265,29 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
 .luach-home-tools:focus-visible,.luach-tools-page :focus-visible { outline:2px solid #a88b43; outline-offset:3px; }
 @media screen and (max-width:380px) { .luach-tools-page-bar { gap:12px; padding-inline:12px; } .luach-tools-page-bar h1 { font-size:19px; } }
 @media print { .luach-home-tools,.luach-tools-page { display:none!important; } }
+
+/* Admin shared weekday and Shabbos table on landscape Letter. */
+.page.is-combined-letter :is(th,td) { padding:0.12em 0.09em; line-height:1.12; }
+.page.is-combined-letter .cell { white-space:nowrap; line-height:1.2; }
+.page.is-combined-letter .combined-service-head th { font-size:var(--sheet-font-size); }
+.page.is-combined-letter .combined-group-head th { font-size:calc(var(--sheet-font-size) + 1pt); }
+.page.is-combined-letter .combined-weekday-head:nth-last-child(3) { border-left:1px solid #d2d2d2; }
+.page.is-combined-letter .combined-weekday-head:nth-last-child(2) { border-left:2px solid #aaa; }
+.is-combined-letter .page-footer { flex-wrap:wrap; row-gap:0.05in; }
+.chart-mornings { flex:0 0 100%; display:flex; flex-wrap:wrap; justify-content:center; background:#f1f1f1; font-size:calc(var(--sheet-font-size) + 1.5pt); text-align:center; }
+.chart-mornings > div { flex:1 1 auto; padding:0.32em; }
+.chart-mornings > div + div { border-right:1px solid #aaa; }
+.chart-mornings strong { display:block; margin-bottom:0.18em; }
+.chart-mornings bdi { display:inline-block; margin-inline:0.28em; white-space:nowrap; }
+.chart-mornings > div:first-child { font-weight:bold; }
+.chart-mornings > div { direction:ltr; }
+.chart-mornings strong { direction:rtl; }
+@media (max-width:600px) {
+  .poster-bar .chart-print-layout .week-switch:is(.is-three,.is-four) { width:100%; display:grid; grid-template-columns:repeat(2,1fr); border-radius:12px; }
+  .poster-bar .chart-print-layout .week-switch .week-switch-side { min-width:0; white-space:normal; text-align:center; border-radius:10px; }
+  .chart-print-layout .week-switch:is(.is-three,.is-four) .week-switch-thumb { display:none; }
+  .chart-print-layout .week-switch-radio:checked + label { background:var(--accent,#234669); color:white; }
+}
+.is-combined-letter .footer-text { font-size:calc(var(--sheet-font-size) * 0.81); }
+.is-combined-letter .chart-mornings bdi { unicode-bidi:isolate; }
+.page.is-combined-letter .combined-weekday-cell .cell { white-space:normal; }

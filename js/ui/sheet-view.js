@@ -169,8 +169,10 @@ export function stackSheetPages(shabbosPages, weekdayPages, options) {
  * explanation attributes. A weekday-only holiday row keeps an empty Shabbos side. */
 export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
   if (!shabbos || !weekday) return [];
-  const primaryPages = buildSheetPages(shabbos, state, { ...options, compactFullSeason: false });
-  const weekdayPages = buildSheetPages(weekday, state, { ...options, compactFullSeason: false });
+  const shared = options.printLayout === 'combined-letter';
+  const weekdayKeys = shared ? ['B', 'C'] : ['B', 'C', 'E'];
+  const primaryPages = options.primaryPages ?? buildSheetPages(shabbos, state, { ...options, compactFullSeason: false });
+  const weekdayPages = options.weekdayPages ?? buildSheetPages(weekday, state, { ...options, compactFullSeason: false });
   const settings = resolveSettings(state.settings);
   const fallbackColumns = shabbos.season === 'kayitz' ? KAYITZ_COLUMNS : CHOREF_COLUMNS;
   return Array.from({ length: Math.max(primaryPages.length, weekdayPages.length) }, (_, index) => {
@@ -187,8 +189,8 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
     const sections = primaryTables.length ? primaryTables : [null];
     const summerColumns = sections.some(table => table?.querySelector('col[data-colkey="J"]'))
       || (!primaryTables.length && shabbos.season === 'kayitz');
-    const rightWidths = summerColumns ? { B: 14.5, C: 11.5, E: 10.5 } : { B: 16, C: 13, E: 13.3 };
-    const parshaWidth = options.showMolad ? 10 : 8;
+    const rightWidths = shared ? (summerColumns ? { B: 10.7, C: 9.5 } : { B: 14, C: 13 }) : summerColumns ? { B: 14.5, C: 11.5, E: 10.5 } : { B: 16, C: 13, E: 13.3 };
+    const parshaWidth = shared ? (options.showMolad ? 13 : 11) : options.showMolad ? 10 : 8;
     const body = document.createElement('div');
     body.className = 'combined-chart-body';
     const allWeeks = new Map();
@@ -209,7 +211,9 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
       const table = document.createElement('table');
       table.className = 'combined-chart-table';
       table.dir = 'ltr';
-      const weights = definitions.some(definition => definition.key === 'J')
+      const weights = shared && definitions.some(d => d.key === 'J')
+        ? { B: 96, C: 142, D: 108, E: 94, F: 65, G: 105, H: 92, I: 86, J: 86, K: 80, L: 123 }
+        : definitions.some(definition => definition.key === 'J')
         ? { B: 100, C: 175, D: 100, E: 90, F: 65, G: 100, H: 85, I: 75, J: 75, K: 75, L: 175 }
         : { B: 90, C: 95, D: 100, E: 90, F: 55, G: 65, H: 80, I: 170, L: 170 };
       const weightFor = definition => Number(shabbos.columnWidths?.[definition.key]) > 0
@@ -217,10 +221,10 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
       const weightSum = definitions.reduce((sum, definition) => sum + weightFor(definition), 0);
       const leftWidth = 100 - parshaWidth - Object.values(rightWidths).reduce((sum, width) => sum + width, 0);
       table.innerHTML = `<colgroup>${definitions.map(definition => `<col data-colkey="${definition.key}" style="width:${leftWidth * weightFor(definition) / weightSum}%">`).join('')}
-        ${['B', 'C', 'E'].map(key => `<col data-colkey="weekday:${key}" style="width:${rightWidths[key]}%">`).join('')}
+        ${weekdayKeys.map(key => `<col data-colkey="weekday:${key}" style="width:${rightWidths[key]}%">`).join('')}
         <col data-colkey="parsha" style="width:${parshaWidth}%"></colgroup>
         <thead><tr class="combined-group-head"><th colspan="${definitions.length}" lang="he">שבת</th>
-          <th colspan="3" lang="he">ימות החול</th><th rowspan="2" lang="he">פרשה</th></tr>
+          <th colspan="${weekdayKeys.length}">${shared ? 'Weekday' : 'ימות החול'}</th><th rowspan="2" lang="he">פרשה</th></tr>
           <tr class="combined-service-head"></tr></thead><tbody></tbody>`;
       const header = table.querySelector('.combined-service-head');
       for (const definition of definitions) {
@@ -228,7 +232,7 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
         if (!definition.head) cell.innerHTML = markHeaderRoom(headerHtml(definition.column));
         header.append(cell);
       }
-      for (const key of ['B', 'C', 'E']) {
+      for (const key of weekdayKeys) {
         const colPosition = [...(weekdayTable?.querySelectorAll('colgroup col') || [])]
           .findIndex(col => col.dataset.colkey === key);
         const cell = weekdayTable?.querySelectorAll('thead th')[colPosition]?.cloneNode(true) || document.createElement('th');
@@ -241,8 +245,13 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
         const row = document.createElement('tr');
         row.dataset.weekSerial = serial;
         for (const definition of definitions) row.append(primary?.cells.get(definition.key)?.cloneNode(true) || document.createElement('td'));
-        for (const key of ['B', 'C', 'E']) {
+        for (const key of weekdayKeys) {
           const cell = key !== 'E' && chol?.cells.get(key) ? chol.cells.get(key).cloneNode(true) : document.createElement('td');
+          if (shared) {
+            // Let long weekday lists wrap between times. Preserve the time marks and saved markup.
+            const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+            for (let node; (node = text.nextNode());) node.data = node.data.replaceAll('\u00a0/\u00a0', '\u2002 ');
+          }
           cell.classList.add('combined-weekday-cell');
           cell.dataset.combinedCol = key;
           row.append(cell);
@@ -257,12 +266,13 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
       body.append(table);
     });
     const panel = weekdayPages[index]?.querySelector('.shacharis-panel')?.cloneNode(true);
-    if (panel) {
+    if (panel && !shared) {
       panel.classList.add('combined-morning-panel');
       body.append(panel);
     }
     const footer = (primaryPages[index] || primaryPages[0] || original).querySelector('.page-footer').cloneNode(true);
     footer.querySelector('.chart-location-legend')?.remove();
+    if (shared && panel) footer.prepend(morningStrip(panel));
     page.append(original.querySelector('.page-header').cloneNode(true), body, footer);
     fillChartLocationLegend(page);
     attachZmanimReference(page, { title: `${sheetLabel(shabbos)} · Weekday · Page ${index + 1}`,
@@ -271,6 +281,42 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
     useStraightHebrewQuotes(page);
     return page;
   });
+}
+
+// Use the weekday renderer's actual schedules, including dated and Chanukah groups.
+function morningStrip(panel) {
+  const strip = document.createElement('div');
+  strip.className = 'chart-mornings';
+  strip.dir = 'rtl';
+  const schedule = panel.querySelector('.sh-sched');
+  if (!schedule) {
+    strip.append(...panel.firstElementChild.childNodes);
+    return strip;
+  }
+  let block;
+  for (const line of schedule.querySelectorAll('.sh-wide, .sh-row')) {
+    const heading = line.matches('.sh-wide:not(.is-small)');
+    if (!block || heading) {
+      block = document.createElement('div');
+      const title = document.createElement('strong');
+      if (heading) title.append(...line.childNodes);
+      else title.textContent = 'שחרית';
+      block.append(title);
+      strip.append(block);
+      if (heading) continue;
+    }
+    if (line.matches('.sh-wide')) {
+      block.append(line);
+      continue;
+    }
+    for (const time of line.querySelectorAll('.sh-time')) {
+      const item = document.createElement('bdi');
+      item.dir = 'ltr';
+      item.append(...time.childNodes, time.nextElementSibling?.textContent || '');
+      block.append(item, ' ');
+    }
+  }
+  return strip;
 }
 
 function combinedChartRows(table) {
@@ -288,9 +334,15 @@ function combinedChartRows(table) {
  * Measure it at full size, including actual text bounds, before fitting a preview. */
 function syncCombinedChartHeights(pagesEl) {
   atPaperSize(pagesEl, pages => {
+    if (pages[0].classList.contains('is-combined-letter')) {
+      for (const page of pages) fitGroup([page]);
+    } else fitGroup(pages);
+  });
+
+  function fitGroup(pages) {
     const paperHeight = chartPrintSize(pages[0].dataset.chartPrintLayout).height * 96;
     const originals = pages.map(page => Number(page.dataset.combinedBaseFont) || 12);
-    let scale = 1;
+    let scale = 1, low = 0.1, high = 1;
     for (;;) {
       pages.forEach((page, index) => page.style.setProperty('--sheet-font-size', `${originals[index] * scale}pt`));
       const layouts = pages.map(page => {
@@ -344,11 +396,15 @@ function syncCombinedChartHeights(pagesEl) {
       centerMoladNotes(pagesEl);
       const overflow = layouts.some(({ page, body }) => body.scrollHeight > body.clientHeight + 1
         || page.getBoundingClientRect().height > paperHeight + PAGE_HEIGHT_EPSILON || combinedChartInkOverflows(page));
-      if (!overflow || scale <= 0.1) break;
-      scale = Math.max(0.1, scale - 0.02);
+      if (overflow) high = scale;
+      else low = scale;
+      if (high - low < 0.01) {
+        if (scale === low) break;
+        scale = low;
+      } else scale = (low + high) / 2;
     }
     pages.forEach(page => { page.dataset.combinedFitScale = scale; });
-  });
+  }
 }
 
 function combinedChartInkOverflows(page) {
@@ -372,7 +428,7 @@ function combinedChartInkOverflows(page) {
  *  Reading the rendered tables includes rules, saved edits and the weekday morning panel.
  *  Each Hebrew label is isolated with its own stars so the two meanings stay together. */
 function fillChartLocationLegend(page) {
-  const printed = [...page.querySelectorAll('table,.combined-morning-panel')];
+  const printed = [...page.querySelectorAll('table,.combined-morning-panel,.chart-mornings')];
   const marks = new Set(printed.flatMap(table =>
     [...table.textContent.matchAll(/\d{1,2}:\d{2}(?::\d{2})?\s*(\*{1,2})(?!\*)/g)].map(match => match[1])));
   const footer = page.querySelector('.footer-text');
@@ -526,13 +582,13 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
   const winterSheet = sheet.season === 'choref' ? sheet : companion?.season === 'choref' ? companion : null;
   if (winterSheet && !winterSheet.style) winterSheet.style = { ...state.settings.sheetStyle };
   const paddingSheets = [sheet, companion].filter(Boolean);
-  const printLayout = companion && ['stacked','four-sections'].includes(sheet.style.chartPrintLayout) ? sheet.style.chartPrintLayout : 'separate';
+  const printLayout = companion && ['stacked','four-sections','combined-letter'].includes(sheet.style.chartPrintLayout) ? sheet.style.chartPrintLayout : 'separate';
   const stackedPrint = printLayout === 'stacked';
   const fourSections = printLayout === 'four-sections';
   const sharedLetterhead = stackedPrint && sheet.style.stackedLetterhead === 'shared';
-  const padY = stackedPrint ? 'stackedPaddingY' : fourSections ? 'fourSectionPaddingY' : 'paddingY';
-  const padX = stackedPrint ? 'stackedPaddingX' : fourSections ? 'fourSectionPaddingX' : 'paddingX';
-  const originalY = stackedPrint ? 0.15 : fourSections ? 0.25 : 0.35, originalX = stackedPrint ? CHART_SIDE_PAD_MIN : fourSections ? 0.35 : 0.5;
+  const padY = printLayout === 'combined-letter' ? 'gridPaddingY' : stackedPrint ? 'stackedPaddingY' : fourSections ? 'fourSectionPaddingY' : 'paddingY';
+  const padX = printLayout === 'combined-letter' ? 'gridPaddingX' : stackedPrint ? 'stackedPaddingX' : fourSections ? 'fourSectionPaddingX' : 'paddingX';
+  const originalY = printLayout === 'combined-letter' ? 0.25 : stackedPrint ? 0.15 : fourSections ? 0.25 : 0.35, originalX = printLayout === 'combined-letter' ? 0.28 : stackedPrint ? CHART_SIDE_PAD_MIN : fourSections ? 0.35 : 0.5;
   const originalPadding = (field, original) => paddingSheets.every(target =>
     Math.abs(chartPad((target.style || state.settings.sheetStyle)?.[field], original,
       field === padX ? CHART_SIDE_PAD_MIN : CHART_PAD_MIN) - original) < 0.001);
@@ -542,7 +598,7 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
   const primarySheet = shabbosFirst ? companion : sheet;
   const weekdaySheet = shabbosFirst ? sheet : companion;
   const buildPagesFor = sh => buildSheetPages(sh, state, {
-    readOnly, showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint, compactFullSeason: !fourSections,
+    readOnly, showMolad: Boolean(state.settings.showMolad), splitSpringDst: Boolean(sh?.style?.splitSpringDst), stacked: stackedPrint, compactFullSeason: !fourSections && !combinedPrint,
   });
   const primaryPages = buildPagesFor(primarySheet), companionPages = buildPagesFor(weekdaySheet);
   const fourSectionCount = primaryPages.filter((page,index) => canUseFourSections(page,companionPages[index])).length;
@@ -604,7 +660,7 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
   wireSwitch(container, 'chart-print-layout', value => {
     for (const target of paddingSheets) {
       if (!target.style) target.style = { ...state.settings.sheetStyle };
-      target.style.chartPrintLayout = ['stacked','four-sections'].includes(value) ? value : 'separate';
+      target.style.chartPrintLayout = ['stacked','four-sections','combined-letter'].includes(value) ? value : 'separate';
     }
     onChange({ save: true });
   });
@@ -625,7 +681,11 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
   // Style variables are set per *page* rather than per container, because the two sheets
   // carry their own font/size/colour and they now share a parent.
   const pagesEl = container.querySelector('#pages');
-  if (fourSections) {
+  if (combinedPrint) {
+    pagesEl.append(...buildCombinedChartPages(primarySheet, weekdaySheet, state, {
+      primaryPages, weekdayPages: companionPages, printLayout, showMolad: Boolean(state.settings.showMolad),
+    }));
+  } else if (fourSections) {
     const condensed = fourSectionChartPages(primaryPages,companionPages,{english:isEnglish});
     for (const page of condensed) {
       if (page.classList.contains('is-four-section-chart')) {
@@ -716,7 +776,7 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
         overflowWarningEl.hidden = true;
       }
       const fitNoticeEl = container.querySelector('#page-fit-notice');
-      if (combinedPrint) fitScale = Math.min(...pageEls.map(el => Number(el.dataset.combinedFitScale) || 1)) * COMBINED_CHART_FONT_SCALE;
+      if (combinedPrint) fitScale = Math.min(...pageEls.filter(el => partIndex === null || Number(el.dataset.pageIndex) === partIndex).map(el => Number(el.dataset.combinedFitScale) || 1)) * COMBINED_CHART_FONT_SCALE;
       if (!overflowPages.length && fitScale < 1) {
         fitNoticeEl.textContent = `This chart's text is shrunk to ${Math.round(fitScale * 100)}% of the chosen size so every page fits on one sheet.`;
         fitNoticeEl.hidden = false;
@@ -754,7 +814,7 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
   // Persists sheet.style as the app's "last used" style too, so the next *newly
   // generated* sheet starts from it (see generate-view.js / settings.js sheetStyle).
   const commit = () => {
-    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, stackedLetterhead, fourSectionPaddingX, fourSectionPaddingY, ...sharedStyle } = sheet.style;
+    const { chartPrintLayout, stackedPaddingX, stackedPaddingY, stackedLetterhead, fourSectionPaddingX, fourSectionPaddingY, gridPaddingX, gridPaddingY, ...sharedStyle } = sheet.style;
     state.settings.sheetStyle = { ...sharedStyle,
       splitSpringDst: winterSheet ? Boolean(winterSheet.style.splitSpringDst) : Boolean(state.settings.sheetStyle.splitSpringDst),
     };
@@ -773,7 +833,7 @@ export function renderSheet(container, state, sheet, onChange, { partIndex = nul
         target.style[field] = Math.round(chartPad(value, original, minimum) * 100) / 100;
       }
       restylePages(paddingSheets);
-      if (stackedPrint || fourSections) onChange({ save: true });
+      if (stackedPrint || fourSections || combinedPrint) onChange({ save: true });
       else commit();
     };
     select.addEventListener('change', () => change(select.value));
@@ -890,6 +950,9 @@ function applyStyle(target, style, ink = style.ink) {
   // including older saved copies. Apply the same inset before preview and paper fitting.
   target.style.padding = chartPad(stacked ? style.stackedPaddingY : fourSections ? style.fourSectionPaddingY : style.paddingY, stacked ? 0.15 : fourSections ? 0.25 : 0.35) + 'in '
     + chartPad(stacked ? style.stackedPaddingX : fourSections ? style.fourSectionPaddingX : style.paddingX, stacked ? CHART_SIDE_PAD_MIN : fourSections ? 0.35 : 0.5, CHART_SIDE_PAD_MIN) + 'in';
+  if (target.classList.contains('is-combined-letter')) {
+    target.style.padding = chartPad(style.gridPaddingY, 0.25) + 'in ' + chartPad(style.gridPaddingX, 0.28, CHART_SIDE_PAD_MIN) + 'in';
+  }
   // CSS filters rasterize chart text in PDFs. Set neutral colours directly instead.
   target.style.filter = '';
   target.classList.toggle('is-mono', ink === 'mono');

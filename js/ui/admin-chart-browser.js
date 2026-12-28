@@ -8,7 +8,7 @@ import { keepPosition } from './keep-position.js';
 import { wireSwipe } from './nav-helpers.js';
 
 const PRINT_STYLE_KEYS = ['chartPrintLayout','stackedLetterhead','paddingX','paddingY',
-  'stackedPaddingX','stackedPaddingY','fourSectionPaddingX','fourSectionPaddingY','splitSpringDst'];
+  'stackedPaddingX','stackedPaddingY','fourSectionPaddingX','fourSectionPaddingY','gridPaddingX','gridPaddingY','splitSpringDst'];
 const printStyle = style => Object.fromEntries(PRINT_STYLE_KEYS.filter(key => style?.[key] !== undefined).map(key => [key, style[key]]));
 
 /** Browse automatic parts with the same print controls and whole-season fitting as Saved copies. */

@@ -25,8 +25,9 @@ export function rememberChartPrintLayout(value) {
 
 export function chartPrintLayoutHtml(value, canCombine = true, { allowStacked = false, allowFourSections = false } = {}) {
   if (canCombine && allowStacked) return `<div class="poster-bar-switch chart-print-layout">${switchHtml('chart-print-layout', 'Print layout', [
-    { value: 'separate', label: 'Separate pages', on: !['stacked','four-sections'].includes(value) },
+    { value: 'separate', label: 'Separate pages', on: !['stacked','four-sections','combined-letter'].includes(value) },
     { value: 'stacked', label: 'One page', on: value === 'stacked' },
+    { value: 'combined-letter', label: 'Shared table', on: value === 'combined-letter' },
     ...(allowFourSections ? [{ value: 'four-sections', label: 'Four sections', on: value === 'four-sections' }] : []),
   ])}</div>`;
   return '<input id="chart-print-layout" class="chart-print-layout no-print" type="hidden" value="separate">';
