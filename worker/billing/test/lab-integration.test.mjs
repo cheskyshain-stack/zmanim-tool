@@ -75,10 +75,16 @@ test('review, gift posting, fee and bank match tie out to the same fund once',t=
     const donated=get('overview').donations;
     const {id}=gateway({type:'simulate',origin:'direct',scenario:'approved',reference:'TEST-DIRECT',
         day:start,amount:10000,fund:'chasunah'});
+    const coverage=()=>get('gateway').merchants.find(m=>m.id==='chasunah').coverage;
+    assert.equal(coverage().missing,1);
+    assert.equal(coverage().approved,0);
     gateway({type:'sync'});
+    assert.equal(coverage().difference,10000);
     assert.equal(report().income.net,net);
     const gift=gateway({type:'match',id,kind:'gift',householdId:1});
     assert.equal(gateway({type:'sync'}).duplicates,1);
+    assert.equal(coverage().difference,0);
+    assert.equal(coverage().booked,10000);
     assert.equal(report().income.net,net+10000);
     assert.equal(get('overview').donations,donated+10000);
     assert.ok(get('payments').receipts.find(r=>r.paymentId===gift.paymentId&&r.kind==='donation'));
