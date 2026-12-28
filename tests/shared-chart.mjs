@@ -106,10 +106,14 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
     };
     const capture = async (name, index) => {
       const target = chart.nth(index);
+      if (name==='spring') {
+        const weeks = await target.locator('td .cell[data-col="L"]').evaluateAll(cells=>cells.map(el=>[el.innerText, el.querySelectorAll('.combined-time-line').length]));
+        console.log('LEGALFRIDAY',JSON.stringify(weeks));
+      }
       const points = await target.evaluate(el => parseFloat(el.style.getPropertyValue('--sheet-font-size')));
       console.log('LEGALMEASURE', name, points, await chart.evaluateAll(pages=>JSON.stringify(pages.map(el=>[el.dataset.pageIndex,el.style.getPropertyValue('--sheet-font-size'),el.querySelectorAll('tbody tr').length]))));
       await target.evaluate(el=>{(window.samplePages ||= []).push(el.cloneNode(true))});
-      emit(name+'.jpg',await target.screenshot({type:'jpeg',quality:89}));
+      emit(name+'.jpg',await target.screenshot({type:'jpeg',quality:87}));
       if (name==='summer') {
         await page.evaluate(()=>{window.previousPages = [...document.querySelector('#pages').children];document.querySelector('#pages').replaceChildren(...window.samplePages);});
         const proof = await page.pdf({printBackground:true,preferCSSPageSize:true});
@@ -118,6 +122,21 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
         await page.evaluate(()=>{document.querySelector('#pages').replaceChildren(...window.previousPages)});
       }
       const size = await target.boundingBox();
+      console.log('LEGALLIMITS',name,await target.evaluate(el=>{
+        const stats = [];
+        for (const td of el.querySelectorAll('tbody td:not(.no-schedule),thead th,.combined-morning-panel')) {
+          const box=td.getBoundingClientRect();
+          const tr=document.createTreeWalker(td,NodeFilter.SHOW_TEXT);
+          let margin=Infinity;
+          while(tr.nextNode()) {
+            if (!tr.currentNode.data.trim()) continue;
+            const r=document.createRange();r.selectNodeContents(tr.currentNode);
+            for(const {left,right,width} of r.getClientRects()) if(width) margin=Math.min(margin,left-box.left,box.right-right);
+          }
+          if (margin < 6) stats.push([+margin.toFixed(1),td.textContent.trim().slice(0,35)]);
+        }
+        return JSON.stringify(stats.sort(([a],[b])=>a-b).slice(0,6))
+      }));
       console.log('LEGALBOX',name,JSON.stringify(size));
       console.log('LEGALOVER',name,await page.locator('#page-overflow-warning').textContent());
       if (output) {
@@ -131,6 +150,7 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
 
     await draw('choref', 5787);
     await capture('winter', 1);
+    await capture('spring',2);
     assert.equal(await chart.nth(1).locator('td[data-combined-col="B"]').count(), 9);
     assert.equal(await chart.nth(1).locator('td[data-combined-col="C"]').count(), 9);
     console.log('LEGALBIG',await chart.nth(1).locator('.combined-morning-panel .sh-row.is-big').count());
@@ -150,6 +170,7 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
     assert.ok(await chart.locator('.is-molad').count() > 0);
     assert.ok(await chart.locator('.combined-morning-panel .chanukah-highlight').count() > 0);
     await draw('choref', 5787, {split:true});
+    console.log('LEGALSPLIT',await chart.evaluateAll(pages=>JSON.stringify(pages.map(el=>[el.dataset.pageIndex,el.style.getPropertyValue('--sheet-font-size'),el.querySelectorAll('tbody tr').length]))));
     const splitPage = chart.filter({has:page.locator('.combined-chart-table + .combined-chart-table')}).first();
     assert.equal(await splitPage.locator('.combined-morning-panel').count(), 1);
     assert.equal(await splitPage.locator('.morning-continuation').count(), 1);

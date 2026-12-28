@@ -195,7 +195,9 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
     const sections = primaryTables.length ? primaryTables : [null];
     const summerColumns = sections.some(table => table?.querySelector('col[data-colkey="J"]'))
       || (!primaryTables.length && shabbos.season === 'kayitz');
-    const rightWidths = shared ? (summerColumns ? { B: 11.4, C: 10.2, E: 13.5 } : { B: 12.5, C: 11.5, E: 14.5 }) : summerColumns ? { B: 14.5, C: 11.5, E: 10.5 } : { B: 16, C: 13, E: 13.3 };
+    const rightWidths = shared
+      ? summerColumns ? { B: 10.7, C: 9.4, E: 13.5 } : { B: 11.8, C: 10.6, E: 14.5 }
+      : summerColumns ? { B: 14.5, C: 11.5, E: 10.5 } : { B: 16, C: 13, E: 13.3 };
     const parshaWidth = shared ? (options.showMolad ? 11 : 9) : options.showMolad ? 10 : 8;
     const panel = weekdayPages[index]?.querySelector('.shacharis-panel')?.cloneNode(true);
     const body = document.createElement('div');
@@ -219,10 +221,10 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
       table.className = 'combined-chart-table';
       table.dir = 'ltr';
       const weights = shared && definitions.some(d => d.key === 'J')
-        ? { B: 96, C: 142, D: 108, E: 94, F: 65, G: 105, H: 92, I: 86, J: 86, K: 80, L: 123 }
+        ? { B: 96, C: 146, D: 108, E: 94, F: 62, G: 104, H: 96, I: 86, J: 86, K: 80, L: 138 }
         : definitions.some(definition => definition.key === 'J')
         ? { B: 100, C: 175, D: 100, E: 90, F: 65, G: 100, H: 85, I: 75, J: 75, K: 75, L: 175 }
-        : { B: 90, C: 95, D: 100, E: 90, F: 55, G: 65, H: 80, I: 170, L: 170 };
+        : { B: 90, C: 95, D: 100, E: 90, F: 55, G: 65, H: shared ? 85 : 80, I: 170, L: 170 };
       const weightFor = definition => Number(shabbos.columnWidths?.[definition.key]) > 0
         ? Number(shabbos.columnWidths[definition.key]) : weights[definition.key] || 90;
       const weightSum = definitions.reduce((sum, definition) => sum + weightFor(definition), 0);
@@ -248,7 +250,7 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
         header.append(cell);
       }
       if (shared) {
-        // Real column headings let assistive technology distinguish the two services.
+        // Real column headings let assistive technology distinguish each weekday service.
         const group = table.tHead.rows[0];
         group.className = 'combined-service-head';
         group.cells[0].remove();
@@ -283,7 +285,15 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
           cell.className = 'no-schedule';
         };
         if (shared && !primary) blank(definitions.length);
-        else for (const definition of definitions) row.append(primary?.cells.get(definition.key)?.cloneNode(true) || document.createElement('td'));
+        else for (const definition of definitions) {
+          const td = primary?.cells.get(definition.key)?.cloneNode(true) || document.createElement('td');
+          // A spring page can have the three Plag columns and the longer winter
+          // Friday list at once. Give the list a third line in the narrow column.
+          if (shared && summerColumns && definition.key === 'L' && !td.classList.contains('overridden')) {
+            balanceTimeList(td.querySelector('.cell'), SLASH);
+          }
+          row.append(td);
+        }
         if (shared && !chol) blank(weekdayKeys.length);
         else for (const key of weekdayKeys) {
           const cell = key !== 'E' && chol?.cells.get(key) ? chol.cells.get(key).cloneNode(true) : document.createElement('td');
@@ -292,7 +302,7 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
             const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
             for (let node; (node = text.nextNode());) node.data = node.data.replaceAll('\u00a0/\u00a0', '\u2002 ');
           }
-          if (shared && key === 'B') balanceMaariv(cell.querySelector('.cell'));
+          if (shared && key === 'B') balanceTimeList(cell.querySelector('.cell'));
           cell.classList.add('combined-weekday-cell');
           cell.dataset.combinedCol = key;
           row.append(cell);
@@ -333,22 +343,24 @@ export function buildCombinedChartPages(shabbos, weekday, state, options = {}) {
 }
 
 // Balance plain time lists only. Keep tags, custom notes and special schedules intact.
-function balanceMaariv(cell) {
+function balanceTimeList(cell, separator = '\u2002') {
   if (!cell || cell.querySelector(':not(u,br)')) return;
   const items = [];
   for (const node of cell.childNodes) {
     if (node.nodeName === 'BR') continue;
-    if (node.nodeType === Node.TEXT_NODE) items.push(...node.data.split(/\s+/).filter(Boolean));
-    else items.push(node);
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = separator === SLASH ? node.data.replaceAll(SLASH, ' ') : node.data;
+      items.push(...text.split(/\s+/).filter(Boolean));
+    } else items.push(node);
   }
   if (items.length < 7 || !items.every(item => /^\d{1,2}:\d{2}\*{0,2}$/.test(item.textContent ?? item))) return;
   const rows = Math.ceil(items.length / 3);
   cell.replaceChildren();
   for (let remaining = rows; remaining; remaining--) {
     const line = document.createElement('div');
-    line.className = 'maariv-line';
+    line.className = 'combined-time-line';
     for (const item of items.splice(0, Math.floor(items.length / remaining))) {
-      if (line.childNodes.length) line.append('\u2002');
+      if (line.childNodes.length) line.append(separator);
       line.append(item);
     }
     cell.append(line);
@@ -432,15 +444,17 @@ function syncCombinedChartHeights(pagesEl) {
         body.style.height = `${available}px`;
         const panel = body.querySelector('.combined-morning-panel');
         if (panel) {
-          const cell = body.querySelector('td[data-combined-col="E"]');
-          const first = rows[0].getBoundingClientRect(), last = rows.at(-1).getBoundingClientRect();
-          const region = body.getBoundingClientRect(), column = cell.getBoundingClientRect();
+          // The first or last Shabbos may have no regular weekday schedule.
+          const mornings = body.querySelectorAll('td[data-combined-col="E"]');
+          const first = mornings[0].getBoundingClientRect();
+          const last = mornings[mornings.length - 1].getBoundingClientRect();
+          const region = body.getBoundingClientRect();
           // Even a one-week part needs room for the full morning schedule.
           const inset = Math.min(16, (first.height + last.height) * 0.175);
           panel.style.top = `${first.top - region.top + inset}px`;
           panel.style.height = `${last.bottom - first.top - 2 * inset}px`;
-          panel.style.left = `${column.left - region.left + column.width * 0.04}px`;
-          panel.style.width = `${column.width * 0.92}px`;
+          panel.style.left = `${first.left - region.left + first.width * 0.04}px`;
+          panel.style.width = `${first.width * 0.92}px`;
         }
       }
       pages.forEach(centerMoladNotes);

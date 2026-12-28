@@ -6280,7 +6280,7 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
 .page.is-combined-legal .combined-morning-panel { text-align:center; font-weight:400; }
 .page.is-combined-legal .combined-morning-panel .is-big { font-weight:700; }
 .page.is-combined-legal tbody tr td.no-schedule { background:white; }
-.page.is-combined-legal .maariv-line { white-space:nowrap; line-height:1.12; }
+.page.is-combined-legal .combined-time-line { white-space:nowrap; line-height:1.12; }
 .is-combined-legal .footer-text { font-size:calc(var(--sheet-font-size) * 0.81); }
 @media (max-width:600px) {
   .poster-bar .chart-print-layout .week-switch:is(.is-three,.is-four) { width:100%; display:grid; grid-template-columns:repeat(2,1fr); border-radius:12px; }
