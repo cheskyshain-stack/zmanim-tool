@@ -82,6 +82,17 @@ async function test(){
         await click('#nav-manager');
         await show('manager','.manager-grid');
         assert.match(await el('.manager-grid').innerText(),/400/);
+        await click('#nav-books');
+        await show('accounting','#books-ledger');
+        assert.equal(await el('#books h1').innerText(),'General ledger');
+        for(const [section,title] of [['chart','Chart of accounts'],['journal','Journal entry'],['trial','Trial balance'],
+            ['balance','Balance sheet'],['income','Income statement'],['bank','Bank reconciliation'],['close','Close period']]){
+            await click('#books nav a[href="#books/'+section+'"]');
+            await el('#books h1').filter({hasText:title}).waitFor();
+            await show('books-'+section,'#books-body');
+        }
+        await click('#nav-gateway');
+        await show('gateway-activity','#screen h1:has-text("Gateway activity")');
         await click('#nav-desk');
         await el('.desk-stats').waitFor();
         await click('#create');
@@ -143,6 +154,7 @@ async function test(){
         const testFrame=staff.frameLocator('iframe[data-home-tool-key=officeDemo]');
         await testFrame.locator('.desk-stats').waitFor();
         assert.equal(await testFrame.locator('#nav-issues').count(),0);
+        assert.equal(await testFrame.locator('#nav-books,#nav-gateway').count(),0);
         assert.equal(await testFrame.locator('#journal').isVisible(),false);
         await grant(false);
         await testFrame.locator('#nav-invoices').click();
