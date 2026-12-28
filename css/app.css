@@ -6271,7 +6271,8 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
 /* Admin shared weekday and Shabbos table on landscape Letter. */
 .page.is-combined-letter :is(th,td) { padding:0.12em 0.09em; line-height:1.12; }
 .page.is-combined-letter .cell { white-space:nowrap; line-height:1.2; }
-.page.is-combined-letter .combined-service-head th { font-size:var(--sheet-font-size); }
+.page.is-combined-letter .combined-service-head th { font-size:var(--sheet-font-size); padding-block:.32em; line-height:1.2; }
+.page.is-combined-letter .chart-room-heading { line-height:1.2; }
 .page.is-combined-letter :is(.weekday-label,.combined-weekday-head) { background:var(--sheet-accent); }
 .page.is-combined-letter :is(.weekday-label,.combined-weekday-head:first-child,td[data-combined-col="B"],td.no-schedule[colspan="2"]) { border-left:2px solid #969696; }
 .page.is-combined-letter .combined-weekday-head { border-top:1px solid #aaa; }

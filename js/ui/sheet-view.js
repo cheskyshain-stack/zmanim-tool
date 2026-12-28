@@ -467,12 +467,24 @@ function syncCombinedChartHeights(pagesEl) {
         const borders = tables.map(table => table.getBoundingClientRect().height
           - [...table.rows].reduce((sum, row) => sum + row.getBoundingClientRect().height, 0));
         const rows = tables.flatMap(table => [...table.tBodies[0].rows]);
-        const height = Math.max(...rows.map(row => row.getBoundingClientRect().height), 0,
-          (available - gap * (tables.length - 1) - heads.reduce((sum, value) => sum + value, 0)
-            - borders.reduce((sum, value) => sum + value, 0)) / rows.length);
-        rows.forEach(row => { row.style.height = `${height}px`; });
+        const rowBudget = available - gap * (tables.length - 1) - heads.reduce((sum, value) => sum + value, 0)
+          - borders.reduce((sum, value) => sum + value, 0);
+        const minima = rows.map(row => row.getBoundingClientRect().height);
+        // A single long schedule should use spare room from shorter weeks before
+        // shrinking every line on the page. Keep equal heights when they fit.
+        let height = Math.max(0, rowBudget / rows.length);
+        if (layout.page.classList.contains('is-combined-letter')) {
+          let remaining = rowBudget;
+          for (const [i, min] of minima.slice().sort((a,b) => b-a).entries()) {
+            if (min <= height) break;
+            remaining -= min;
+            height = i + 1 < rows.length ? Math.max(0, remaining / (rows.length - i - 1)) : 0;
+          }
+        } else height = Math.max(height, ...minima);
+        rows.forEach((row, i) => { row.style.height = `${Math.max(minima[i], height)}px`; });
         tables.forEach((table, index) => {
-          table.style.height = `${heads[index] + height * table.tBodies[0].rows.length + borders[index]}px`;
+          const used = [...table.tBodies[0].rows].reduce((sum, row) => sum + parseFloat(row.style.height), 0);
+          table.style.height = `${heads[index] + used + borders[index]}px`;
         });
         const used = tables.slice(0, -1).reduce((sum, table) => sum + table.getBoundingClientRect().height, 0);
         tables.at(-1).style.height = `${Math.max(0, available - used - gap * (tables.length - 1))}px`;
