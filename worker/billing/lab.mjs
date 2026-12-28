@@ -2,7 +2,7 @@
 // The caller supplies an isolated database. No public payment or mail client exists here.
 import {installTeam,hasBooksAccess,recordOperator,teamAction,teamState} from './lab-team.mjs';
 import {installBooks,booksAction,booksState} from './lab-books.mjs';
-import {gatewayAction,gatewayState,runGatewaySync} from './lab-gateway.mjs';
+import {gatewayAction,gatewayState,runGatewaySync,guardManualGateway} from './lab-gateway.mjs';
 import {summarize} from './reports.mjs';
 import {ledgerFor} from './ledger.mjs';
 import {schedules} from './posting.mjs';
@@ -117,6 +117,26 @@ function overview(db,today,data) {
         plans,attempts,notices,received,donations,giftCount};
 }
 
+// Compare the simulated merchant report with actual receipt postings, not
+// just queue flags. A lost response stays unresolved until a history pull.
+function gatewayReport(ctx) {
+    const data=gatewayState(ctx);
+    const rows=ctx.db.prepare(`SELECT s.merchant,COUNT(*) AS reported,
+        SUM(CASE WHEN e.status IS NULL OR e.status='unknown' THEN 1 ELSE 0 END) AS missing,
+        SUM(CASE WHEN e.status='review' THEN 1 ELSE 0 END) AS review,
+        SUM(CASE WHEN e.status IN ('posted','review') AND s.result='approved' THEN s.amount ELSE 0 END) AS approved,
+        SUM(CASE WHEN p.kind='payment' THEN p.amount ELSE 0 END) AS booked
+        FROM lab_gateway_source s LEFT JOIN lab_gateway_events e ON e.id=s.id
+        LEFT JOIN entries p ON p.id=e.paymentId AND p.fund=s.fund AND p.householdId=e.householdId
+        GROUP BY s.merchant`).all();
+    for(const m of data.merchants){
+        const r=rows.find(row=>row.merchant===m.merchant);
+        m.coverage=r?{...r,difference:r.approved-r.booked}:
+            {reported:0,missing:0,review:0,approved:0,booked:0,difference:0};
+    }
+    return data;
+}
+
 export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) {
     check(Object.hasOwn(workspaces,space),'Unknown demo workspace.');
     transaction(db,()=>{
@@ -166,7 +186,7 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                     if(path==='report')return ledger.report(user);
                     if(path==='journal.csv')return ledger.exportJournal(user);
                     if(path==='lab/books')return booksState(ctx);
-                    if(path==='lab/gateway')return gatewayState(ctx);
+                    if(path==='lab/gateway')return gatewayReport(ctx);
                     if(path==='lab/team')return teamState(ctx);
                     if(path==='lab/profiles')return profiles(ctx);
                     if(path==='lab/contacts')return contactState(ctx);
@@ -181,6 +201,7 @@ export function sandbox(db,transaction,{space='commons',start=newYorkDay()}={}) 
                     let result,action,summary='';
                     if(path==='commands') {
                         check(supported.has(body?.type),'Unsupported demo action.',422);
+                        guardManualGateway(ctx,body);
                         result=ledger.command(user,body);
                         action=body.type;
                         if(['invoice','bulkSchedule','createGroup','groupChange','run'].includes(action))runNotices(ctx);
