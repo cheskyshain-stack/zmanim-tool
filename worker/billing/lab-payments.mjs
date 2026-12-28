@@ -76,6 +76,16 @@ export function paymentState({db,actor,today}) {
         FROM lab_payment_plans p LEFT JOIN lab_plan_pauses h ON p.id=h.planId ORDER BY p.id DESC`).all()
         .map(p=>({...p,canceled:Boolean(p.canceled),kind:p.invoiceId ? 'invoice':'donation'}));
     const receipts = db.prepare(receiptRows+' ORDER BY r.date DESC,r.id DESC').all().map(receipt);
+    // A matched import refers to an existing ledger posting. Display it once
+    // without copying it into lab_receipts or exposing the gateway queue.
+    const external=db.prepare(`SELECT 'G'||e.id AS id,e.householdId,p.date,s.fund,s.amount,
+        e.invoiceId,e.paymentId,e.kind,s.reference,i.description,s.day AS gatewayDate,
+        (SELECT SUM(amount) FROM entries WHERE receiptId=p.id AND kind IN ('refund','return','voidPayment')) AS reversed
+        FROM lab_gateway_events e JOIN lab_gateway_source s ON s.id=e.id
+        JOIN entries p ON p.id=e.paymentId LEFT JOIN entries i ON i.id=e.invoiceId
+        WHERE e.status='posted' ORDER BY e.id DESC`).all();
+    for(const row of external) receipts.push({...row,external:true,status:'approved',
+        kind:row.kind==='gift'?'donation':row.kind,description:row.description||'Gateway payment'});
     return {today,funds,cards,schedules,receipts};
 }
 
@@ -243,6 +253,7 @@ function action(ctx,body) {
 
 export function paymentAction(ctx,body) {
     allowed(ctx.actor,staff);
+    if(body?.type==='resume')check(ctx.accounting===true,'Accounting access required.',403);
     check(typeof body?.key==='string' && /^[a-zA-Z0-9_-]{8,100}$/.test(body.key),'Use a unique payment request key.');
     const key = hash(body.key);
     // Requests are flat and strictly whitelisted. Keep no untrusted raw payload.
