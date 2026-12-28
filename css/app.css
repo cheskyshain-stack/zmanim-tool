@@ -877,8 +877,7 @@ table { width: 100%; border-collapse: collapse; font-size: var(--sheet-font-size
 .week-nav-print-one .chart-print-layout { flex-basis: 100%; justify-content: center; }
 .week-nav-print-one .chart-print-paper-hint { flex-basis: 100%; margin: 0; text-align: center; font: 400 12px Arial,sans-serif; }
 .page.is-combined-chart { width: 17in; min-height: 11in; }
-.page.is-combined-chart.is-combined-letter { width: 11in; min-height: 8.5in; }
-.is-combined-letter th, .is-combined-letter td { padding-inline: 0.02in; }
+.page.is-combined-chart.is-combined-legal { width: 14in; min-height: 8.5in; }
 .combined-chart-body { display: flex; flex-direction: column; gap: 0.12in; position: relative; flex: none; }
 .combined-chart-body > table { flex: none; table-layout: fixed; }
 .is-combined-chart .combined-group-head th { font-size: calc(var(--sheet-font-size) + 4pt); line-height: 1.15; }
@@ -6268,33 +6267,21 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
 @media screen and (max-width:380px) { .luach-tools-page-bar { gap:12px; padding-inline:12px; } .luach-tools-page-bar h1 { font-size:19px; } }
 @media print { .luach-home-tools,.luach-tools-page { display:none!important; } }
 
-/* Admin shared weekday and Shabbos table on landscape Letter. */
-.page.is-combined-letter :is(th,td) { padding:0.12em 0.09em; line-height:1.12; }
-.page.is-combined-letter .cell { white-space:nowrap; line-height:1.2; }
-.page.is-combined-letter .combined-service-head th { font-size:var(--sheet-font-size); padding-block:.32em; line-height:1.2; }
-.page.is-combined-letter .chart-room-heading { line-height:1.2; }
-.page.is-combined-letter :is(.weekday-label,.combined-weekday-head) { background:var(--sheet-accent); }
-.page.is-combined-letter :is(.weekday-label,.combined-weekday-head:first-child,td[data-combined-col="B"],td.no-schedule[colspan="2"]) { border-left:2px solid #969696; }
-.page.is-combined-letter .combined-weekday-head { border-top:1px solid #aaa; }
-.page.is-combined-letter td.combined-weekday-cell {
-  vertical-align:middle;
-  background:color-mix(in srgb,var(--sheet-accent) 16%,white);
-  border-top:1px solid #a8a8a8;
-}
-.page.is-combined-letter td.combined-weekday-cell.weekday-tint { background:color-mix(in srgb,var(--sheet-accent) 46%,white); }
-.page.is-combined-letter tbody tr td.no-schedule { background:white; }
-.page.is-combined-letter .maariv-line { white-space:nowrap; line-height:1.12; }
-.is-combined-letter .page-footer { flex-wrap:wrap; row-gap:0.05in; }
-.chart-mornings { flex:0 0 100%; display:flex; flex-wrap:wrap; justify-content:center; background:#f1f1f1; font-size:calc(var(--sheet-font-size) + 1.5pt); text-align:center; }
-.chart-mornings > div { flex:1 1 auto; padding:0.32em; }
-.chart-mornings > div + div { border-right:1px solid #aaa; }
-.chart-mornings strong { display:block; margin-bottom:0.18em; }
-.chart-mornings bdi { display:inline-block; margin-inline:0.28em; white-space:nowrap; }
-.chart-mornings > div:first-child { font-weight:bold; }
-.chart-mornings > div:not(:first-child) { font-size:0.93em; }
-.chart-mornings > div:not(:first-child), .chart-mornings > div:not(:first-child) * { font-weight:400!important; }
-.chart-mornings > div { direction:ltr; }
-.chart-mornings strong { direction:rtl; }
+/* Admin shared weekday and Shabbos table on landscape US Legal. */
+.page.is-combined-legal :is(th,td) { padding:0.12em 0.09em; line-height:1.12; }
+.page.is-combined-legal .cell { white-space:nowrap; line-height:1.2; }
+.page.is-combined-legal .combined-service-head th { font-size:var(--sheet-font-size); padding-block:.32em; line-height:1.2; }
+.page.is-combined-legal .chart-room-heading { line-height:1.2; }
+.page.is-combined-legal :is(.weekday-label,.combined-weekday-head) { background:var(--sheet-accent); }
+.page.is-combined-legal :is(.weekday-label,.combined-weekday-head:first-child,td[data-combined-col="B"],td.no-schedule[colspan="3"]) { border-left:2px solid #969696; }
+.page.is-combined-legal .combined-weekday-head { border-top:1px solid #aaa; }
+.page.is-combined-legal .combined-weekday-cell .cell { white-space:normal; }
+.page.is-combined-legal .morning-continuation { background:white; }
+.page.is-combined-legal .combined-morning-panel { text-align:center; font-weight:400; }
+.page.is-combined-legal .combined-morning-panel .is-big { font-weight:700; }
+.page.is-combined-legal tbody tr td.no-schedule { background:white; }
+.page.is-combined-legal .maariv-line { white-space:nowrap; line-height:1.12; }
+.is-combined-legal .footer-text { font-size:calc(var(--sheet-font-size) * 0.81); }
 @media (max-width:600px) {
   .poster-bar .chart-print-layout .week-switch:is(.is-three,.is-four) { width:100%; display:grid; grid-template-columns:repeat(2,1fr); border-radius:12px; }
   .poster-bar .chart-print-layout .week-switch .week-switch-side {
@@ -6304,6 +6291,3 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
   .chart-print-layout .week-switch:is(.is-three,.is-four) .week-switch-thumb { display:none; }
   .chart-print-layout .week-switch-radio:checked + label { background:var(--accent,#234669); color:white; }
 }
-.is-combined-letter .footer-text { font-size:calc(var(--sheet-font-size) * 0.81); }
-.is-combined-letter .chart-mornings bdi { unicode-bidi:isolate; }
-.page.is-combined-letter .combined-weekday-cell .cell { white-space:normal; }

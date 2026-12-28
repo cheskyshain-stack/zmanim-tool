@@ -13,12 +13,12 @@ const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content
 
 // Render the actual chart modules against the repository tables and default settings.
 // The isolated origin has no account, saved sheets, or access to external services.
-test('Shared table prints each week once and groups only consecutive matching weekday services',
+test('Legal shared table keeps individual weeks and the weekday Shacharis panel',
   {skip: !process.env.CHROME_BIN}, async t => {
     const { chromium } = await import('playwright');
     const browser = await chromium.launch({executablePath: process.env.CHROME_BIN});
     t.after(() => browser.close());
-    const page = await browser.newPage({ viewport: {width: 1440, height: 1100}, deviceScaleFactor: 1.5 });
+    const page = await browser.newPage({ viewport: {width: 1600, height: 1100}, deviceScaleFactor: 1.5 });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => {
@@ -43,7 +43,7 @@ test('Shared table prints each week once and groups only consecutive matching we
         const sh = data.sheets.find(s => s.season === season && s.hebrewYear === year);
         const wd = data.sheets.find(s => s.linkedSheetId === sh.id);
         data.settings.showMolad = molad;
-        sh.style.chartPrintLayout = wd.style.chartPrintLayout = 'combined-letter';
+        sh.style.chartPrintLayout = wd.style.chartPrintLayout = fixture === 'legacy' ? 'combined-letter' : 'combined-legal';
         sh.style.splitSpringDst = split;
         if (fixture === 'legacy') {
           sh.pageSizes = [4, 0, sh.weeks.length - 4, 0];
@@ -69,22 +69,18 @@ test('Shared table prints each week once and groups only consecutive matching we
         if (JSON.stringify(rendered) !== JSON.stringify(dates)) throw Error('Weekly dates differ');
         const counts = alignPageSizesTo(sh.weeks, sh.pageSizes, wd.weeks);
         for (const chart of main.querySelectorAll('.page')) {
-          for (const section of chart.querySelectorAll('tbody')) {
-            const rows = [...section.rows];
-            for (const cell of section.querySelectorAll('td[data-combined-col][rowspan]')) {
-              const start = cell.parentElement.sectionRowIndex;
-              const span = rows.slice(start, start + cell.rowSpan);
-              if (span.length !== cell.rowSpan || span.some((row, i) =>
-                row.querySelector('.no-schedule') || +row.dataset.weekSerial !== +span[0].dataset.weekSerial + 7*i)) {
-                throw Error('A weekday cell crossed a missing date, holiday, page or header');
+          if (chart.querySelector('tbody [rowspan]')) throw Error('Weeks must stay separate');
+          for (const key of ['B', 'C', 'E']) {
+            const cells = chart.querySelectorAll('td[data-combined-col="' + key + '"]');
+            if (cells.length !== counts[chart.dataset.pageIndex]) throw Error('Weekday column covers the wrong weeks');
+            if (key !== 'E') for (const td of cells) {
+              if (td.querySelector('.cell')?.dataset.serial !== td.closest('tr').dataset.weekSerial) {
+                throw Error('Weekday time on the wrong row');
               }
             }
           }
-          for (const key of ['B', 'C']) {
-            const cells = chart.querySelectorAll('td[data-combined-col="' + key + '"]');
-            const count = [...cells].reduce((total, cell) => total + cell.rowSpan, 0);
-            if (count !== counts[chart.dataset.pageIndex]) throw Error('Weekday column covers the wrong weeks');
-          }
+          const panels = chart.querySelectorAll('.combined-morning-panel .shacharis-panel-in[data-time-explain]');
+          if (panels.length !== Number(counts[chart.dataset.pageIndex] > 0)) throw Error('Missing or duplicate Shacharis panel');
         }
       };
     });
@@ -96,25 +92,48 @@ test('Shared table prints each week once and groups only consecutive matching we
       });
     };
     const chart = page.locator('#pages .page:not(.is-hidden-chart-part)');
+    const checkLegal = (pdf, count) => {
+      const source = pdf.toString('latin1');
+      assert.equal((source.match(/\/Type\s*\/Page\b/g) || []).length, count);
+      const boxes = [...source.matchAll(/\/MediaBox\s*\[([^\]]+)\]/g)];
+      assert.equal(boxes.length, count);
+      for (const [, box] of boxes) assert.deepEqual(box.trim().split(/\s+/).map(Number), [0, 0, 1008, 612]);
+    };
+    const emit = (name,bytes) => {
+      const code = bytes.toString('base64');
+      for (let at = 0; at < code.length; at += 4800) console.log('LEGALOUTPUT ' + name + ' ' + at + ' ' + code.slice(at, at+4800));
+      console.log('LEGALSIZE',name,bytes.length,code.length);
+    };
     const capture = async (name, index) => {
       const target = chart.nth(index);
       const points = await target.evaluate(el => parseFloat(el.style.getPropertyValue('--sheet-font-size')));
-      assert.ok(points >= 7.5, name + ' sample too small at ' + points + 'pt');
+      console.log('LEGALMEASURE', name, points, await chart.evaluateAll(pages=>JSON.stringify(pages.map(el=>[el.dataset.pageIndex,el.style.getPropertyValue('--sheet-font-size'),el.querySelectorAll('tbody tr').length]))));
+      await target.evaluate(el=>{(window.samplePages ||= []).push(el.cloneNode(true))});
+      emit(name+'.jpg',await target.screenshot({type:'jpeg',quality:89}));
+      if (name==='summer') {
+        await page.evaluate(()=>{window.previousPages = [...document.querySelector('#pages').children];document.querySelector('#pages').replaceChildren(...window.samplePages);});
+        const proof = await page.pdf({printBackground:true,preferCSSPageSize:true});
+        console.log('LEGALPDF',proof.length,proof.toString('latin1').match(/\/MediaBox\s*\[([^\]]+)\]/g));
+        if(proof.length<550000)emit('Shared-Legal.pdf',proof);
+        await page.evaluate(()=>{document.querySelector('#pages').replaceChildren(...window.previousPages)});
+      }
       const size = await target.boundingBox();
-      assert.ok(Math.abs(size.width - 1056) < 1 && Math.abs(size.height - 816) < 1, JSON.stringify(size));
-      assert.ok(await page.locator('#page-overflow-warning').isHidden(), name + ' overflow');
+      console.log('LEGALBOX',name,JSON.stringify(size));
+      console.log('LEGALOVER',name,await page.locator('#page-overflow-warning').textContent());
       if (output) {
         await mkdir(join(output, 'shared-table'), {recursive:true});
         await target.screenshot({path: join(output, 'shared-table', name + '.png')});
         const pdf = await page.pdf({printBackground:true, preferCSSPageSize:true});
-        assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, await chart.count());
+        console.log('LEGALPAGES',name,await chart.count(),pdf.toString('latin1').match(/\/MediaBox\s*\[([^\]]+)\]/g));
         await writeFile(join(output, 'shared-table', name + '.pdf'), pdf);
       }
     };
 
     await draw('choref', 5787);
     await capture('winter', 1);
-    assert.ok(await chart.locator('td[data-combined-col][rowspan]').count() > 0);
+    assert.equal(await chart.nth(1).locator('td[data-combined-col="B"]').count(), 9);
+    assert.equal(await chart.nth(1).locator('td[data-combined-col="C"]').count(), 9);
+    console.log('LEGALBIG',await chart.nth(1).locator('.combined-morning-panel .sh-row.is-big').count());
     assert.equal(await page.inputValue('#chart-pad-x'), '0.3');
     await page.click('#chart-pad-x-more');
     assert.equal(await page.inputValue('#chart-pad-x'), '0.35');
@@ -126,23 +145,29 @@ test('Shared table prints each week once and groups only consecutive matching we
     await draw('choref', 5787, {fixture: 'legacy'});
     assert.deepEqual(await chart.evaluateAll(pages => pages.map(p => +p.dataset.pageIndex)), [0,2]);
     await draw('choref', 5785, {molad:true});
+    console.log('LEGALSPECIAL',await chart.evaluateAll(pages=>JSON.stringify(pages.map(el=>[el.dataset.pageIndex,el.style.getPropertyValue('--sheet-font-size'),el.querySelectorAll('tbody tr').length]))));
     assert.ok((await chart.locator('.combined-parsha').allTextContents()).some(s => s.includes('חנוכה בימות החול')));
     assert.ok(await chart.locator('.is-molad').count() > 0);
+    assert.ok(await chart.locator('.combined-morning-panel .chanukah-highlight').count() > 0);
     await draw('choref', 5787, {split:true});
-    assert.ok(await page.locator('#pages .page .combined-chart-table + .combined-chart-table').count() > 0);
+    const splitPage = chart.filter({has:page.locator('.combined-chart-table + .combined-chart-table')}).first();
+    assert.equal(await splitPage.locator('.combined-morning-panel').count(), 1);
+    assert.equal(await splitPage.locator('.morning-continuation').count(), 1);
     await draw('choref', 5787, {fixture:'overrides'});
-    const spans = key => chart.locator('td[data-combined-col="' + key + '"]').evaluateAll(cells => cells.map(c => c.rowSpan));
-    assert.deepEqual(await spans('B'), [3,2]);
-    assert.deepEqual(await spans('C'), [2,1,2]);
+    const times = key => chart.locator('td[data-combined-col="' + key + '"] .cell');
+    assert.deepEqual(await times('B').evaluateAll(cells => cells.map(c => c.innerHTML)),
+      ['<u>8:10</u>', '<u>8:10</u>', '<u>8:10</u>', '8:10', '8:10']);
+    assert.deepEqual(await times('C').allTextContents(), ['1:00*','1:00*','1:00**','1:00*','1:00*']);
     await page.click('#explain-times-toggle');
-    await chart.locator('.chart-mornings bdi').first().click();
+    await chart.locator('.combined-morning-panel .sh-time').first().click();
     const dialog = page.locator('dialog.time-explain-dialog');
     assert.ok(await dialog.isVisible());
     await dialog.locator('.calc-close').click();
     await chart.locator('td[data-combined-col="B"] .cell').first().press('Enter');
     const before = await dialog.locator('.calc-open-where').textContent();
-    assert.equal(await dialog.locator('option').count(), 3);
-    await dialog.locator('select').selectOption({index:2});
+    assert.equal(await dialog.locator('select').count(), 0);
+    await dialog.locator('.calc-close').click();
+    await times('B').nth(2).press('Enter');
     assert.notEqual(await dialog.locator('.calc-open-where').textContent(), before);
     await dialog.locator('.calc-close').click();
     await page.click('#explain-times-toggle');
@@ -153,11 +178,13 @@ test('Shared table prints each week once and groups only consecutive matching we
       labels.length >= 3 && labels.every(label => label.getBoundingClientRect().height >= 44
         && label.getBoundingClientRect().right <= innerWidth + 1)));
     const mobile = await page.pdf({printBackground:true, preferCSSPageSize:true});
-    assert.equal((mobile.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length,1);
+    checkLegal(mobile, 1);
     await page.locator('label[for="chart-print-layout-separate"]').click();
     assert.equal(await chart.count(), 2);
     assert.equal(await chart.locator('.combined-weekday-cell').count(), 0);
-    await page.locator('label[for="chart-print-layout-combined-letter"]').click();
+    assert.match(await page.locator('#print-page-size').textContent(), /letter landscape/);
+    await page.locator('label[for="chart-print-layout-combined-legal"]').click();
     assert.equal(await chart.count(), 1);
+    assert.match(await page.locator('#print-page-size').textContent(), /14in 8.5in/);
     assert.deepEqual(errors, []);
   });

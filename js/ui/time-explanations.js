@@ -1,6 +1,5 @@
 import { cellDetailHtml } from './calc-cell.js';
 import { fixedTime } from '../zmanim/trace.js';
-import { dateFromSerial } from '../zmanim/solar.js';
 import { announcedWeekCell } from '../announced.js';
 import { useStraightHebrewQuotes } from '../util.js';
 
@@ -11,25 +10,11 @@ let timeExplainNext = 0;
 const timeExplainDetails = new Map();
 const timeExplainPattern = /\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?\b/gi;
 
-function registerExplanation(detail) {
+export function timeExplanationAttrs(detail) {
+  if (!timeExplainInstalled) return '';
   const id = String(++timeExplainNext);
   timeExplainDetails.set(id, { ...detail, registeredAt: Date.now() });
-  return id;
-}
-
-export function timeExplanationAttrs(detail) {
-  return timeExplainInstalled ? ` data-time-explain="${registerExplanation(detail)}"` : '';
-}
-
-// Equal printed times may have different calculations. Keep the details themselves
-// because the registry removes entries belonging to cells no longer on screen.
-export function groupTimeExplanations(cells) {
-  if (!timeExplainInstalled) return;
-  const weeks = cells.map(cell => ({
-    date: dateFromSerial(Number(cell.dataset.serial)),
-    detail: timeExplainDetails.get(cell.dataset.timeExplain),
-  }));
-  if (weeks.every(week => week.detail)) cells[0].dataset.timeExplain = registerExplanation({ weeks });
+  return ` data-time-explain="${id}"`;
 }
 
 export function chartExplanationAttrs(row, key, header, chartName, { value = row[key], fixed = false, announcedWeek = null } = {}) {
@@ -127,7 +112,9 @@ export function installTimeExplanations(main, host) {
     refresh();
   });
 
-  const showDetails = (content, root, index, detail) => {
+  const open = (root, index) => {
+    const detail = timeExplainDetails.get(root.dataset.timeExplain);
+    if (!detail) return;
     const tokens = timeExplainTokens(root);
     const pool = [...(detail.times || [])];
     const selected = tokens.map(token => {
@@ -145,36 +132,15 @@ export function installTimeExplanations(main, host) {
     const context = timeExplainContext(root, detail);
     const note = [context.note, missing ? 'This displayed time has no recorded calculation. Check the source schedule before treating it as a fixed time.' : ''].filter(Boolean).join(' ');
     const fixed = times.length && times.every(t => t.steps.every(s => ['fixed', 'condition', 'underline', 'mark'].includes(s.kind)));
-    content.innerHTML = cellDetailHtml({ ...context, note, printed: choices.map(c => c.token.text).join(' / '), times });
-    useStraightHebrewQuotes(content);
+    dialog.innerHTML = cellDetailHtml({ ...context, note, printed: choices.map(c => c.token.text).join(' / '), times });
+    useStraightHebrewQuotes(dialog);
     const badge = document.createElement('p');
     badge.className = 'time-explain-kind';
     badge.textContent = missing ? 'Calculation not recorded' : fixed ? 'Fixed time' : 'Calculated time';
-    content.querySelector('.calc-open-printed').after(badge);
-    content.querySelector('.calc-close').onclick = () => dialog.close();
-    return true;
-  };
-  const open = (root, index) => {
-    const detail = timeExplainDetails.get(root.dataset.timeExplain);
-    if (!detail) return;
-    dialog.replaceChildren();
-    if (detail.weeks) {
-      const label = document.createElement('label');
-      label.className = 'time-explain-week';
-      const select = document.createElement('select');
-      const content = document.createElement('div');
-      const format = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-      for (const week of detail.weeks) {
-        select.add(new Option(format.format(week.date) + ' · ' + week.detail.chartName));
-      }
-      label.append('Week ending', select);
-      dialog.append(label, content);
-      const display = () => showDetails(content, root, index, detail.weeks[select.selectedIndex].detail);
-      select.addEventListener('change', display);
-      if (!display()) return;
-    } else if (!showDetails(dialog, root, index, detail)) return;
+    dialog.querySelector('.calc-open-printed').after(badge);
     root.focus({ preventScroll: true });
     dialog.showModal();
+    dialog.querySelector('.calc-close').onclick = () => dialog.close();
   };
   main.addEventListener('click', event => {
     if (!enabled) return;
