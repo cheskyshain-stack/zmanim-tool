@@ -23,7 +23,20 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
     return route.fulfill({contentType:'text/html',body:'<!doctype html><body><a href="#household/1">Household</a><a href="#accounts">Accounts</a><output></output><script>onhashchange=()=>document.querySelector("output").textContent=location.hash;setTimeout(()=>document.body.dataset.billingReady="",100)</script>'});
    });
    const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));let mode=initial,release=null,checks=0;
+   // The access dialog may have finished preloading before the service rollout.
+   // Keep the parent session current while the older permissions are served only to the frame.
+   const accessLoads=[];
+   if(initial.startsWith('stale-access'))page.on('request',request=>{
+    const url=new URL(request.url());
+    if(request.isNavigationRequest()&&url.pathname==='/messages/'&&url.searchParams.get('access')==='1')accessLoads.push(url.href);
+   });
    await page.route(fixture.calendarEndpoint+'/api/session',async route=>{
+    const staleFrame=mode==='stale-access-persistent'||(mode==='stale-access'&&accessLoads.length===1);
+    if(staleFrame&&accessLoads.includes(route.request().frame().url())){
+     const result=(await fixture.call('/api/session','GET',null,session.token)).body;
+     delete result.user.permissions.officeDemo;
+     return route.fulfill({status:200,json:result});
+    }
     if(mode==='legacy'){
      const result=(await fixture.call('/api/session','GET',null,session.token)).body;
      delete result.user.permissions.billing;
@@ -49,7 +62,7 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
    });
    await page.goto(origin+'/tools/?tool='+tool);
    if(initial==='normal'&&tool)await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();else if(initial==='normal')await page.locator('[data-tools-links]').waitFor();
-   return {context,page,setMode:value=>{mode=value;},release:()=>{mode='normal';release?.();},checks:()=>checks,billingLoads:()=>billingLoads};
+   return {context,page,setMode:value=>{mode=value;},release:()=>{mode='normal';release?.();},checks:()=>checks,billingLoads:()=>billingLoads,accessLoads};
   }
   const first=await open(manager),{page}=first;const field=page.frameLocator('.luach-tool-frame.is-current').locator('.cal-announcement-compose textarea');await field.fill('Keep this exact unsent message');
   await page.evaluate(()=>{window.originalFrame=document.querySelector('.luach-tool-frame.is-current');});
@@ -99,6 +112,42 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
   const owner=await open(fixture.owner);await owner.page.locator('h1').evaluate(heading=>{heading.tabIndex=-1;heading.focus({preventScroll:true});});
   for(const key of ['access','feedback']){const frame=owner.page.locator('.luach-tool-frame[data-home-tool-key="'+key+'"].is-ready');await frame.waitFor({state:'attached'});assert.equal(await frame.evaluate(el=>el.contentDocument.querySelectorAll('dialog[open]').length),0,'Prepared '+key+' dialog stays closed');assert(await owner.page.evaluate(()=>document.activeElement===document.querySelector('h1')),'Prepared '+key+' never steals parent focus');}
   await owner.page.getByRole('link',{name:'Back to My tools',exact:true}).click();await owner.page.getByRole('link',{name:'People & access',exact:true}).click();await owner.page.frameLocator('.luach-tool-frame.is-current').locator('.cal-access-dialog[open] [data-cal-person-open]').first().waitFor();await owner.context.close();
+  for(const persistent of [false,true]){
+   const staleAccess=await open(fixture.owner,'',persistent?'stale-access-persistent':'stale-access');
+   await settled(staleAccess,'verified');
+   const accessPage=staleAccess.page,accessFrame='iframe[data-home-tool-key=access]';
+   await accessPage.getByRole('link',{name:'Shul office demo',exact:true}).waitFor();
+   await accessPage.locator(accessFrame+'.is-ready').waitFor({state:'attached'});
+   const prepared=accessPage.frameLocator(accessFrame);
+   assert.equal(await prepared.locator('[data-account-permission=billing]').count(),1);
+   assert.equal(await prepared.locator('[data-account-permission=officeDemo]').count(),0,'Preloaded invitation has the previous set of switches');
+   assert.equal(staleAccess.accessLoads.length,1);
+   await accessPage.getByRole('link',{name:'People & access',exact:true}).click();
+   if(persistent){
+    const warning=accessPage.locator('.luach-tool-opening').filter({hasText:'The list of tools is out of date.'});
+    await warning.waitFor();
+    assert.equal(staleAccess.accessLoads.length,2,'Only one automatic refresh is attempted');
+    assert(await accessPage.locator(accessFrame).evaluate(el=>el.inert),'An incomplete permission list cannot be edited');
+    staleAccess.setMode('normal');
+    await warning.getByRole('button',{name:'Try again',exact:true}).click();
+   }
+   const refreshed=accessPage.frameLocator(accessFrame+'.is-current');
+   await refreshed.locator('.cal-access-dialog[open] [data-cal-person-open="'+fixture.viewer.user.id+'"]').click();
+   const loads=staleAccess.accessLoads;
+   assert.equal(loads.length,persistent?3:2,'One automatic refresh plus any requested retry');
+   assert.equal(new Set(loads).size,loads.length,'Each refresh bypasses previously cached document URLs');
+   const demoSwitch=refreshed.locator('[data-account][data-account-permission=officeDemo]');
+   await demoSwitch.waitFor();
+   for(const grant of [true,false]){
+    const saved=accessPage.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/permissions'));
+    await demoSwitch.setChecked(grant);
+    assert.equal((await saved).status(),200);
+    const permissions=(await fixture.call('/api/session','GET',null,fixture.viewer.token)).body.user.permissions;
+    assert.equal(permissions.officeDemo,grant);
+    assert.equal(permissions.billing,false,'Demo access remains separate from billing');
+   }
+   await staleAccess.context.close();
+  }
   const billingFrame='iframe[data-home-tool-key=billing]',billingLink={name:'Billing & balances',exact:true};
   const bookkeeper=await fixture.invite('OnlyBilling',{billing:true});
   for(const account of [fixture.owner,bookkeeper]){
@@ -165,6 +214,6 @@ const key='lakewood-commons-calendar-session-v1',root=path.resolve(__dirname,'..
   const expired=await open(valid);expired.setMode('503');await expired.page.evaluate(key=>{const value=JSON.parse(sessionStorage.getItem(key));value.expires=Date.now()+250;sessionStorage.setItem(key,JSON.stringify(value));localStorage.setItem(key,JSON.stringify(value));dispatchEvent(new Event('focus'));},key);await expired.page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);await expired.context.close();
   const changed=await open(valid);await changed.page.evaluate(({session,key})=>{sessionStorage.setItem(key,JSON.stringify(session));dispatchEvent(new Event('focus'));},{session:fixture.viewer,key});await changed.page.waitForFunction(()=>document.querySelectorAll('.luach-tool-frame').length===0);await changed.context.close();
   const initial=await open(valid,'messages','503');await initial.page.getByText('Could not check access',{exact:true}).waitFor();assert.equal(await initial.page.locator('.luach-tool-frame').count(),0,'A failed first check never uses cached permission hints');await initial.context.close();
-  assert.deepEqual(errors,[]);console.log('PASS billing-only access, no financial preload, fresh documents on return, removal on verification loss, legacy services, exact tools/draft retention through temporary failures, HTTP200 body timeout/transport interruption, retry and unrelated grants/names/key order/role labels; prepared owner dialogs never steal focus and open on selection; blocked stale openings; definitive denial, completed malformed JSON/identity, revocation, token replacement, expiry and first-check gates.');
+  assert.deepEqual(errors,[]);console.log('PASS refreshed demo permission, manual retry, grant and revocation, billing-only access, no financial preload, fresh documents on return, removal on verification loss, legacy services, exact tools/draft retention through temporary failures, HTTP200 body timeout/transport interruption, retry and unrelated grants/names/key order/role labels; prepared owner dialogs never steal focus and open on selection; blocked stale openings; definitive denial, completed malformed JSON/identity, revocation, token replacement, expiry and first-check gates.');
  }finally{await browser?.close();await fixture?.dispose();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

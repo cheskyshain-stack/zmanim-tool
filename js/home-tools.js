@@ -137,6 +137,7 @@ export function installHomeTools(main) {
       if (destination.origin === location.origin && destination.pathname === '/tools/' && destination.searchParams.has('tool') && destination.searchParams.get('tool') !== screen?.current()?.id) { event.preventDefault(); event.stopPropagation(); void refresh(true); }
     },true);
     screen = createHomeToolScreen(page,{
+      accessKeys:() => ACCOUNT_PERMISSIONS.filter(({key}) => user?.permissions?.[key] === true).map(({key}) => key),
       onBack:() => navigate('/tools/', true), onHome:() => navigate('/', true), onNavigate:url => navigate(url.href),
       onTool:(url,check = false) => { const task = tasks.find(item => { const target = new URL(item.href,location.href); return target.pathname === url.pathname && ['tab','access','inbox'].every(key => target.searchParams.get(key) === url.searchParams.get(key)); }); if (!task) return false; if (stale) { if (!check) void refresh(true); return true; } if (!allowed(task)) return false; if (!check) navigate(task.url); return true; },
     });

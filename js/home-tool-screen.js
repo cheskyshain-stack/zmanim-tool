@@ -26,7 +26,7 @@ function changedField(field) {
   return field.value !== field.defaultValue;
 }
 
-export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool }) {
+export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool, accessKeys }) {
   const host = page.querySelector('[data-tool-screen]');
   const entries = new Map();
   const priority = ['access','messages','calendar','lectures','seating','scheduleMessages','yahrzeits','tvView','tv','lectureStatistics','feedback'];
@@ -108,6 +108,20 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
   function reveal(entry) {
     if (active !== entry || !entry.ready || !current(entry) || paused && !entry.used) return;
     const next = entry.frame;
+    // The preloaded People page can still have an older permission list after a
+    // release. Check the shared invite/person switches only before the first edit.
+    if (!entry.used && entry.task.key === 'access') {
+      const form = next.contentDocument?.querySelector('.cal-access-dialog .cal-invite-form');
+      if (form && accessKeys().some(key => !form.querySelector(`[data-account-permission="${key}"]`))) {
+        if (entry.refreshed) {
+          entry.fail('The list of tools is out of date. Try again to load the latest permissions.');
+          return;
+        }
+        remove(entry);
+        open(entry.task, true);
+        return;
+      }
+    }
     entry.status.hidden = true; next.inert = false; next.removeAttribute('aria-hidden');
     if (!entry.used) {
       entry.used = true; next.dataset.toolActive = 'true';
@@ -149,22 +163,27 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     const saved = state?.homeToolView;
     return !!(active?.ready && saved?.task === active.task.id && active.restoreHistory?.(saved));
   }
-  function open(task) {
+  function open(task, refreshed = false) {
     if (paused || active?.task.id === task.id) return;
     if (active) suspend();
-    active = entries.get(task.id) || create(task);
+    active = entries.get(task.id) || create(task, refreshed);
     active.frame.classList.add('is-current'); active.status.hidden = active.ready;
     reveal(active); schedule();
   }
-  function create(task) {
+  function create(task, refreshed = false) {
     const status = document.createElement('div'); status.className = 'luach-tool-opening'; status.setAttribute('role','status');
     status.hidden = true;
     const text = document.createElement('p'); text.textContent = 'Opening ' + task.label + '…'; status.append(text);
     const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Try again'; retry.hidden = true;
-    retry.addEventListener('click', () => { if (paused) return; const entry = entries.get(task.id); if (entry) remove(entry); open(task); }); status.append(retry); host.append(status);
+    retry.addEventListener('click', () => { if (paused) return; const entry = entries.get(task.id); if (entry) remove(entry); open(task, task.key === 'access'); }); status.append(retry); host.append(status);
     const next = document.createElement('iframe'); next.className = 'luach-tool-frame';
     next.dataset.homeToolKey = task.key; next.dataset.toolId = task.id; next.dataset.toolActive = 'false';
-    const entry = {task,frame:next,status,observer:null,timer:null,ready:false,failed:false,used:false}; entries.set(task.id,entry);
+    const entry = {task,frame:next,status,observer:null,timer:null,ready:false,failed:false,used:false,refreshed}; entries.set(task.id,entry);
+    entry.fail = message => {
+      entry.failed = true; text.textContent = message; retry.hidden = false;
+      if (active === entry) status.hidden = false;
+      next.classList.remove('is-ready'); schedule();
+    };
     next.allow = 'fullscreen; clipboard-write'; next.allowFullscreen = true;
     next.title = task.label; next.inert = true; next.setAttribute('aria-hidden','true'); next.setAttribute('aria-busy','true');
     next.addEventListener('load', () => {
@@ -212,8 +231,9 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
         if (['access','feedback'].includes(task.key)) queueMicrotask(() => { if (active === entry && entry.ready && !doc.querySelector('dialog[open]')) onBack(); });
       }, true);
     });
-    next.src = task.href; host.append(next);
-    entry.timer = setTimeout(() => { if (current(entry) && !entry.ready) { entry.failed = true; text.textContent = 'This tool is taking longer to open.'; retry.hidden = false; schedule(); } }, 25000);
+    next.src = refreshed ? task.href + '&refresh=' + Date.now() : task.href;
+    host.append(next);
+    entry.timer = setTimeout(() => { if (current(entry) && !entry.ready) entry.fail('This tool is taking longer to open.'); }, 25000);
     return entry;
   }
   return { open, warm, suspend, clear, forgetPrepared, pausePreparation, canLeave, restoreHistory, current:() => active?.task || null };
