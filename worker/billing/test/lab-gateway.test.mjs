@@ -192,3 +192,15 @@ test('an unapplied timeout recovery does not display a linked invoice',t=>{
     assert.equal(statement().open,4000);
     assert.equal(statement().available,1800);
 });
+
+test('an incorrect, voided transfer no longer blocks the matching gateway payment',t=>{
+    const {act,office,state}=setup(t);
+    const payment=office({type:'payment',method:'transfer',amount:2000,householdId:1,fund:'bais',
+        date:start,allocations:[],reference:direct.reference});
+    office({type:'voidPayment',date:start,receiptId:payment.id,reason:'Incorrect manual amount'});
+    const {id}=act(direct);
+    act(sync);
+    const result=act({type:'match',kind:'unapplied',householdId:1,id});
+    assert.notEqual(payment.id,result.paymentId);
+    assert.equal(state().events[0].status,'posted');
+});
