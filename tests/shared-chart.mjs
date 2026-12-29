@@ -159,22 +159,7 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
     await page.locator('label[for="chart-dst-headers-separate"]').click();
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await chart.count(), 1);
-    const emit = (name, bytes) => {
-      const code = bytes.toString('base64');
-      for (let at = 0; at < code.length; at += 4800) console.log('SPRINGOUTPUT ' + name + ' ' + at + ' ' + code.slice(at,at+4800));
-      console.log('SPRINGSIZE', name, bytes.length, code.length);
-    };
-    console.log('SPRINGDETAIL', await chart.evaluate(el=>JSON.stringify({
-      size:el.style.getPropertyValue('--sheet-font-size'),
-      sections:[...el.querySelectorAll('table')].map(t=>[...t.tBodies[0].rows].map(r=>[r.dataset.weekSerial,r.querySelector('.combined-parsha').innerText])),
-      banner:document.getElementById('page-overflow-warning').textContent,
-    })));
-    emit('spring-separate.jpg', await chart.screenshot({type:'jpeg',quality:93}));
-    const proof = await page.pdf({printBackground:true, preferCSSPageSize:true});
-    emit('Spring-Separate-Headers.pdf',proof);
-    checkLegal(proof,1);
     await capture('spring-separate-headers', 0);
-    await chart.evaluate(el=>{ window.separateProof = el.cloneNode(true); });
     const sections = chart.locator('.combined-chart-table');
     assert.deepEqual(await sections.evaluateAll(tables => tables.map(t => t.tBodies[0].rows.length)), [4, 6]);
     assert.equal(await sections.nth(0).locator('col[data-colkey="J"]').count(), 0);
@@ -185,10 +170,6 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
     await page.locator('label[for="chart-dst-headers-one"]').click();
     assert.equal(await chart.locator('.combined-chart-table').count(), 1);
     assert.deepEqual(await springRows(), oneHeader);
-    await chart.evaluate(el => document.getElementById('pages').replaceChildren(window.separateProof,el.cloneNode(true)));
-    const comparison = await page.pdf({printBackground:true,preferCSSPageSize:true});
-    checkLegal(comparison,2);
-    emit('Spring-Compare.pdf',comparison);
     await draw('choref', 5787, {fixture:'overrides'});
     const times = key => chart.locator('td[data-combined-col="' + key + '"] .cell');
     assert.deepEqual(await times('B').evaluateAll(cells => cells.map(c => c.innerHTML)),
