@@ -4,11 +4,12 @@ const CHART_PRINT_LAYOUT_KEY = 'zmanim-chart-print-layout';
 let chartPrintLayoutFallback = null;
 
 export function isCombinedChartLayout(value) {
-  return value === 'combined' || value === 'combined-letter';
+  return value === 'combined' || value === 'combined-legal';
 }
 
 export function chartPrintSize(value) {
   return value === 'stacked' ? { width: 8.5, height: 11, css: 'letter portrait' }
+    : value === 'combined-legal' ? { width: 14, height: 8.5, css: '14in 8.5in' }
     : value === 'combined' ? { width: 17, height: 11, css: '17in 11in' }
     : { width: 11, height: 8.5, css: 'letter landscape' };
 }
@@ -25,8 +26,9 @@ export function rememberChartPrintLayout(value) {
 
 export function chartPrintLayoutHtml(value, canCombine = true, { allowStacked = false, allowFourSections = false } = {}) {
   if (canCombine && allowStacked) return `<div class="poster-bar-switch chart-print-layout">${switchHtml('chart-print-layout', 'Print layout', [
-    { value: 'separate', label: 'Separate pages', on: !['stacked','four-sections'].includes(value) },
+    { value: 'separate', label: 'Separate pages', on: !['stacked','four-sections','combined-legal'].includes(value) },
     { value: 'stacked', label: 'One page', on: value === 'stacked' },
+    { value: 'combined-legal', label: 'Shared table (Legal)', on: value === 'combined-legal' },
     ...(allowFourSections ? [{ value: 'four-sections', label: 'Four sections', on: value === 'four-sections' }] : []),
   ])}</div>`;
   return '<input id="chart-print-layout" class="chart-print-layout no-print" type="hidden" value="separate">';

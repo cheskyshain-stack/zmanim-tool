@@ -188,6 +188,8 @@ h3 { font-size: 1.05rem; margin: 1.75rem 0 0.75rem; color: var(--accent-dark); }
 .time-explain-bar button[aria-pressed="true"] { background:#f0dfb3; color:#15283f; border-color:#f0dfb3; }
 .time-explain-bar span { color:#d4dce5; font-size:.72rem; line-height:1.45; }
 .time-explain-kind { font-weight:700; color:#17344d; margin:.6rem 0; }
+.time-explain-week { display:grid; gap:.25rem; margin-bottom:.8rem; }
+.time-explain-week select { min-width:0; width:100%; min-height:44px; }
 .zmanim-reference-bar button:disabled { opacity: .5; }
 .zmanim-reference-panel {
   box-sizing: border-box; width: min(100%, 68rem); margin: 0 0 1.25rem;
@@ -875,8 +877,7 @@ table { width: 100%; border-collapse: collapse; font-size: var(--sheet-font-size
 .week-nav-print-one .chart-print-layout { flex-basis: 100%; justify-content: center; }
 .week-nav-print-one .chart-print-paper-hint { flex-basis: 100%; margin: 0; text-align: center; font: 400 12px Arial,sans-serif; }
 .page.is-combined-chart { width: 17in; min-height: 11in; }
-.page.is-combined-chart.is-combined-letter { width: 11in; min-height: 8.5in; }
-.is-combined-letter th, .is-combined-letter td { padding-inline: 0.02in; }
+.page.is-combined-chart.is-combined-legal { width: 14in; min-height: 8.5in; }
 .combined-chart-body { display: flex; flex-direction: column; gap: 0.12in; position: relative; flex: none; }
 .combined-chart-body > table { flex: none; table-layout: fixed; }
 .is-combined-chart .combined-group-head th { font-size: calc(var(--sheet-font-size) + 4pt); line-height: 1.15; }
@@ -4797,7 +4798,7 @@ body.is-luach .week-nav-print { border-top-color: rgba(22,42,67,0.12); }
   #chart-layout-panel .poster-year-step .poster-year-reset { padding-inline:0.5rem; }
   .poster-bar .chart-print-layout { min-width:0; max-width:100%; }
   .poster-bar .chart-print-layout .week-switch.is-three { min-width:0; }
-  .poster-bar .chart-print-layout .week-switch.is-three .week-switch-side {
+  .poster-bar .chart-print-layout .week-switch:is(.is-three,.is-four) .week-switch-side {
     min-width:0; white-space:normal; padding:0.4rem; min-height:44px;
     display:flex; align-items:center; justify-content:center;
   }
@@ -6265,3 +6266,28 @@ body.is-luach main.is-tools { display:block; min-height:100dvh; max-width:none; 
 .luach-home-tools:focus-visible,.luach-tools-page :focus-visible { outline:2px solid #a88b43; outline-offset:3px; }
 @media screen and (max-width:380px) { .luach-tools-page-bar { gap:12px; padding-inline:12px; } .luach-tools-page-bar h1 { font-size:19px; } }
 @media print { .luach-home-tools,.luach-tools-page { display:none!important; } }
+
+/* Admin shared weekday and Shabbos table on landscape US Legal. */
+.page.is-combined-legal :is(th,td) { padding:0.12em 0.09em; line-height:1.12; }
+.page.is-combined-legal .cell { white-space:nowrap; line-height:1.2; }
+.page.is-combined-legal .combined-service-head th { font-size:var(--sheet-font-size); padding-block:.32em; line-height:1.2; }
+.page.is-combined-legal .chart-room-heading { line-height:1.2; }
+.page.is-combined-legal :is(.weekday-label,.combined-weekday-head) { background:var(--sheet-accent); }
+.page.is-combined-legal :is(.weekday-label,.combined-weekday-head:first-child,td[data-combined-col="B"],td.no-schedule[colspan="3"]) { border-left:2px solid #969696; }
+.page.is-combined-legal .combined-weekday-head { border-top:1px solid #aaa; }
+.page.is-combined-legal .combined-weekday-cell .cell { white-space:normal; }
+.page.is-combined-legal .morning-continuation { background:white; }
+.page.is-combined-legal .combined-morning-panel { text-align:center; font-weight:400; }
+.page.is-combined-legal .combined-morning-panel .is-big { font-weight:700; }
+.page.is-combined-legal tbody tr td.no-schedule { background:white; }
+.page.is-combined-legal .combined-time-line { white-space:nowrap; line-height:1.12; }
+.is-combined-legal .footer-text { font-size:calc(var(--sheet-font-size) * 0.81); }
+@media (max-width:600px) {
+  .poster-bar .chart-print-layout .week-switch:is(.is-three,.is-four) { width:100%; display:grid; grid-template-columns:repeat(2,1fr); border-radius:12px; }
+  .poster-bar .chart-print-layout .week-switch .week-switch-side {
+    min-width:0; min-height:44px; display:flex; align-items:center; justify-content:center;
+    padding:0.4rem; white-space:normal; text-align:center; border-radius:10px;
+  }
+  .chart-print-layout .week-switch:is(.is-three,.is-four) .week-switch-thumb { display:none; }
+  .chart-print-layout .week-switch-radio:checked + label { background:var(--accent,#234669); color:white; }
+}
