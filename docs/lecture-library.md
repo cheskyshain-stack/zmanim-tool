@@ -2,10 +2,19 @@
 
 The fourth congregation card opens `/lectures/`. The listening layout, library navigation,
 saved progress and RNNoise speech cleanup come from the supplied Lecture Flow handoff.
-The small bottom player is an opener, with a separate play/pause button and read-only
-progress. Seeking, back/forward 15 seconds, previous/next recordings, speed, volume and
-speech cleanup belong in the expanded native dialog. Album navigation keeps the same
-audio element playing. Progress and preferences are stored on the listener's device.
+Tap the bottom bar to open Now playing. It has seeking, 15-second skips, previous
+and next recordings, speed, volume and speech cleanup. The X in Now playing
+minimizes the controls. The bar has separate play/pause and stop buttons. Its X
+saves the current position on this device and releases the recording. Use Continue
+listening in that album to resume.
+
+With a recording selected, Home and Donate open above the bar in a same-origin
+frame. The frame has its own scrolling area so fixed controls stay accessible
+above the player. Returning to Shiurim shows the original library. The same audio
+element, listening session, queue and phone controls survive these transitions.
+Closing the bar leaves the current page and any form entries in place. Before
+selecting a recording the navigation links work normally. A full page reload or
+leaving this tab for a different site ends the player session.
 
 `My tools > Manage lectures` uses the existing shul login and the independent `lectures`
 permission in People & access. The owner always has access. Calendar/message managers

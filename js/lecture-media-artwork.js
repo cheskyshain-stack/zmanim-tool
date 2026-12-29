@@ -27,7 +27,13 @@ export function lectureMediaArtwork() {
     const covers = new Map();
     return lecture => {
         if (!navigator.mediaSession || !window.MediaMetadata) return;
-        const current = ++selection, cover = lecture.cover;
+        const current = ++selection;
+        if (!lecture) {
+            // Invalidate pending decodes too, so a late cover cannot revive a dismissed player.
+            try { navigator.mediaSession.metadata = null; } catch { /* Optional on older phones. */ }
+            return;
+        }
+        const cover = lecture.cover;
         const publish = artwork => {
             if (current !== selection) return;
             try { navigator.mediaSession.metadata = new MediaMetadata({title:lecture.title,album:lecture.album,artist:'Lakewood Commons',artwork}); }

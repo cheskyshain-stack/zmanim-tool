@@ -93,6 +93,19 @@ export function connectSpeechCleanup(audio, toggle, status) {
         worklet?.port.postMessage("reset");
     }
 
+    // A media element can only be connected to one source node. Keep that
+    // connection for the next play, but stop processing silence after dismissal.
+    async function stop() {
+        reset();
+        if (!context) return;
+        await connecting;
+        if (audio.hasAttribute('src') || context.state !== 'running') return;
+        try {
+            await context.suspend();
+            if (!audio.paused) start();
+        } catch { /* Some devices manage the AudioContext lifecycle themselves. */ }
+    }
+
     if (!AudioContext || typeof AudioWorkletNode === "undefined" ||
         typeof WebAssembly === "undefined" || !WebAssembly.compileStreaming) unavailable();
     toggle.addEventListener("change", start);
@@ -101,5 +114,5 @@ export function connectSpeechCleanup(audio, toggle, status) {
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden && !audio.paused) start();
     });
-    return { start, reset };
+    return { start, reset, stop };
 }

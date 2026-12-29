@@ -3,6 +3,7 @@ import { lecturePlaybackWindow } from './lecture-trim.js';
 import { installLectureTrimEditor } from './lecture-trim-editor.js';
 import { installLectureTracking } from './lecture-tracking.js';
 import { connectSpeechCleanup } from './lecture-clarity.js';
+import { installLectureNavigation } from './lecture-navigation.js';
 import { lectureMediaArtwork } from './lecture-media-artwork.js';
 import { awaitWithSignal, combineAbortSignals } from './abort-signals.js';
 import { keepPosition } from './ui/keep-position.js';
@@ -60,16 +61,43 @@ function lectureListen(endpoint, focusLoaded = false) {
     let featuredAction;
     let trackButtons = new Map();
     let lastStored = 0;
+    let positionReady = false;
     let seeking = false;
     let libraryAbort = null, lastLibraryCheck = 0, catalogSnapshot = '';
-    let trimEditor, endTimer = null, clipEnded = false, editResumeAt = 0, playbackRequested = false, startFromBeginning = false;
+    let trimEditor, endTimer = null, clipEnded = false, editResumeAt = 0, playbackRequest = null, startFromBeginning = false;
     const bounds = () => lecturePlaybackWindow(trimEditor?.editing() ? trimEditor.previewTrim() : active?.trim,audio.duration);
     const timeline = () => trimEditor?.editing() ? lecturePlaybackWindow(null,audio.duration) : bounds();
-    function pausePlayback() { playbackRequested = false; audio.pause(); }
+    function pausePlayback() { playbackRequest = null; audio.pause(); }
+    function dismissPlayer() {
+        if (!active || fullPlayer.open || !trimEditor.close()) return;
+        savePosition();
+        // Flush the final audible range while the original duration and trim are still available.
+        listening.setEnabled(true);
+        pausePlayback();
+        clearTimeout(endTimer); endTimer = null;
+        active = undefined;
+        positionReady = false;
+        seeking = clipEnded = startFromBeginning = false;
+        audio.removeAttribute('src');
+        audio.load();
+        void cleanup.stop();
+        nowPlaying(null);
+        try { navigator.mediaSession?.setPositionState?.(); } catch { /* Optional platform support. */ }
+        playerStatus.textContent = '';
+        const returnFocus = player.contains(document.activeElement);
+        player.hidden = true;
+        document.body.classList.remove('has-player');
+        renderPlayback();
+        if (returnFocus) {
+            const destination = lookup('listening-library').hidden ? lookup('listening-page')
+                : lectures.querySelector('[aria-current="true"]') || heading;
+            destination?.focus({preventScroll:true});
+        }
+    }
     function continueAlbum() {
         const range = bounds();
-        if (!playbackRequested || trimEditor?.editing() || !active || !range.valid || audio.currentTime < range.end-0.02) return;
-        playbackRequested = false; clipEnded = true; savePosition();
+        if (!playbackRequest || trimEditor?.editing() || !active || !range.valid || audio.currentTime < range.end-0.02) return;
+        playbackRequest = null; clipEnded = true; savePosition();
         const album = albums.find(album => album.id === active.albumId), index = album?.tracks.findIndex(track => track.id === active.id) ?? -1;
         if (index >= 0 && album.tracks[index+1]) play(album.tracks[index+1],true);
     }
@@ -100,6 +128,7 @@ function lectureListen(endpoint, focusLoaded = false) {
     }
     function selectLecture(lecture, raw = false, restart = false) {
         savePosition(); pausePlayback(); listening.select(lecture); active = lecture; startFromBeginning = restart;
+        positionReady = false;
         lastStored = 0; seeking = false; clipEnded = false;
         preference('lecture-flow-last-album-track-'+lecture.albumId,lecture.id);
         lookup('player-title').textContent = lecture.title; lookup('player-album').textContent = lecture.album;
@@ -120,6 +149,7 @@ function lectureListen(endpoint, focusLoaded = false) {
         },
         finish:() => {
             pausePlayback(); fullPlayer.classList.remove('is-trimming');
+            positionReady = false;
             if (active) { preference('lecture-flow-position-'+active.id,0); clipEnded=false; audio.src=sourceFor(active); cleanup.reset(); listening.setEnabled(true); listening.select(active); }
             renderPosition(); renderPlayback();
         },
@@ -149,7 +179,8 @@ function lectureListen(endpoint, focusLoaded = false) {
     });
 
     function savePosition() {
-        if (trimEditor?.editing()) return;
+        // A source can have a duration before loadedmetadata restores its saved place.
+        if (!positionReady || trimEditor?.editing()) return;
         if (active && audio.readyState && Number.isFinite(audio.currentTime)) {
             preference("lecture-flow-position-" + active.id, audio.ended || clipEnded ? 0 : audio.currentTime);
         }
@@ -177,7 +208,7 @@ function lectureListen(endpoint, focusLoaded = false) {
         lookup('dock-progress-fill').style.width = Math.min(100, duration ? 100 * position / duration : 0) + '%';
         lookup('player-back').disabled = duration <= 0;
         lookup('player-forward').disabled = duration <= 0;
-        if (navigator.mediaSession?.setPositionState && duration > 0) {
+        if (active && navigator.mediaSession?.setPositionState && duration > 0) {
             try { navigator.mediaSession.setPositionState({ duration, playbackRate:audio.playbackRate, position:Math.max(0,Math.min(duration,position)) }); } catch { /* Platform position reporting is optional. */ }
         }
     }
@@ -217,7 +248,7 @@ function lectureListen(endpoint, focusLoaded = false) {
         const album = albums.find(album => album.id === active?.albumId), index = album?.tracks.findIndex(t => t.id === active?.id) ?? -1;
         lookup('player-previous').disabled = index <= 0;
         lookup('player-next').disabled = index < 0 || index >= (album?.tracks.length || 0) - 1;
-        if (navigator.mediaSession) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+        if (navigator.mediaSession) navigator.mediaSession.playbackState = !active ? 'none' : playing ? 'playing' : 'paused';
         const track = currentAlbum && selectedIn(currentAlbum);
         const saved = track && Number(preference("lecture-flow-position-" + track.id)) > 0;
         const highlighted = active?.albumId === currentAlbum?.id ? active : (saved ? track : null);
@@ -243,15 +274,21 @@ function lectureListen(endpoint, focusLoaded = false) {
             if (!trimEditor.close()) return;
             selectLecture(lecture,false,restart);
         } else if (!audio.paused && !audio.ended && !clipEnded) { pausePlayback(); return; }
-        else if (audio.error) audio.load();
+        else if (audio.error) { positionReady = false; audio.load(); }
         const range = bounds();
         if (audio.readyState && !range.valid) {playerStatus.textContent='The saved trim does not fit this recording. Please adjust it.';return;}
         if (audio.ended || clipEnded || range.valid && audio.currentTime >= range.end-0.02) {
             listening.select(lecture); if (range.valid) seekTo(range.start); clipEnded=false;
         } else if (range.valid && audio.currentTime < range.start) seekTo(range.start);
         player.hidden=false; document.body.classList.add('has-player'); playerStatus.textContent='';
-        playbackRequested = true; cleanup.start(); audio.play().catch(error => {
-            if (active?.id===lecture.id && error.name!=='AbortError') {playbackRequested=false;playerStatus.textContent='Tap Play in the player to continue.';renderPlayback();}
+        cleanup.start();
+        const request = audio.play();
+        playbackRequest = request;
+        request.catch(error => {
+            if (playbackRequest !== request || error.name === 'AbortError') return;
+            playbackRequest = null;
+            playerStatus.textContent='Tap Play in the player to continue.';
+            renderPlayback();
         });
         renderPlayback(); scheduleEnd();
     }
@@ -422,12 +459,13 @@ function lectureListen(endpoint, focusLoaded = false) {
         if (link.href !== location.href) history.pushState(null, "", link.href);
         navigateLibrary(true);
     });
-    window.addEventListener("popstate", () => { if (loaded) navigateLibrary(false); });
+    installLectureNavigation({ player, navigateLibrary: focus => { if (loaded) navigateLibrary(focus); } });
 
     playButton.addEventListener("click", () => { if (active) play(active); });
     fullPlay.addEventListener('click',() => { if (active) play(active); });
     const openPlayer = () => { if (active && !fullPlayer.open) fullPlayer.showModal(); };
     lookup('player-open').addEventListener('click',openPlayer);
+    lookup('player-dismiss').addEventListener('click',dismissPlayer);
     player.addEventListener('click',event => { if (!event.target.closest('button')) openPlayer(); });
     lookup('player-close').addEventListener('click',() => { if (trimEditor.close()) fullPlayer.close(); });
     fullPlayer.addEventListener('cancel',event => { if (!trimEditor.close()) event.preventDefault(); });
@@ -469,7 +507,7 @@ function lectureListen(endpoint, focusLoaded = false) {
         renderPosition();
     });
     document.addEventListener("keydown", event => {
-        if (event.key === "Escape" && settings.open) {
+        if (event.key === "Escape" && fullPlayer.open && settings.open) {
             settings.open = false;
             settings.querySelector("summary").focus();
         }
@@ -492,10 +530,12 @@ function lectureListen(endpoint, focusLoaded = false) {
         preference("lecture-flow-speed", audio.playbackRate);
     });
     audio.addEventListener("loadedmetadata", () => {
+        if (!active) return;
         audio.playbackRate = Number(speed.value) || 1;
         const range=bounds(), saved=trimEditor.editing() ? editResumeAt : startFromBeginning ? 0 : Number(preference('lecture-flow-position-'+active?.id));
         if (!range.valid) {pausePlayback();playerStatus.textContent='The saved trim does not fit this recording. Please adjust it.';return;}
         audio.currentTime = saved>=range.start && saved<range.end-1 ? saved : range.start;
+        positionReady = true;
         renderPosition(); scheduleEnd();
     });
     audio.addEventListener("durationchange", () => {renderPosition();scheduleEnd();});
@@ -518,7 +558,8 @@ function lectureListen(endpoint, focusLoaded = false) {
         });
     }
     audio.addEventListener("error", () => {
-        playbackRequested = false;
+        if (!active) return;
+        playbackRequest = null;
         playerStatus.textContent = "This lecture could not be played. Tap Play to try again.";
         renderPlayback();
     });
@@ -551,7 +592,9 @@ function lectureListen(endpoint, focusLoaded = false) {
             catalogSnapshot = snapshot;
             if (loaded) {
                 // Refresh the published list and next-track queue without reloading the player.
-                keepPosition(lookup('listening-library'), () => showRoute(false, true));
+                const library = lookup('listening-library');
+                if (library.hidden) renderPlayback();
+                else keepPosition(library, () => showRoute(false, true));
                 return;
             }
             loaded = true;
@@ -565,7 +608,7 @@ function lectureListen(endpoint, focusLoaded = false) {
         }
     }
     function refreshLibrary() {
-        if (loaded && !document.hidden && !trimEditor.editing()) void loadLibrary();
+        if (loaded && !document.hidden && (active || !lookup('listening-library').hidden) && !trimEditor.editing()) void loadLibrary();
     }
     document.addEventListener('visibilitychange', refreshLibrary);
     window.addEventListener('focus', refreshLibrary);

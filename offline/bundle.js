@@ -15540,7 +15540,9 @@ async function openCalendarGoogle(dialog, returnedState='') {
         const result=await calendarRequest('/api/google-calendar/connect',{method:'POST',body:{}});
         const target=new URL(result.url);
         if(target.origin!=='https://accounts.google.com'||target.pathname!=='/o/oauth2/v2/auth')throw Error('Google returned an invalid connection link.');
-        location.assign(target.href);
+        // Google's authorization screen requires a top-level browsing context.
+        const host = window.frameElement?.id === 'listening-page' ? window.parent : window;
+        host.location.assign(target.href);
       });
       action('[data-google-save]',async()=>{state=await calendarRequest('/api/google-calendar',{method:'PUT',body:{reminders:Number(select.value)}});if(!closed)paint('Reminder preference saved.');});
       action('[data-google-off]',async()=>{
