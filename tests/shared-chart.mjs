@@ -38,13 +38,13 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
       const main = document.querySelector('main');
       installTimeExplanations(main, document.querySelector('aside'));
       const state = buildAutomaticCharts({rules: []}, await loadTables(), new Date('2026-12-26T18:00:00Z'));
-      window.drawChart = (season, year, {fixture, partIndex = null, molad = false, split = false} = {}) => {
+      window.drawChart = (season, year, {fixture, partIndex = null, molad = false} = {}) => {
         const data = structuredClone(state);
         const sh = data.sheets.find(s => s.season === season && s.hebrewYear === year);
         const wd = data.sheets.find(s => s.linkedSheetId === sh.id);
         data.settings.showMolad = molad;
         sh.style.chartPrintLayout = wd.style.chartPrintLayout = fixture === 'legacy' ? 'combined-letter' : 'combined-legal';
-        sh.style.splitSpringDst = split;
+        sh.style.splitSpringDst = false;
         if (fixture === 'legacy') {
           sh.pageSizes = [4, 0, sh.weeks.length - 4, 0];
           wd.pageSizes = [2, wd.weeks.length - 2];
@@ -147,10 +147,48 @@ test('Legal shared table keeps individual weeks and the weekday Shacharis panel'
     assert.ok((await chart.locator('.combined-parsha').allTextContents()).some(s => s.includes('חנוכה בימות החול')));
     assert.ok(await chart.locator('.is-molad').count() > 0);
     assert.ok(await chart.locator('.combined-morning-panel .chanukah-highlight').count() > 0);
-    await draw('choref', 5787, {split:true});
-    const splitPage = chart.filter({has:page.locator('.combined-chart-table + .combined-chart-table')}).first();
-    assert.equal(await splitPage.locator('.combined-morning-panel').count(), 1);
-    assert.equal(await splitPage.locator('.morning-continuation').count(), 1);
+    // Both headers should fit on the same Legal sheet with all ten weeks intact.
+    await draw('choref', 5787, {partIndex:2});
+    const springRows = () => chart.locator('tbody tr').evaluateAll(rows => rows.map(row => ({
+      serial: row.dataset.weekSerial,
+      parsha: row.querySelector('.combined-parsha').innerText,
+      times: [...row.querySelectorAll('.cell')].flatMap(cell => cell.innerText.match(/\d{1,2}:\d{2}\*{0,2}/g) || []),
+    })));
+    const oneHeader = await springRows();
+    assert.equal(await chart.locator('.combined-chart-table').count(), 1);
+    await page.locator('label[for="chart-dst-headers-separate"]').click();
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await chart.count(), 1);
+    const emit = (name, bytes) => {
+      const code = bytes.toString('base64');
+      for (let at = 0; at < code.length; at += 4800) console.log('SPRINGOUTPUT ' + name + ' ' + at + ' ' + code.slice(at,at+4800));
+      console.log('SPRINGSIZE', name, bytes.length, code.length);
+    };
+    console.log('SPRINGDETAIL', await chart.evaluate(el=>JSON.stringify({
+      size:el.style.getPropertyValue('--sheet-font-size'),
+      sections:[...el.querySelectorAll('table')].map(t=>[...t.tBodies[0].rows].map(r=>[r.dataset.weekSerial,r.querySelector('.combined-parsha').innerText])),
+      banner:document.getElementById('page-overflow-warning').textContent,
+    })));
+    emit('spring-separate.jpg', await chart.screenshot({type:'jpeg',quality:93}));
+    const proof = await page.pdf({printBackground:true, preferCSSPageSize:true});
+    emit('Spring-Separate-Headers.pdf',proof);
+    checkLegal(proof,1);
+    await capture('spring-separate-headers', 0);
+    await chart.evaluate(el=>{ window.separateProof = el.cloneNode(true); });
+    const sections = chart.locator('.combined-chart-table');
+    assert.deepEqual(await sections.evaluateAll(tables => tables.map(t => t.tBodies[0].rows.length)), [4, 6]);
+    assert.equal(await sections.nth(0).locator('col[data-colkey="J"]').count(), 0);
+    assert.equal(await sections.nth(1).locator('col[data-colkey="J"]').count(), 1);
+    assert.equal(await chart.locator('.combined-morning-panel').count(), 1);
+    assert.equal(await chart.locator('.morning-continuation').count(), 1);
+    assert.deepEqual(await springRows(), oneHeader);
+    await page.locator('label[for="chart-dst-headers-one"]').click();
+    assert.equal(await chart.locator('.combined-chart-table').count(), 1);
+    assert.deepEqual(await springRows(), oneHeader);
+    await chart.evaluate(el => document.getElementById('pages').replaceChildren(window.separateProof,el.cloneNode(true)));
+    const comparison = await page.pdf({printBackground:true,preferCSSPageSize:true});
+    checkLegal(comparison,2);
+    emit('Spring-Compare.pdf',comparison);
     await draw('choref', 5787, {fixture:'overrides'});
     const times = key => chart.locator('td[data-combined-col="' + key + '"] .cell');
     assert.deepEqual(await times('B').evaluateAll(cells => cells.map(c => c.innerHTML)),
