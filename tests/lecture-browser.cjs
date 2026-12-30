@@ -21,6 +21,57 @@ const {chromium}=require('playwright'),{createLectureFixture,ROOT}=require('./le
    const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));return {context,page};
   }
   const fit=async page=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow');
+  async function checkPersistentPlayer(page,width,title){
+   const site=page.frameLocator('#listening-page'),home=site.locator('#main[data-home-ready="1"]'),campaign=site.locator('.luach-campaign-toggle').first();
+   const pathIs=pathname=>page.waitForFunction(pathname=>location.pathname===pathname,pathname);
+   const backToLibrary=async()=>{
+    await site.locator('[data-lecture-library]').click();await pathIs('/lectures/');await page.locator('.track-button').first().waitFor();
+   };
+   // Keep a reference in the original document. Restarting at a saved offset would otherwise look like uninterrupted playback.
+   await page.waitForFunction(()=>{const a=document.querySelector('#audio');return !a.paused&&!a.seeking&&a.currentTime>47;});
+   const playback=await page.evaluateHandle(()=>{
+    const audio=document.querySelector('#audio'),events=[];
+    for(const name of ['pause','emptied','loadstart','seeking'])audio.addEventListener(name,()=>events.push(name));
+    return {audio,src:audio.currentSrc,events,time:audio.currentTime};
+   });
+   async function playing(){
+    await page.waitForFunction(({audio,time})=>!audio.paused&&audio.currentTime>time+.05,playback);
+    assert.deepEqual(await playback.evaluate(s=>{
+     s.time=s.audio.currentTime;
+     return {same:s.audio===document.querySelector('#audio')&&s.src===s.audio.currentSrc,events:s.events};
+    }),{same:true,events:[]},'Navigation keeps the same audio playing without a pause, reload or seek');
+   }
+   await page.locator('.lecture-home').click();await home.waitFor();await pathIs('/');
+   await page.locator('#player-dismiss').waitFor();await playing();await fit(page);
+   assert.equal(await page.locator('#player-title').textContent(),title);
+   await page.waitForFunction(()=>document.querySelector('#listening-page').getBoundingClientRect().bottom<=document.querySelector('#player').getBoundingClientRect().top+1);
+   await page.screenshot({path:path.join(out,'listening-home-'+width+'.png')});
+   await page.locator('#player-open').click();await page.locator('#lecture-player-dialog[open]').waitFor();await page.locator('#player-close').click();
+   await home.waitFor();await playing();
+   await site.locator('.luach-item[href="/donate/"]').click();await campaign.waitFor();await pathIs('/donate/');await playing();
+   await page.evaluate(()=>history.back());await home.waitFor();await pathIs('/');await playing();
+   await backToLibrary();await playing();
+   await page.locator('#player-play').click();await page.waitForFunction(()=>document.querySelector('#audio').paused);
+   const pausedAt=await playback.evaluate(s=>s.audio.currentTime);
+   await page.locator('.header-actions a[href="/donate/"]').click();await campaign.waitFor();await pathIs('/donate/');
+   assert(await playback.evaluate(s=>s.audio.paused&&s.audio===document.querySelector('#audio')&&s.src===s.audio.currentSrc));
+   assert.equal(await playback.evaluate(s=>s.audio.currentTime),pausedAt,'A paused lecture stays paused in Donate');
+   await campaign.click();await page.locator('#player-open').click();await page.locator('#player-forward').click();await page.locator('#player-close').click();
+   await page.locator('#player-play').click();
+   await page.waitForFunction(({audio,time})=>!audio.paused&&!audio.seeking&&audio.currentTime>=time+15,playback);
+   const stoppedAt=await playback.evaluate(s=>s.audio.currentTime);
+   await page.locator('#player-dismiss').click();await page.locator('#player').waitFor({state:'hidden'});
+   await page.waitForFunction(()=>Math.abs(document.querySelector('#listening-page').getBoundingClientRect().bottom-innerHeight)<=1);
+   assert.equal(await campaign.getAttribute('aria-expanded'),'true','Dismissing leaves the current page and open campaign intact');
+   assert(await playback.evaluate(s=>s.audio.paused&&!s.audio.src&&!document.querySelector('#lecture-player-dialog').open),'The dock X stops playback and releases the track');
+   assert(await page.evaluate(()=>!navigator.mediaSession||(!navigator.mediaSession.metadata&&navigator.mediaSession.playbackState==='none')),'Dismissal clears lock-screen playback information');
+   await playback.dispose();
+   await site.locator('.luach-back').click();await home.waitFor();await pathIs('/');
+   await backToLibrary();await page.getByRole('button',{name:'Continue listening',exact:true}).click();
+   await page.waitForFunction(at=>{const a=document.querySelector('#audio');return !a.paused&&Math.abs(a.currentTime-at)<2;},stoppedAt);
+   assert.equal(await page.locator('#player-title').textContent(),title,'Dismissal preserves the same lecture and listening position');
+   checks.push({width,persistentPlayback:true});
+  }
   for(const width of [320,375,1440]){
    const {context,page}=await open(width);await page.goto(origin+'/lectures/');await page.locator('.track-button').first().waitFor();await fit(page);
    assert.equal(await page.locator('.track-button').count(),2);assert.equal(await page.getByRole('link',{name:'Manage',exact:true}).count(),0,'Management is only in My tools');
@@ -55,6 +106,7 @@ const {chromium}=require('playwright'),{createLectureFixture,ROOT}=require('./le
    await page.screenshot({path:path.join(out,'continue-'+width+'.png'),fullPage:true});
    await resume.click();await page.waitForFunction(()=>Math.abs(document.getElementById('audio').currentTime-47)<2);assert.equal(await page.locator('#speed').inputValue(),'1.5');
    assert.equal(await current.getAttribute('aria-label'),'Pause '+title);
+   if(width!==375)await checkPersistentPlayer(page,width,title);
    await context.close();checks.push({width,player:true,cleanup:true});
   }
   const fallback=await open(375,null,true);await fallback.page.goto(origin+'/lectures/');await fallback.page.locator('.track-button').first().click();await fallback.page.waitForFunction(()=>document.getElementById('audio').duration>99&&!document.getElementById('audio').paused);await fallback.page.waitForFunction(()=>document.getElementById('cleanup-status').textContent.includes('Playing original audio'));await fallback.context.close();
