@@ -5941,6 +5941,7 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  .luach-home-date { min-height:1.5em; margin:15px 0 0; color:#64707c; font:400 12px/1.5 Arial,sans-serif; }
  .luach-home-layout { max-width:560px; margin:0 auto; }
  .is-home .luach-home { display:block; flex:none; max-width:none; margin:0; }
+ .is-home noscript .luach-contact-email { font-size:clamp(13px,4vw,1em); white-space:normal; overflow-wrap:anywhere; }
  .is-home .luach-next {
   background:#fff; border:1px solid #ded8c7; border-top:3px solid #b39754; border-radius:16px;
   padding:16px 0; margin:0 0 20px; gap:0; box-shadow:0 2px 8px #142b4603;
@@ -5972,6 +5973,29 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  body.is-luach #main.is-home .luach-calendar-card[aria-disabled="true"] svg { color:inherit; opacity:1; }
  .luach-coming-soon-tag { display:inline-block; margin-top:4px; padding:1px 7px; border-radius:5px; background:#dce0e3; color:#59646d; font:600 11px/1.3 Arial,sans-serif; }
  .is-home .luach-item:hover { box-shadow:0 4px 14px #142b4610; }
+ .luach-hall {
+   grid-column:1 / -1; scroll-margin-bottom:18px; border:1px solid #cbb784; border-radius:14px;
+   background:radial-gradient(ellipse at center,#fffdf7 30%,#fbf6e9 78%,#f4ecda);
+   color:#142b46; text-align:center;
+ }
+ .luach-hall summary { position:relative; display:grid; align-items:center; min-height:48px; padding:5px 36px; list-style:none; cursor:pointer; font:700 19px/1.25 Georgia,serif; }
+ .luach-hall summary::-webkit-details-marker { display:none; }
+ .luach-hall summary span { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; width:min(100%,240px); margin:auto; gap:10px; }
+ .luach-hall summary span::before,.luach-hall summary span::after { content:""; height:34px; background:url('../assets/hall-olive.svg') center/contain no-repeat; }
+ .luach-hall summary span::after { transform:scaleX(-1); }
+ .luach-hall summary svg { position:absolute; right:17px; width:18px; height:18px; color:#8d7135; }
+ .luach-hall[open] summary svg { transform:rotate(180deg); }
+ .luach-hall dl { display:grid; grid-template-columns:1fr 1fr; gap:54px; margin:0 auto; padding:6px 8px 3px; max-width:390px; background:url('../assets/simcha-place-setting.svg') center / 50px auto no-repeat; }
+ .luach-hall dt { font:600 15px/1.4 Arial,sans-serif; }
+ .luach-hall dd { margin:2px 0 0; color:#576674; font:400 13px/1.45 Arial,sans-serif; }
+ .luach-hall a { display:inline-block; margin:0 0 4px; padding:12px; color:#142b46; text-decoration:none; font:600 15px/20px Arial,sans-serif; }
+ .luach-hall a span { text-decoration:underline; text-decoration-color:#b39754; text-underline-offset:4px; }
+ .luach-hall :is(summary,a):focus-visible { outline:2px solid #a88b43; outline-offset:-3px; border-radius:12px; }
+ @media (max-width:359px) {
+   .luach-hall dl { gap:40px; background-size:38px auto; }
+   .luach-hall dt { font-size:14px; }
+   .luach-hall dd { font-size:12px; }
+ }
  .luach-site-footer { width:100%; max-width:1080px; margin:36px auto 0; padding:22px 0 0; border-top:1px solid #e5e2da; text-align:center; color:#576674; }
  :is(.luach-site-footer,.luach-info-dialog) .luach-foot-part:first-child { display:block; font:400 15px/1.5 Georgia,serif; }
  :is(.luach-site-footer,.luach-info-dialog) .luach-foot-part:last-child { display:block; margin:3px 0 0; font:400 12px/1.6 Arial,sans-serif; color:#576674; }
@@ -5999,35 +6023,9 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  .luach-info-contact { padding:0 0 20px; border-bottom:1px solid #e5e2da; text-align:center; }
  .luach-info-content { flex:1; min-height:0; box-sizing:border-box; padding:20px 24px 24px; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
  .luach-info-content:focus-visible { outline:2px solid #a88b43; outline-offset:-3px; }
- .luach-info-hall {
-   margin:14px 0 0; padding:13px 8px 5px; border:1px solid #cbb784; border-radius:12px;
-   background:radial-gradient(ellipse at center,#fffdf7 35%,#faf5e8 80%,#f2e9d3);
-   box-shadow:inset 0 0 0 4px #fffdf780,inset 0 0 0 5px #b3975438;
-   text-align:center; color:#142b46; font:400 13px/1.4 Arial,sans-serif;
- }
- .luach-info-dialog.is-searching .luach-info-hall { margin:0 0 14px; }
- .luach-info-hall img { display:block; width:min(95%,244px); height:auto; margin:0 auto 3px; }
- .luach-info-hall > p { display:flex; align-items:center; justify-content:center; gap:9px; margin:3px 0 10px; font:600 11px/1.4 Arial,sans-serif; text-transform:uppercase; letter-spacing:1.6px; color:#7d652d; }
- .luach-info-hall > p::before,.luach-info-hall > p::after { content:""; width:30px; height:1px; background:#b39754; }
- .luach-info-hall dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0 auto; max-width:330px; }
- .luach-info-hall dl > div + div { border-left:1px solid #d5c18d; }
- .luach-info-hall dt { font:600 14px/1.4 Arial,sans-serif; }
- .luach-info-hall dd { margin:2px 0 0; color:#576674; }
- .luach-info-hall details { scroll-margin-bottom:18px; }
- .luach-info-hall summary { display:block; width:fit-content; margin:2px auto 0; padding:12px 8px; list-style:none; cursor:pointer; font:600 15px/20px Arial,sans-serif; }
- .luach-info-hall summary::-webkit-details-marker { display:none; }
- .luach-info-hall summary span { text-decoration:underline; text-decoration-color:#b39754; text-underline-offset:4px; }
- .luach-info-hall details > div { display:flex; justify-content:center; gap:8px; margin:0 auto 10px; }
- .luach-info-hall a { display:grid; place-items:center; flex:0 1 105px; min-height:44px; border:1px solid #b39754; border-radius:10px; background:#f4f0e5; color:#142b46; text-decoration:none; font:600 14px/1.4 Arial,sans-serif; }
- .luach-info-hall :is(summary,a):focus-visible { outline:2px solid #a88b43; outline-offset:1px; }
- .luach-info-hall a:hover { background:#f0e9d6; }
- @media (max-width:359px) {
-   .luach-info-hall dt { font-size:13px; }
-   .luach-info-hall dd { font-size:12px; }
- }
  .luach-info-directory { padding:22px 0 4px; }
  .luach-info-directory-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; margin:0 0 14px; }
- .luach-info-directory h3,.luach-info-hall h3 { margin:0; color:#142b46; font:700 22px/1.3 Georgia,serif; }
+ .luach-info-directory h3 { margin:0; color:#142b46; font:700 22px/1.3 Georgia,serif; }
  .luach-info-directory-heading > span { color:#64707c; font:400 12px/1.5 Arial,sans-serif; }
  .luach-info-search { display:flex; align-items:center; gap:9px; min-width:0; margin:14px 0 0; padding:0 12px; border:1px solid #ded8c7; border-radius:10px; background:#fff; color:#64707c; }
  .luach-info-search svg { width:18px; height:18px; flex:none; }
@@ -6048,6 +6046,8 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  .luach-info-group:last-child { margin-bottom:0; }
  .luach-info-group h4 { margin:0 0 6px; color:#7d652d; font:600 12px/1.5 Arial,sans-serif; }
  .luach-info-group-note { margin:0 0 12px; color:#576674; font:400 14px/1.6 Arial,sans-serif; }
+ .luach-info-locations { margin-bottom:7px; font-size:13px; }
+ .luach-info-phone[href^="sms:"] { min-height:48px; padding-block:8px; }
  .luach-info-group ul { display:grid; gap:7px; margin:0; padding:0; list-style:none; }
  .luach-info-person { min-width:0; }
  .luach-info-phone { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:62px; box-sizing:border-box; padding:10px 11px; border:1px solid #e5dfd2; border-radius:9px; background:#fff; color:#142b46; text-decoration:none; }

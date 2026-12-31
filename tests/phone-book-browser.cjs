@@ -35,42 +35,37 @@ const key='lakewood-commons-calendar-session-v1';
   }
   async function openInfo(page){await page.locator('[data-site-info]').click();}
   async function openBook(page){await openInfo(page);await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-row').first().waitFor();}
+  function trackPhoneBookReads(page){
+   const reads=[];
+   page.on('request',request=>{if(/\/api\/phone-book(?:\?|$)/.test(request.url()))reads.push(request.url());});
+   return reads;
+  }
   async function checkHall(page){
-   const hall=page.locator('section.luach-info-hall'),summary=hall.locator('details > summary'),links=hall.locator('details a');
-   assert(await hall.isVisible(),'Hall rentals are public in Info');
-   assert.equal((await hall.locator('h3').textContent()).trim(),'Planning a Simcha?');
+   assert.equal(await page.locator('.luach-info-hall').count(),0,'No standalone hall card in Info');
+   const community=page.locator('.luach-info-directory details[data-info-section="Community services"]');
+   const hall=community.locator('.luach-info-group').filter({has:page.locator('h4',{hasText:/^Hall Rentals$/})});
+   await community.locator('summary').click();
+   assert(await hall.isVisible(),'Hall Rentals is a public Community services contact');
    const text=(await hall.innerText()).replace(/\s+/g,' ');
    assert.match(text,/\b44 Coles Way\D*?Up to 150 guests/i);
    assert.match(text,/\b347 Coles Way\D*?Up to 100 guests/i);
-   assert.equal((await summary.innerText()).replace(/\s+/g,' ').trim(),'Text (732) 674-2425');
-   assert.equal(await hall.locator('a:visible').count(),0,'Actions stay hidden until the number is tapped');
-   await summary.evaluate(el=>el.scrollIntoView({block:'end'}));
-   await summary.click();
-   await page.waitForFunction(()=>{
-    const actions=document.querySelector('.luach-info-hall details[open] a');
-    return actions && actions.getBoundingClientRect().bottom<=actions.closest('.luach-info-content').getBoundingClientRect().bottom;
-   });
-   assert.equal(await links.count(),2);
-   for(const [label,href] of [['Call','tel:+17326742425'],['Text','sms:+17326742425']]){
-    const link=links.filter({hasText:label});
-    assert(await link.isVisible());
-    assert.equal((await link.innerText()).trim(),label);
-    assert.equal(await link.getAttribute('href'),href,'No prefilled message or extra parameters');
-   }
-   assert(await hall.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Expanded hall fits the Info width');
+   const link=hall.locator('a');
+   assert.equal(await link.count(),1,'Only the text link is available for hall rentals');
+   assert(await link.isVisible());
+   assert.equal((await link.innerText()).replace(/\s+/g,' ').trim(),'Text (732) 674-2425');
+   assert.equal(await link.getAttribute('href'),'sms:+17326742425','No prefilled message or extra parameters');
+   assert(await hall.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Hall contact fits the Info width');
+   return hall;
   }
   for(const width of [320,375,1440]){
-   const {context,page}=await setup(width,fixture.owner),reads=[];
-   page.on('request',request=>{if(/\/api\/phone-book(?:\?|$)/.test(request.url()))reads.push(request.url());});
+   const {context,page}=await setup(width,fixture.owner),reads=trackPhoneBookReads(page);
    await openInfo(page);
-   assert(await page.locator('.luach-info-hall + .site-phone-book-entry').isVisible(),'Hall immediately precedes the gated Phone book');
-   await checkHall(page);
-   await page.locator('.luach-info-hall summary').click();
-   assert.deepEqual(reads,[],'Info and the hall actions do not download private contact data');
+   const hall=await checkHall(page);
+   assert.deepEqual(reads,[],'Opening Community services does not download private contact data');
    // The full home remains passive even when checking whether to show a directory entry.
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),key),null);
    await page.locator('[data-site-phone-book]').click();await page.locator('.phone-book-row').first().waitFor();
-   assert(!await page.locator('.luach-info-hall').isVisible(),'Hall stays on the Info menu');
+   assert(!await hall.isVisible(),'Hall stays on the Info menu');
    assert.equal(await page.locator('.phone-book-row').count(),45,'All contacts scroll continuously');
    assert.equal(await page.locator('[data-phone-more]').count(),0);
    assert.equal(await page.locator('.phone-book-details').count(),0,'Full details stay out of the scrolling list');
@@ -194,16 +189,15 @@ const key='lakewood-commons-calendar-session-v1';
    await context.close();
   }
   {
-   const {context,page}=await setup(375,null);await openInfo(page);assert(!await page.locator('[data-site-phone-book]').isVisible());assert(await page.getByRole('heading',{name:'Useful contacts'}).isVisible());
-   await checkHall(page);
-   await page.locator('[data-site-info-close]').click();await openInfo(page);
-   const hall=page.locator('.luach-info-hall'),search=page.locator('[data-info-search]');
-   assert(await hall.isVisible());assert.equal(await hall.locator('details').evaluate(node=>node.open),false,'Reopening Info collapses hall actions');
-   for(const query of ['hall','Simcha','347 Coles Way','6742425','']){
+   const {context,page}=await setup(375,null),reads=trackPhoneBookReads(page);
+   await openInfo(page);assert(!await page.locator('[data-site-phone-book]').isVisible());assert(await page.getByRole('heading',{name:'Useful contacts'}).isVisible());
+   const hall=await checkHall(page),search=page.locator('[data-info-search]');
+   for(const query of ['hall','44','347 Coles Way','6742425','']){
     await search.fill('unrelated contact');assert(!await hall.isVisible());
-    await search.fill(query);assert(await hall.isVisible(),'Hall restored for '+(query||'cleared search'));
+    await search.fill(query);assert(await hall.locator('a').isVisible(),'Hall contact restored for '+(query||'cleared search'));
    }
    assert(!await page.locator('[data-site-phone-book]').isVisible(),'Searching public contacts never exposes the private directory');
+   assert.deepEqual(reads,[],'Searching public contacts never downloads private contact data');
    await context.close();
   }
   assert.deepEqual(errors,[]);console.log('PASS Info phone book at 320/375/1440px: passive entry, continuous rows, name/address sort, three number choices, instant local search, full details, all numbers, call/email, return/close, owner replacement preview, grant/revoke, expired session, guest isolation and no directory-only tools.');

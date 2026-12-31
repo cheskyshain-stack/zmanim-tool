@@ -5,27 +5,6 @@ const footHtml = (s) => `<div class="luach-footer">
       <p class="luach-foot">${footAddressHtml(s.footerAddress)}</p>
     </div>`;
 
-function hallRentalsHtml() {
-  const phone = '(732) 674-2425';
-  const number = '+1' + phone.replace(/\D/g, '');
-  return `<section class="luach-info-hall" aria-labelledby="luach-hall-title">
-    <img src="/assets/simcha-place-setting.svg" width="244" height="54" loading="lazy" alt="">
-    <h3 id="luach-hall-title">Planning a Simcha?</h3>
-    <p>Hall rentals</p>
-    <dl>
-      <div><dt>44 Coles Way</dt><dd>Up to 150 guests</dd></div>
-      <div><dt>347 Coles Way</dt><dd>Up to 100 guests</dd></div>
-    </dl>
-    <details>
-      <summary aria-label="Text ${phone} or call">Text <span>${phone}</span></summary>
-      <div>
-        <a href="tel:${number}">Call</a>
-        <a href="sms:${number}">Text</a>
-      </div>
-    </details>
-  </section>`;
-}
-
 function usefulContactsHtml() {
   const sections = [
     { id: 'community', name: 'Community services', icon: '<path d="M3 11 12 4l9 7M5 10v10h14V10m-10 10v-7h6v7"/>' },
@@ -36,6 +15,16 @@ function usefulContactsHtml() {
   const count = SHUL_USEFUL_CONTACTS.reduce((total, group) => total + group.people.length, 0);
   const icon = contents => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${contents}</svg>`;
   const callIcon = icon('<path d="m7 3 3 5-2 2a15 15 0 0 0 6 6l2-2 5 3-1 4C10 22 2 14 3 4Z"/>');
+  const textIcon = icon('<path d="M21 11a8.5 8.5 0 0 1-9 8H7l-4 3V11a9 8 0 1 1 18 0Z"/><path d="M8 9h8m-8 4h5"/>');
+  const contactLink = (person, category) => {
+    const label = person.sms ? 'Text ' + person.phone + ' for ' + category
+      : 'Call ' + (person.name ? person.name + ', ' : '') + category + ' at ' + person.phone;
+    const number = escAttr(person.phone);
+    const copy = person.sms
+      ? `<span class="luach-info-person-name">Text ${number}</span>`
+      : `${person.name ? `<span class="luach-info-person-name">${escAttr(person.name)}</span>` : ''}<span class="luach-info-number">${number}</span>`;
+    return `<a class="luach-info-phone" href="${person.sms ? 'sms' : 'tel'}:+1${person.phone.replace(/\D/g, '')}" aria-label="${escAttr(label)}"><span class="luach-info-person-copy">${copy}</span><span class="luach-info-call">${person.sms ? textIcon : callIcon}</span></a>`;
+  };
   return `<section class="luach-info-directory" aria-labelledby="luach-info-directory-title">
     <div class="luach-info-directory-heading"><h3 id="luach-info-directory-title">Useful contacts</h3><span>${count} contacts</span></div>
     <p class="luach-info-search-status" role="status" aria-live="polite" hidden></p>
@@ -47,9 +36,8 @@ function usefulContactsHtml() {
         <div class="luach-info-section-body">${groups.map(group => `<section class="luach-info-group">
           <h4${group.description ? ' class="luach-sr"' : ''}>${escAttr(group.category)}</h4>
           ${group.description ? `<p class="luach-info-group-note">${escAttr(group.description)}</p>` : ''}
-          <ul>${group.people.map(person => `<li class="luach-info-person">
-            <a class="luach-info-phone" href="tel:+1${person.phone.replace(/\D/g, '')}" aria-label="${escAttr('Call ' + (person.name ? person.name + ', ' : '') + group.category + ' at ' + person.phone)}"><span class="luach-info-person-copy">${person.name ? `<span class="luach-info-person-name">${escAttr(person.name)}</span>` : ''}<span class="luach-info-number">${escAttr(person.phone)}</span></span><span class="luach-info-call">${callIcon}</span></a>
-          </li>`).join('')}</ul>
+          ${group.locations ? `<p class="luach-info-group-note luach-info-locations">${group.locations.map(line => escAttr(line)).join('<br>')}</p>` : ''}
+          <ul>${group.people.map(person => `<li class="luach-info-person">${contactLink(person, group.category)}</li>`).join('')}</ul>
         </section>`).join('')}</div>
       </details>`;
     }).join('')}
@@ -69,7 +57,6 @@ export const siteInfoDialogHtml = (s, legal = '') => `<dialog id="luach-info-dia
       <div class="luach-info-account"><button type="button" data-site-account>Sign in</button><p data-site-account-status role="status" hidden></p></div>
     </div>
     <div class="site-feedback-entry"><button type="button" data-site-feedback>Comments &amp; suggestions <span aria-hidden="true">›</span></button><p data-site-feedback-error role="status" hidden></p></div>
-    ${hallRentalsHtml()}
     <div class="site-phone-book-entry" hidden><button type="button" data-site-phone-book>Phone book <span aria-hidden="true">›</span></button><p data-phone-book-error role="status" hidden></p></div>
     ${usefulContactsHtml()}
     <details class="luach-info-about"><summary>About &amp; privacy</summary>
@@ -144,18 +131,18 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
     if (query && !searchStates.has(dialog)) searchStates.set(dialog, { openStates: new Map(sections.map(section => [section, section.open])), scrollTop: content.scrollTop });
     dialog.classList.toggle('is-searching', Boolean(query));
     const numeric = query && /^[\d\s()+.\-]+$/.test(query) ? query.replace(/\D/g, '') : '';
-    const hall = dialog.querySelector('.luach-info-hall');
-    const hallText = hall.textContent.toLocaleLowerCase().replace(/\s+/g, ' ');
-    const hallNumber = hall.querySelector('a[href^="tel:"]').getAttribute('href').replace(/\D/g, '');
-    hall.hidden = !hallText.includes(query) && !(numeric && hallNumber.includes(numeric));
-    let total = hall.hidden ? 0 : 1;
+    let total = 0;
     sections.forEach(section => {
       let visible = 0;
       section.querySelectorAll('.luach-info-group').forEach(group => {
         let matches = 0;
+        const note = group.querySelector('.luach-info-group-note')?.textContent || '';
+        const groupText = `${section.dataset.infoSection} ${group.querySelector('h4').textContent} ${note}`;
         group.querySelectorAll('.luach-info-person').forEach(person => {
-          const text = `${section.dataset.infoSection} ${group.querySelector('h4').textContent} ${group.querySelector('.luach-info-group-note')?.textContent || ''} ${person.textContent}`.toLocaleLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
-          const show = numeric ? person.querySelector('a').getAttribute('href').replace(/\D/g, '').includes(numeric) : text.includes(query);
+          const text = `${groupText} ${person.textContent}`.toLocaleLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
+          const show = numeric
+            ? note.includes(query) || person.querySelector('a').getAttribute('href').replace(/\D/g, '').includes(numeric)
+            : text.includes(query);
           person.hidden = !show;
           if (show) matches++;
         });
@@ -180,9 +167,10 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
   main.addEventListener('input', event => {
     if (event.target.matches('[data-info-search]')) filterContacts(event.target);
   });
+  // On shorter phones the banner can open right at the bottom of the screen.
   main.addEventListener('toggle', event => {
-    const details = event.target;
-    if (details.open && details.matches('.luach-info-hall details')) details.scrollIntoView({ block: 'nearest' });
+    const hall = event.target;
+    if (hall.open && hall.matches('.luach-hall')) hall.scrollIntoView({ block: 'nearest' });
   }, true);
   main.addEventListener('click', event => {
     const opener = event.target.closest('[data-site-info]');
@@ -288,7 +276,6 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
     phoneBookRevision++; disposePhoneBook?.(); disposePhoneBook = null;
     clearTimeout(accountTimer);
     const dialog = event.target;
-    dialog.querySelector('.luach-info-hall details').open = false;
     dialog.querySelector('[data-site-feedback-panel]').hidden = true;
     dialog.querySelector('[data-site-phone-book-panel]').hidden = true;
     dialog.querySelector('[data-site-info-home]').hidden = false;
