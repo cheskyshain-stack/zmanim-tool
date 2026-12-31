@@ -5941,6 +5941,7 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  .luach-home-date { min-height:1.5em; margin:15px 0 0; color:#64707c; font:400 12px/1.5 Arial,sans-serif; }
  .luach-home-layout { max-width:560px; margin:0 auto; }
  .is-home .luach-home { display:block; flex:none; max-width:none; margin:0; }
+ .is-home noscript .luach-contact-email { font-size:clamp(13px,4vw,1em); white-space:normal; overflow-wrap:anywhere; }
  .is-home .luach-next {
   background:#fff; border:1px solid #ded8c7; border-top:3px solid #b39754; border-radius:16px;
   padding:16px 0; margin:0 0 20px; gap:0; box-shadow:0 2px 8px #142b4603;
@@ -5972,6 +5973,25 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  body.is-luach #main.is-home .luach-calendar-card[aria-disabled="true"] svg { color:inherit; opacity:1; }
  .luach-coming-soon-tag { display:inline-block; margin-top:4px; padding:1px 7px; border-radius:5px; background:#dce0e3; color:#59646d; font:600 11px/1.3 Arial,sans-serif; }
  .is-home .luach-item:hover { box-shadow:0 4px 14px #142b4610; }
+ .luach-hall {
+   grid-column:1 / -1; scroll-margin-bottom:18px; border:1px solid #e9e5dc; border-radius:14px;
+   background:#fff; color:#142b46; text-align:center;
+ }
+ .luach-hall summary { position:relative; display:grid; align-items:center; min-height:48px; padding:5px 36px; list-style:none; cursor:pointer; font:700 19px/1.25 Georgia,serif; }
+ .luach-hall summary::-webkit-details-marker { display:none; }
+ .luach-hall summary svg { position:absolute; right:17px; width:18px; height:18px; color:#8d7135; }
+ .luach-hall[open] summary svg { transform:rotate(180deg); }
+ .luach-hall dl { display:grid; grid-template-columns:1fr 1fr; margin:0 auto; padding:6px 8px 3px; max-width:390px; }
+ .luach-hall dl > div + div { border-left:1px solid #e5e2da; }
+ .luach-hall dt { font:600 15px/1.4 Arial,sans-serif; }
+ .luach-hall dd { margin:2px 0 0; color:#576674; font:400 13px/1.45 Arial,sans-serif; }
+ .luach-hall a { display:inline-block; margin:0 0 4px; padding:12px; color:#142b46; text-decoration:none; font:600 15px/20px Arial,sans-serif; }
+ .luach-hall a span { text-decoration:underline; text-decoration-color:#b39754; text-underline-offset:4px; }
+ .luach-hall :is(summary,a):focus-visible { outline:2px solid #a88b43; outline-offset:-3px; border-radius:12px; }
+ @media (max-width:359px) {
+   .luach-hall dt { font-size:14px; }
+   .luach-hall dd { font-size:12px; }
+ }
  .luach-site-footer { width:100%; max-width:1080px; margin:36px auto 0; padding:22px 0 0; border-top:1px solid #e5e2da; text-align:center; color:#576674; }
  :is(.luach-site-footer,.luach-info-dialog) .luach-foot-part:first-child { display:block; font:400 15px/1.5 Georgia,serif; }
  :is(.luach-site-footer,.luach-info-dialog) .luach-foot-part:last-child { display:block; margin:3px 0 0; font:400 12px/1.6 Arial,sans-serif; color:#576674; }
@@ -6022,6 +6042,8 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  .luach-info-group:last-child { margin-bottom:0; }
  .luach-info-group h4 { margin:0 0 6px; color:#7d652d; font:600 12px/1.5 Arial,sans-serif; }
  .luach-info-group-note { margin:0 0 12px; color:#576674; font:400 14px/1.6 Arial,sans-serif; }
+ .luach-info-locations { margin-bottom:7px; font-size:13px; }
+ .luach-info-phone[href^="sms:"] { min-height:48px; padding-block:8px; }
  .luach-info-group ul { display:grid; gap:7px; margin:0; padding:0; list-style:none; }
  .luach-info-person { min-width:0; }
  .luach-info-phone { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:62px; box-sizing:border-box; padding:10px 11px; border:1px solid #e5dfd2; border-radius:9px; background:#fff; color:#142b46; text-decoration:none; }

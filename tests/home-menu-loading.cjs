@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
   fs.mkdirSync(screenshots, { recursive: true });
   const errors = [];
   try {
-    for (const width of [375, 393, 759, 760, 980, 1440]) for (const mode of ['modules', 'data', 'no-javascript']) {
+    for (const width of [320, 375, 393, 759, 760, 980, 1440]) for (const mode of ['modules', 'data', 'no-javascript']) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled: mode !== 'no-javascript', serviceWorkers: 'block' });
       await context.addInitScript(() => localStorage.setItem('zmanim-nocount', '1'));
       await context.route('**/*', route => route.request().url().startsWith(origin + '/') || route.request().url().startsWith('data:') ? route.continue() : route.abort());
@@ -45,6 +45,20 @@ const server = http.createServer((req, res) => {
         assert(Math.abs(cards[0].x - cards[2].x) <= 1 && Math.abs(cards[1].x - cards[3].x) <= 1, 'Both rows share their column edges');
       } else assert(cards.slice(1).every((card,index) => card.y >= cards[index].y + cards[index].height), 'Phone cards remain stacked');
       assert(cards.every(card => Math.abs(card.width - cards[0].width) <= 1), 'All four cards have equal widths');
+      const hall = page.locator('#main .luach-menu > [data-lecture-library] + .luach-hall');
+      const summary = hall.locator('summary'), sms = hall.locator('a');
+      assert.equal((await summary.innerText()).trim(), 'Hall Rentals');
+      const banner = await hall.boundingBox();
+      assert(banner.y >= cards[3].y + cards[3].height && banner.height >= 44 && banner.height <= 56);
+      assert(Math.abs(banner.width - (await page.locator('#main .luach-menu').boundingBox()).width) <= 1);
+      assert.equal(await sms.isVisible(), false);
+      await summary.click();
+      const locations = await hall.locator('dl > div').allInnerTexts();
+      assert.deepEqual(locations.map(row => row.replace(/\s+/g, ' ')),
+        ['44 Coles Way Up to 150 guests', '347 Coles Way Up to 100 guests']);
+      assert.equal(await sms.innerText(), 'Text (732) 674-2425');
+      assert.equal(await sms.getAttribute('href'), 'sms:+17326742425');
+      assert.equal(await sms.isVisible(), true);
       for (const selector of ['.luach-item-title','.luach-item-description']) {
         const sizes = await page.locator('#main .luach-menu ' + selector).evaluateAll(items => items.map(item => getComputedStyle(item).fontSize));
         assert.equal(new Set(sizes).size,1,'All four cards use the same size for ' + selector);
@@ -64,8 +78,11 @@ const server = http.createServer((req, res) => {
         release();
         await page.locator('#main[data-home-ready="1"]').waitFor();
         assert.equal(await page.locator('#main .luach-menu').evaluate(menu => menu.outerHTML), initial, 'The same menu survives application startup');
+        assert(await sms.isVisible(), 'An expanded banner stays open while the app loads');
         assert.equal(await page.locator('#main .luach-next').count(), 1);
         await page.evaluate(() => document.querySelector('.luach-announce[open]')?.close());
+        await summary.press('Space');
+        assert.equal(await sms.isVisible(), false);
         if ([375, 980].includes(width)) await page.screenshot({ path: path.join(screenshots, 'loaded-' + mode + '-' + width + '.png'), fullPage: true });
       }
       await context.close();

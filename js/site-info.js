@@ -15,6 +15,16 @@ function usefulContactsHtml() {
   const count = SHUL_USEFUL_CONTACTS.reduce((total, group) => total + group.people.length, 0);
   const icon = contents => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${contents}</svg>`;
   const callIcon = icon('<path d="m7 3 3 5-2 2a15 15 0 0 0 6 6l2-2 5 3-1 4C10 22 2 14 3 4Z"/>');
+  const textIcon = icon('<path d="M21 11a8.5 8.5 0 0 1-9 8H7l-4 3V11a9 8 0 1 1 18 0Z"/><path d="M8 9h8m-8 4h5"/>');
+  const contactLink = (person, category) => {
+    const label = person.sms ? 'Text ' + person.phone + ' for ' + category
+      : 'Call ' + (person.name ? person.name + ', ' : '') + category + ' at ' + person.phone;
+    const number = escAttr(person.phone);
+    const copy = person.sms
+      ? `<span class="luach-info-person-name">Text ${number}</span>`
+      : `${person.name ? `<span class="luach-info-person-name">${escAttr(person.name)}</span>` : ''}<span class="luach-info-number">${number}</span>`;
+    return `<a class="luach-info-phone" href="${person.sms ? 'sms' : 'tel'}:+1${person.phone.replace(/\D/g, '')}" aria-label="${escAttr(label)}"><span class="luach-info-person-copy">${copy}</span><span class="luach-info-call">${person.sms ? textIcon : callIcon}</span></a>`;
+  };
   return `<section class="luach-info-directory" aria-labelledby="luach-info-directory-title">
     <div class="luach-info-directory-heading"><h3 id="luach-info-directory-title">Useful contacts</h3><span>${count} contacts</span></div>
     <p class="luach-info-search-status" role="status" aria-live="polite" hidden></p>
@@ -26,9 +36,8 @@ function usefulContactsHtml() {
         <div class="luach-info-section-body">${groups.map(group => `<section class="luach-info-group">
           <h4${group.description ? ' class="luach-sr"' : ''}>${escAttr(group.category)}</h4>
           ${group.description ? `<p class="luach-info-group-note">${escAttr(group.description)}</p>` : ''}
-          <ul>${group.people.map(person => `<li class="luach-info-person">
-            <a class="luach-info-phone" href="tel:+1${person.phone.replace(/\D/g, '')}" aria-label="${escAttr('Call ' + (person.name ? person.name + ', ' : '') + group.category + ' at ' + person.phone)}"><span class="luach-info-person-copy">${person.name ? `<span class="luach-info-person-name">${escAttr(person.name)}</span>` : ''}<span class="luach-info-number">${escAttr(person.phone)}</span></span><span class="luach-info-call">${callIcon}</span></a>
-          </li>`).join('')}</ul>
+          ${group.locations ? `<p class="luach-info-group-note luach-info-locations">${group.locations.map(line => escAttr(line)).join('<br>')}</p>` : ''}
+          <ul>${group.people.map(person => `<li class="luach-info-person">${contactLink(person, group.category)}</li>`).join('')}</ul>
         </section>`).join('')}</div>
       </details>`;
     }).join('')}
@@ -127,9 +136,13 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
       let visible = 0;
       section.querySelectorAll('.luach-info-group').forEach(group => {
         let matches = 0;
+        const note = group.querySelector('.luach-info-group-note')?.textContent || '';
+        const groupText = `${section.dataset.infoSection} ${group.querySelector('h4').textContent} ${note}`;
         group.querySelectorAll('.luach-info-person').forEach(person => {
-          const text = `${section.dataset.infoSection} ${group.querySelector('h4').textContent} ${group.querySelector('.luach-info-group-note')?.textContent || ''} ${person.textContent}`.toLocaleLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
-          const show = numeric ? person.querySelector('a').getAttribute('href').replace(/\D/g, '').includes(numeric) : text.includes(query);
+          const text = `${groupText} ${person.textContent}`.toLocaleLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ');
+          const show = numeric
+            ? note.includes(query) || person.querySelector('a').getAttribute('href').replace(/\D/g, '').includes(numeric)
+            : text.includes(query);
           person.hidden = !show;
           if (show) matches++;
         });
@@ -154,6 +167,11 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
   main.addEventListener('input', event => {
     if (event.target.matches('[data-info-search]')) filterContacts(event.target);
   });
+  // On shorter phones the banner can open right at the bottom of the screen.
+  main.addEventListener('toggle', event => {
+    const hall = event.target;
+    if (hall.open && hall.matches('.luach-hall')) hall.scrollIntoView({ block: 'nearest' });
+  }, true);
   main.addEventListener('click', event => {
     const opener = event.target.closest('[data-site-info]');
     if (opener) {
