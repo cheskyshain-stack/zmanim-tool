@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 244 54" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="leaf-gold" x2="0.22" y2="1">
+      <stop stop-color="#f6e9c5"/>
+      <stop offset="1" stop-color="#b39754"/>
+    </linearGradient>
+    <g id="leaf" stroke="#98783a" stroke-width=".65">
+      <path d="M0 0Q-5-7-21-3C-13-2-11 5 0 0Z" fill="url(#leaf-gold)"/>
+      <path d="M0 0Q-6-2-16-2" stroke-width=".55"/>
+    </g>
+    <g id="olive">
+      <path d="M0 0Q-4 0-6-2" stroke="#a88b43" stroke-width=".8"/>
+      <ellipse cx="-8" cy="-3" rx="3.7" ry="2.5" transform="rotate(30 -8 -3)" fill="#a88b43"/>
+      <path d="M-10-5Q-9-5.6-7-4.5" stroke="#fff8e6" stroke-width=".8"/>
+    </g>
+    <g id="branch">
+      <path d="M84 39Q54 42 15 20M74 39Q62 37 57 31M39 31Q31 29 24 30M51 35Q46 32 43 27" stroke="#967537" stroke-width="1"/>
+      <use href="#leaf" transform="translate(23 24) rotate(31) scale(1.12 .95)"/>
+      <use href="#leaf" transform="translate(28 27) rotate(-12) scale(1 -1)"/>
+      <use href="#leaf" transform="translate(34 29) rotate(52) scale(.95 1.1)"/>
+      <use href="#olive" transform="translate(41 32) rotate(43)"/>
+      <use href="#leaf" transform="translate(44 33) rotate(-20) scale(1.17 -1.25)"/>
+      <use href="#leaf" transform="translate(46 30) rotate(51) scale(1.1 1.2)"/>
+      <use href="#olive" transform="translate(53 36) rotate(-51)"/>
+      <use href="#leaf" transform="translate(61 34) rotate(41) scale(1.1 1.1)"/>
+      <use href="#leaf" transform="translate(62 38) rotate(-26) scale(1.14 -1.1)"/>
+      <use href="#olive" transform="translate(69 37) rotate(55)"/>
+      <use href="#leaf" transform="translate(77 39) rotate(37) scale(.96 .94)"/>
+      <use href="#leaf" transform="translate(79 39) rotate(-29) scale(.87 -.88)"/>
+    </g>
+    <path id="hatch" d="m0-21.4 1 2.1m1-2 1.1 2.1m1.1-1.7.9 2.1m1.1-1.6.8 2" stroke="#142b46" stroke-width=".4"/>
+  </defs>
+  <use href="#branch"/>
+  <use href="#branch" transform="translate(244 0) scale(-1 1)"/>
+  <!-- Porcelain, linen and a small olive sprig. -->
+  <g transform="translate(122 27)" stroke="#142b46">
+    <circle r="23.2" stroke-width="1.15"/>
+    <path d="M-23 6C-20 19-9 24 1 24Q14 23 20 13M-21-12Q-16-22-4-24" stroke-width=".55"/>
+    <circle r="21.4" stroke="#a88b43" stroke-width=".9"/>
+    <circle r="19.3" stroke="#b39754" stroke-width=".55"/>
+    <use href="#hatch" transform="rotate(-72)"/>
+    <use href="#hatch" transform="rotate(-49)"/>
+    <use href="#hatch" transform="rotate(103)"/>
+    <use href="#hatch" transform="rotate(126)"/>
+    <circle r="16" stroke-width=".8"/>
+    <path d="M-12 8A14.6 14.6 0 0 1 1-14.6M14 4Q13 9 9 11" stroke-width=".55"/>
+    <g transform="rotate(22)">
+      <path d="m-6-17 12 1-.8 33-12-1Z" fill="#faf7f0" stroke-width=".95"/>
+      <path d="m-4-16-.8 32m8-32L2 16m-5-1 7 .5" stroke-width=".5"/>
+      <path d="M-6.5 0 6-1v3L-6.5 3Z" fill="url(#leaf-gold)" stroke="#98783a" stroke-width=".7"/>
+      <path d="M0 5Q-2-4 1-13M0-6Q-5-8-3-13Q0-11 0-6ZM0-3Q0-9 5-9Q4-5 0-3Z" stroke="#967537" fill="#b39754" stroke-width=".8"/>
+    </g>
+  </g>
+  <!-- Fork and knife -->
+  <g stroke="#142b46" stroke-width="1.05">
+    <path d="M88 7q-1 9-.4 12c.3 2 2.7 2 2.7 5L89 46q0 3 1.9 3t1.9-3l-1-22c0-3 2.5-3 2.6-5q.3-5-.5-12M90 6.4l-.2 11.5m2.1-11.5.3 11.5"/>
+    <path d="M155.5 7c-4.4.7-5.4 11-5 19l2.4 1-1.1 19q0 3 1.9 3t1.8-3Z"/>
+    <path d="M91 32v14m61-22q0-7 1.5-12m.3 18v16" stroke-width=".55"/>
+  </g>
+</svg>

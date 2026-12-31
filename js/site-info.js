@@ -5,6 +5,27 @@ const footHtml = (s) => `<div class="luach-footer">
       <p class="luach-foot">${footAddressHtml(s.footerAddress)}</p>
     </div>`;
 
+function hallRentalsHtml() {
+  const phone = '(732) 674-2425';
+  const number = '+1' + phone.replace(/\D/g, '');
+  return `<section class="luach-info-hall" aria-labelledby="luach-hall-title">
+    <img src="/assets/simcha-place-setting.svg" width="244" height="54" loading="lazy" alt="">
+    <h3 id="luach-hall-title">Planning a Simcha?</h3>
+    <p>Hall rentals</p>
+    <dl>
+      <div><dt>44 Coles Way</dt><dd>Up to 150 guests</dd></div>
+      <div><dt>347 Coles Way</dt><dd>Up to 100 guests</dd></div>
+    </dl>
+    <details>
+      <summary aria-label="Text ${phone} or call">Text <span>${phone}</span></summary>
+      <div>
+        <a href="tel:${number}">Call</a>
+        <a href="sms:${number}">Text</a>
+      </div>
+    </details>
+  </section>`;
+}
+
 function usefulContactsHtml() {
   const sections = [
     { id: 'community', name: 'Community services', icon: '<path d="M3 11 12 4l9 7M5 10v10h14V10m-10 10v-7h6v7"/>' },
@@ -48,6 +69,7 @@ export const siteInfoDialogHtml = (s, legal = '') => `<dialog id="luach-info-dia
       <div class="luach-info-account"><button type="button" data-site-account>Sign in</button><p data-site-account-status role="status" hidden></p></div>
     </div>
     <div class="site-feedback-entry"><button type="button" data-site-feedback>Comments &amp; suggestions <span aria-hidden="true">›</span></button><p data-site-feedback-error role="status" hidden></p></div>
+    ${hallRentalsHtml()}
     <div class="site-phone-book-entry" hidden><button type="button" data-site-phone-book>Phone book <span aria-hidden="true">›</span></button><p data-phone-book-error role="status" hidden></p></div>
     ${usefulContactsHtml()}
     <details class="luach-info-about"><summary>About &amp; privacy</summary>
@@ -122,7 +144,11 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
     if (query && !searchStates.has(dialog)) searchStates.set(dialog, { openStates: new Map(sections.map(section => [section, section.open])), scrollTop: content.scrollTop });
     dialog.classList.toggle('is-searching', Boolean(query));
     const numeric = query && /^[\d\s()+.\-]+$/.test(query) ? query.replace(/\D/g, '') : '';
-    let total = 0;
+    const hall = dialog.querySelector('.luach-info-hall');
+    const hallText = hall.textContent.toLocaleLowerCase().replace(/\s+/g, ' ');
+    const hallNumber = hall.querySelector('a[href^="tel:"]').getAttribute('href').replace(/\D/g, '');
+    hall.hidden = !hallText.includes(query) && !(numeric && hallNumber.includes(numeric));
+    let total = hall.hidden ? 0 : 1;
     sections.forEach(section => {
       let visible = 0;
       section.querySelectorAll('.luach-info-group').forEach(group => {
@@ -154,6 +180,10 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
   main.addEventListener('input', event => {
     if (event.target.matches('[data-info-search]')) filterContacts(event.target);
   });
+  main.addEventListener('toggle', event => {
+    const details = event.target;
+    if (details.open && details.matches('.luach-info-hall details')) details.scrollIntoView({ block: 'nearest' });
+  }, true);
   main.addEventListener('click', event => {
     const opener = event.target.closest('[data-site-info]');
     if (opener) {
@@ -258,6 +288,7 @@ export function wireSiteInfo(main, afterOpen = () => {}) {
     phoneBookRevision++; disposePhoneBook?.(); disposePhoneBook = null;
     clearTimeout(accountTimer);
     const dialog = event.target;
+    dialog.querySelector('.luach-info-hall details').open = false;
     dialog.querySelector('[data-site-feedback-panel]').hidden = true;
     dialog.querySelector('[data-site-phone-book-panel]').hidden = true;
     dialog.querySelector('[data-site-info-home]').hidden = false;
