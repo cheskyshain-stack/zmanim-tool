@@ -25,7 +25,7 @@ export const SHUL_USEFUL_CONTACTS = [
   { category: 'Chasuna Fund', section: 'community', people: [{ name: "R' Yehuda Ritter", phone: '(845) 548-4094' }] },
   { category: 'Hall Rentals', section: 'community',
     locations: ['44 Coles Way — Up to 150 guests', '347 Coles Way — Up to 100 guests'],
-    people: [{ phone: '(732) 674-2425', sms: true }] },
+    people: [{ name: 'Hauer', phone: '(732) 674-2425', sms: true }] },
   { category: 'Nurse', section: 'community', people: [{ name: 'Charloff', phone: '(908) 565-3695' }] },
   { category: 'Shadchan', section: 'community', people: [{ name: 'Mrs. E. Jundef', phone: '(848) 299-9780' }] },
   { category: 'NJ Hand', section: 'community', people: [{ name: 'Shalom Landman', phone: '(732) 367-6090' }] },

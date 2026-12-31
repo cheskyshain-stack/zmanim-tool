@@ -6043,7 +6043,6 @@ body.is-luach #main .chart-molad-toggle:focus-visible { outline:2px solid #a88b4
  .luach-info-group h4 { margin:0 0 6px; color:#7d652d; font:600 12px/1.5 Arial,sans-serif; }
  .luach-info-group-note { margin:0 0 12px; color:#576674; font:400 14px/1.6 Arial,sans-serif; }
  .luach-info-locations { margin-bottom:7px; font-size:13px; }
- .luach-info-phone[href^="sms:"] { min-height:48px; padding-block:8px; }
  .luach-info-group ul { display:grid; gap:7px; margin:0; padding:0; list-style:none; }
  .luach-info-person { min-width:0; }
  .luach-info-phone { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:62px; box-sizing:border-box; padding:10px 11px; border:1px solid #e5dfd2; border-radius:9px; background:#fff; color:#142b46; text-decoration:none; }
