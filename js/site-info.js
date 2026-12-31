@@ -17,12 +17,9 @@ function usefulContactsHtml() {
   const callIcon = icon('<path d="m7 3 3 5-2 2a15 15 0 0 0 6 6l2-2 5 3-1 4C10 22 2 14 3 4Z"/>');
   const textIcon = icon('<path d="M21 11a8.5 8.5 0 0 1-9 8H7l-4 3V11a9 8 0 1 1 18 0Z"/><path d="M8 9h8m-8 4h5"/>');
   const contactLink = (person, category) => {
-    const label = person.sms ? 'Text ' + person.phone + ' for ' + category
-      : 'Call ' + (person.name ? person.name + ', ' : '') + category + ' at ' + person.phone;
-    const number = escAttr(person.phone);
-    const copy = person.sms
-      ? `<span class="luach-info-person-name">Text ${number}</span>`
-      : `${person.name ? `<span class="luach-info-person-name">${escAttr(person.name)}</span>` : ''}<span class="luach-info-number">${number}</span>`;
+    const label = (person.sms ? 'Message ' : 'Call ') + (person.name ? person.name + ', ' : '') + category + ' at ' + person.phone;
+    const name = person.name ? `<span class="luach-info-person-name">${escAttr(person.name)}</span>` : '';
+    const copy = `${name}<span class="luach-info-number">${escAttr(person.phone)}</span>`;
     return `<a class="luach-info-phone" href="${person.sms ? 'sms' : 'tel'}:+1${person.phone.replace(/\D/g, '')}" aria-label="${escAttr(label)}"><span class="luach-info-person-copy">${copy}</span><span class="luach-info-call">${person.sms ? textIcon : callIcon}</span></a>`;
   };
   return `<section class="luach-info-directory" aria-labelledby="luach-info-directory-title">

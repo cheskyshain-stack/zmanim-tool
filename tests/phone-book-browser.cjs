@@ -52,7 +52,16 @@ const key='lakewood-commons-calendar-session-v1';
    const link=hall.locator('a');
    assert.equal(await link.count(),1,'Only the text link is available for hall rentals');
    assert(await link.isVisible());
-   assert.equal((await link.innerText()).replace(/\s+/g,' ').trim(),'Text (732) 674-2425');
+   const name=link.locator('.luach-info-person-name'),number=link.locator('.luach-info-number');
+   assert.equal(await name.innerText(),'Hauer');
+   assert.equal(await number.innerText(),'(732) 674-2425');
+   assert.doesNotMatch(await link.innerText(),/\bText\b/i);
+   const nameBox=await name.boundingBox(),numberBox=await number.boundingBox();
+   assert(nameBox.y+nameBox.height<=numberBox.y,'Hauer appears above the number');
+   assert.equal(await number.evaluate(node=>getComputedStyle(node).fontWeight),'400');
+   const messageIcon=link.locator('svg'),callIcon=community.locator('a[href^="tel:"] svg').first();
+   assert(await messageIcon.isVisible());
+   assert.notEqual(await messageIcon.innerHTML(),await callIcon.innerHTML(),'Message icon differs from the phone handset');
    assert.equal(await link.getAttribute('href'),'sms:+17326742425','No prefilled message or extra parameters');
    assert(await hall.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Hall contact fits the Info width');
    return hall;
@@ -192,7 +201,7 @@ const key='lakewood-commons-calendar-session-v1';
    const {context,page}=await setup(375,null),reads=trackPhoneBookReads(page);
    await openInfo(page);assert(!await page.locator('[data-site-phone-book]').isVisible());assert(await page.getByRole('heading',{name:'Useful contacts'}).isVisible());
    const hall=await checkHall(page),search=page.locator('[data-info-search]');
-   for(const query of ['hall','44','347 Coles Way','6742425','']){
+   for(const query of ['hall','Hauer','44','347 Coles Way','6742425','']){
     await search.fill('unrelated contact');assert(!await hall.isVisible());
     await search.fill(query);assert(await hall.locator('a').isVisible(),'Hall contact restored for '+(query||'cleared search'));
    }
