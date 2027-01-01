@@ -1277,6 +1277,9 @@ def main():
     stamp_css_versions(ROOT / "lectures" / "statistics" / "index.html", "../../")
     stamp_js_versions(ROOT / "lectures" / "statistics" / "index.html", "../../", "lecture-statistics-app.js")
     stamp_js_versions(ROOT / "messages" / "index.html", "../", "calendar-app.js")
+    forwarded = ROOT / "messages" / "forwarded" / "index.html"
+    stamp_css_versions(forwarded, "../../")
+    stamp_js_versions(forwarded, "../../", "forwarded-messages.js")
     stamp_analytics(ROOT / "messages" / "index.html", ready_event="zmanim-calendar-open", exclude_account_links=True)
     # Existing installations keep their app identity and learn the new starting address.
     (ROOT / "calendar" / "site.webmanifest").write_bytes((ROOT / "messages" / "site.webmanifest").read_bytes())

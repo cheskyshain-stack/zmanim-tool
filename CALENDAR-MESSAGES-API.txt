@@ -1,9 +1,48 @@
-LAKEWOOD COMMONS: POSTED MESSAGES API
+LAKEWOOD COMMONS FORWARDED TEXTS
+
+Share this setup page with the person connecting the computer.
+https://baismedrashoflakewoodcommons.org/messages/forwarded/
+
+1. Sign in on the shul website with your own email and password.
+   You can also reach this page from Messages > ⋯ > Connect a system.
+2. Enter a name you will recognize and choose Create read-only key.
+3. Copy the key once into the receiving system’s private Bearer token setting.
+   Keep it out of URLs, browser code, public logs and shared instructions.
+4. Have the receiving server check the JSON URL every minute. For a plain
+   text reader use the second URL. Both take the same authorization header.
+
+GET https://zmanim-calendar.cheskyshain.workers.dev/api/v1/forwarded-messages
+GET https://zmanim-calendar.cheskyshain.workers.dev/api/v1/forwarded-messages.txt
+Authorization: Bearer YOUR_READ_ONLY_KEY
+
+Both responses cover today and the previous nine New York calendar days.
+The window moves at New York midnight, across weekends and clock changes.
+Only published Shul SMS and LC Text imports appear, ordered oldest first by
+Added date. Manual posts, items held for review, deleted posts, account details
+and read receipts are excluded. Reading this feed leaves unread counts alone.
+
+JSON contains schemaVersion, timezone, range.start, range.end, generatedAt
+and messages. Each message has id, text, postedAt, updatedAt and revision.
+Use id to avoid duplicates. Display text literally, including Hebrew and newlines.
+Plain text is UTF-8 with a blank line between posts. Prefer JSON for syncing.
+
+Replace the local list on each successful check, even when the list is empty.
+On temporary failure mark the last result stale and retry with increasing delays.
+On HTTP 401 stop displaying the private feed and reconnect. Never send a
+password, website session or the key used to forward texts into the shul.
+
+Any active signed-in account can create up to five independent connections.
+Each key grants ongoing read-only access to this feed, including after sign-out.
+Choose Disconnect beside a system on the setup page to invalidate its key.
+Account removal or a password reset invalidates all keys for that account.
+Disconnecting cannot erase messages a receiving computer has already copied.
+
+
+WEEKLY SHARE LINKS FOR ALL POSTED MESSAGES
 
 Create a private share link
-1. Sign in as the main calendar admin at:
-   https://baismedrashoflakewoodcommons.org/admin/calendar/
-2. Choose Calendar access, then Share messages.
+1. Sign in as the shul owner and open My tools > Manage messages.
+2. Choose ⋯ > Message connections > Share messages.
 3. Enter a name for the receiving website and choose Create private link.
 4. Copy the text-only link or download API instructions for that website.
    The generated instructions include its actual link and API key.
@@ -77,6 +116,6 @@ expiry. They grant no editing, calendar events or account access.
 Keep private links out of public source and analytics. Render text as text,
 never as HTML. Store the receiving website's key as a secret.
 
-To stop access: Calendar access > Share messages > Revoke.
+To stop access choose Message connections > Share messages > Revoke.
 Revocation takes effect for the next request. It cannot erase copies already
 retrieved by the receiving website.

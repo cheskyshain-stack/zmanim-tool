@@ -86,8 +86,10 @@ jobs:
         run: node tests/calendar-announcement-dates.cjs
       - name: Verify phone reminder scheduling and permissions with synthetic devices
         run: node --test tests/calendar-simcha-reminders.cjs
-      - name: Verify read-only weekly message links with synthetic records
-        run: node tests/calendar-message-feeds.cjs
+      - name: Verify weekly message links and account-linked forwarded messages
+        run: |
+          node tests/calendar-message-feeds.cjs
+          node tests/message-connections.cjs
       - name: Verify independent account permissions and shared seating login
         run: node tests/account-permissions-service.cjs
       - name: Verify private phone book searches, imports and access
@@ -143,6 +145,7 @@ jobs:
           const info=await response.json();
           for(const field of ['ready','private','accounts','announcements','announcementDeletion','announcementEditing','announcementDateEditing','loginHistory','selfRegistration','activityStatistics','audienceStatistics','printStatistics','siteFeedback','siteFeedbackAccounts','siteFeedbackDeletion','siteFeedbackSummary','emailImport','messageFeeds'])assert.equal(info[field],true,field);
           assert.equal(info.announcementHistoryDays,10);
+          assert.equal(info.forwardedMessages,true);
           assert.equal(info.simchaWordingVersion,1);
           assert.equal(info.calendarEnabled,true);
           assert.equal(info.simchaImport,false);
