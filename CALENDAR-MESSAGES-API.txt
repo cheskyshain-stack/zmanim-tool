@@ -1,19 +1,14 @@
 LAKEWOOD COMMONS FORWARDED TEXTS
 
-Share this setup page with the person connecting the computer.
-https://baismedrashoflakewoodcommons.org/messages/forwarded/
-
-1. Sign in on the shul website with your own email and password.
-   You can also reach this page from Messages > ⋯ > Connect a system.
-2. Enter a name you will recognize and choose Create read-only key.
-3. Copy the key once into the receiving system’s private Bearer token setting.
-   Keep it out of URLs, browser code, public logs and shared instructions.
-4. Have the receiving server check the JSON URL every minute. For a plain
-   text reader use the second URL. Both take the same authorization header.
-
-GET https://zmanim-calendar.cheskyshain.workers.dev/api/v1/forwarded-messages
-GET https://zmanim-calendar.cheskyshain.workers.dev/api/v1/forwarded-messages.txt
-Authorization: Bearer YOUR_READ_ONLY_KEY
+1. Sign in as the shul owner and open My tools > Message links.
+   https://baismedrashoflakewoodcommons.org/tools/?tool=message-links
+2. Optionally name the link after the receiving system. Choose Create link.
+3. Choose Copy link for plain text, or open For automatic updates and choose
+   Copy JSON link. Copy the URL before leaving the screen. It is shown once.
+4. Send the copied link privately. Anyone who has it can read this feed.
+   The recipient can open it directly or use an HTTPS GET from their server
+   once a minute. No login, password, cookies or authorization header needed.
+   Keep the full link out of public pages, shared examples and server logs.
 
 Both responses cover today and the previous nine New York calendar days.
 The window moves at New York midnight, across weekends and clock changes.
@@ -28,14 +23,17 @@ Plain text is UTF-8 with a blank line between posts. Prefer JSON for syncing.
 
 Replace the local list on each successful check, even when the list is empty.
 On temporary failure mark the last result stale and retry with increasing delays.
-On HTTP 401 stop displaying the private feed and reconnect. Never send a
-password, website session or the key used to forward texts into the shul.
+On HTTP 401 stop displaying the feed and ask the owner for a new link.
 
-Any active signed-in account can create up to five independent connections.
-Each key grants ongoing read-only access to this feed, including after sign-out.
-Choose Disconnect beside a system on the setup page to invalidate its key.
-Account removal or a password reset invalidates all keys for that account.
-Disconnecting cannot erase messages a receiving computer has already copied.
+Each link continues to work after sign-out. The owner can have up to 20
+connections, including existing API keys. Choose Revoke next to a link
+to stop future access to both the text and JSON versions. This leaves other
+links alone and cannot erase messages the receiving computer already copied.
+
+Existing server connections using an Authorization bearer header keep working.
+Those account holders can still revoke them at /messages/forwarded/ after
+signing in. Account removal or password reset invalidates that account’s keys
+and links. Never put an existing API key or a website password in a URL.
 
 
 WEEKLY SHARE LINKS FOR ALL POSTED MESSAGES

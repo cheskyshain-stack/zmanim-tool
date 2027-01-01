@@ -1,82 +1,84 @@
 import { accountSignInLink } from './account-access.js';
 import { calendarRequest, calendarSession, calendarSessionWasCleared, restoreCalendarSession } from './calendar/api.js';
-import { copyToClipboard, wireCopyButton } from './ui/copy.js';
+import { copyToClipboard } from './ui/copy.js';
 import { escText, escAttr } from './util.js';
 
 const find = selector => document.querySelector(selector);
-const setupPath = '/messages/forwarded/';
-const opening = find('[data-opening]'), panel = find('[data-private]');
+const opening = find('[data-opening]'), panel = find('[data-private]'), retry = find('[data-retry]');
 const form = find('[data-connect-form]'), status = find('[data-status]'), list = find('[data-connections]');
-const issued = find('[data-issued]'), key = find('[data-issued-key]'), url = find('[data-feed-url]');
-const messages = find('[data-forwarded-list]'), check = find('[data-check]'), refresh = find('[data-refresh]');
-const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'America/New_York' });
-const time = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone: 'America/New_York' });
+const issued = find('[data-issued]'), textLink = find('[data-text-link]'), jsonLink = find('[data-json-link]');
+const share = find('[data-share]'), copyStatus = find('[data-copy-status]'), jsonStatus = find('[data-json-status]');
+const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' });
 const session = restoreCalendarSession();
-let connections = [], saving = false, timer, stopped = false;
-const signedIn = () => session && calendarSession()?.token === session.token;
+let connections = [], saving = false, stopped = false;
 
-function hideKey() {
-  key.value = '';
+function hideLink() {
+  textLink.value = jsonLink.value = '';
+  copyStatus.textContent = jsonStatus.textContent = '';
   issued.hidden = true;
+  issued.querySelector('details').open = false;
+  delete issued.dataset.id;
   form.hidden = false;
+  status.textContent = '';
 }
 
 function clearPage() {
   stopped = true;
-  clearTimeout(timer);
-  hideKey();
+  hideLink();
   panel.hidden = true;
   opening.hidden = false;
   list.replaceChildren();
-  messages.replaceChildren();
-  find('[data-account]').textContent = '';
   form.reset();
-}
-
-function signIn() {
-  clearPage();
-  location.replace(accountSignInLink(setupPath));
 }
 
 function lostSession(error) {
   if (stopped) return true;
-  if (signedIn() && error?.status !== 401) return false;
-  signIn();
+  if (session && calendarSession()?.token === session.token && error?.status !== 401) return false;
+  clearPage();
+  if (window === window.top) location.replace(accountSignInLink('/messages/forwarded/'));
+  else {
+    opening.querySelector('[role=status]').textContent = 'Your session ended. Return to My tools to sign in again.';
+    opening.querySelector('a').hidden = false;
+  }
   return true;
 }
 
 function showConnections() {
+  find('[data-list-title]').textContent = connections.some(item => item.type === 'key') ? 'Active connections' : 'Active links';
+  connections.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   list.innerHTML = connections.length ? connections.map(item =>
-    `<div class="cal-account"><div><strong dir="auto">${escText(item.name)}</strong><span>Added ${date.format(new Date(item.createdAt))}</span></div>
-     <button type="button" data-revoke="${escAttr(item.id)}" aria-label="Disconnect ${escAttr(item.name)}">Disconnect</button></div>`
-  ).join('') : '<p class="feed-note">No systems connected.</p>';
+    `<div class="cal-account"><div><strong dir="auto">${escText(item.name)}</strong>
+     <span>${item.type === 'key' ? 'API key · ' : ''}${date.format(new Date(item.createdAt))} ET</span></div>
+     <button type="button" data-revoke="${escAttr(item.id)}" aria-label="Revoke ${escAttr(item.name)}">Revoke</button></div>`
+  ).join('') : '<p class="feed-note">No active links.</p>';
 }
 
 async function change(item) {
   if (saving || lostSession()) return;
-  if (item && !confirm('Disconnect ' + item.name + '? This stops future checks.')) return;
+  if (item && !confirm('Revoke “' + item.name + '”? This will stop anyone using it from reading the feed.')) return;
   saving = true;
-  const controls = panel.querySelectorAll('[data-revoke], [data-connect-form] button, [data-connect-form] input');
+  const controls = panel.querySelectorAll('button, input');
   controls.forEach(el => { el.disabled = true; });
-  status.textContent = item ? 'Disconnecting…' : 'Creating a read-only key…';
+  status.textContent = item ? 'Revoking…' : 'Creating your link…';
   try {
     const result = item
       ? await calendarRequest('/api/message-connections/' + item.id, { method: 'DELETE' })
-      : await calendarRequest('/api/message-connections', { method: 'POST', body: { name: form.elements.name.value } });
+      : await calendarRequest('/api/message-connections', { method: 'POST', body: { type: 'link', name: form.elements.name.value } });
     if (lostSession()) return;
     if (item) {
       connections = connections.filter(other => other.id !== item.id);
-      if (issued.dataset.id === item.id) hideKey();
-      status.textContent = 'System disconnected.';
+      if (issued.dataset.id === item.id) hideLink();
+      status.textContent = item.type === 'key' ? 'Connection revoked.' : 'Link revoked.';
     } else {
       connections.push(result.connection);
       form.reset();
       form.hidden = true;
-      key.value = result.key;
+      textLink.value = result.textUrl;
+      jsonLink.value = result.jsonUrl;
+      find('[data-link-name]').textContent = result.connection.name;
       issued.dataset.id = result.connection.id;
       issued.hidden = false;
-      status.textContent = 'Key created for ' + result.connection.name + '.';
-      find('[data-copy-key]').focus();
+      status.textContent = '';
     }
     showConnections();
   } catch (error) {
@@ -84,74 +86,69 @@ async function change(item) {
   } finally {
     saving = false;
     controls.forEach(el => { el.disabled = false; });
-  }
-}
-
-async function updateMessages() {
-  if (refresh.disabled || lostSession()) return;
-  clearTimeout(timer);
-  refresh.disabled = true;
-  try {
-    const result = await calendarRequest('/api/forwarded-messages');
-    if (lostSession()) return;
-    messages.innerHTML = result.messages.length ? result.messages.reverse().map(item => {
-      const posted = new Date(item.postedAt);
-      return `<article class="cal-announcement-message"><time datetime="${posted.toISOString()}">${date.format(posted)} · ${time.format(posted)}</time><p dir="auto">${escText(item.text)}</p></article>`;
-    }).join('') : '<p class="feed-note">No forwarded messages in the last 10 days.</p>';
-    check.textContent = 'Checked at ' + time.format(new Date(result.generatedAt)) + ' New York time';
-  } catch (error) {
-    if (!lostSession(error)) check.textContent = 'Could not refresh. Messages may be out of date.';
-  } finally {
-    refresh.disabled = false;
-    if (!stopped && !document.hidden) timer = setTimeout(updateMessages, 60000);
+    if (!item && !issued.hidden) find('[data-copy-link]').focus();
   }
 }
 
 async function open() {
   if (lostSession()) return;
+  retry.hidden = true;
+  const note = opening.querySelector('[role=status]');
+  note.textContent = 'Checking your access…';
   try {
     const result = await calendarRequest('/api/message-connections');
     if (lostSession()) return;
+    if (result.canCreateLinks === undefined) {
+      note.textContent = 'Message links are being set up. Try again shortly.';
+      retry.hidden = false;
+      return;
+    }
     connections = result.connections;
-    find('[data-account]').textContent = result.email;
-    url.value = result.endpoint;
+    form.hidden = !result.canCreateLinks;
+    if (!result.canCreateLinks) find('[data-description]').textContent = 'Only the shul owner can create message links.';
     showConnections();
     opening.hidden = true;
     panel.hidden = false;
-    check.textContent = 'Checking messages…';
-    void updateMessages();
   } catch (error) {
     if (lostSession(error)) return;
-    opening.querySelector('[role=status]').textContent = error.status === 404
-      ? 'Message connections are not available yet.' : 'Could not load your connections. Check your connection and try again.';
-    opening.querySelector('a').hidden = false;
+    note.textContent = 'Could not load your links. Check your connection and try again.';
+    retry.hidden = false;
   }
 }
 
+retry.addEventListener('click', open);
 form.addEventListener('submit', event => { event.preventDefault(); void change(); });
 list.addEventListener('click', event => {
   const button = event.target.closest('[data-revoke]');
   const item = connections.find(c => c.id === button?.dataset.revoke);
   if (item) void change(item);
 });
-find('[data-hide]').addEventListener('click', () => { hideKey(); status.textContent = ''; form.elements.name.focus(); });
-wireCopyButton(find('[data-copy-setup]'), () => location.origin + setupPath);
-wireCopyButton(find('[data-copy-url]'), () => url.value);
-find('[data-copy-key]').addEventListener('click', async () => {
-  if (lostSession()) return;
-  const copied = await copyToClipboard(key.value);
-  if (issued.hidden || lostSession()) return;
-  if (!copied) { key.focus(); key.select(); }
-  status.textContent = copied ? 'Key copied.' : 'Copy the selected key.';
-});
-refresh.addEventListener('click', updateMessages);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) clearTimeout(timer);
-  else if (!panel.hidden) void updateMessages();
+find('[data-hide]').addEventListener('click', () => { hideLink(); form.elements.name.focus(); });
+for (const [button, field] of [['[data-copy-link]', textLink], ['[data-copy-json]', jsonLink]]) {
+  find(button).addEventListener('click', async () => {
+    if (lostSession() || !field.value) return;
+    const value = field.value, copied = await copyToClipboard(value);
+    if (field.value !== value || lostSession()) return;
+    if (!copied) { field.focus(); field.select(); }
+    copyStatus.textContent = jsonStatus.textContent = '';
+    const notice = field === jsonLink ? jsonStatus : copyStatus;
+    notice.textContent = copied ? (field === jsonLink ? 'JSON link copied.' : 'Link copied.') : 'Copy the selected link.';
+  });
+}
+share.hidden = !navigator.share;
+share.addEventListener('click', async () => {
+  if (lostSession() || !textLink.value) return;
+  copyStatus.textContent = '';
+  try { await navigator.share({ url: textLink.value }); }
+  catch (error) {
+    if (error.name !== 'AbortError' && !issued.hidden) copyStatus.textContent = 'Use Copy link and paste it into your message.';
+  }
 });
 window.addEventListener('storage', event => {
-  if (calendarSessionWasCleared(event)) { calendarSession(null); signIn(); }
+  if (calendarSessionWasCleared(event)) { calendarSession(null); lostSession(); }
 });
 window.addEventListener('pagehide', clearPage);
+window.addEventListener('home-tool-leave', clearPage);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lostSession(); });
 void open();

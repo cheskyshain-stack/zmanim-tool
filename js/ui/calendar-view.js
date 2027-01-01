@@ -77,7 +77,7 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
   let month = today.slice(0, 7), selected = today, events = [], endpoint = '', user = null, previewRole = congregationPreview ? 'viewer' : 'owner';
   let reminderPublicKey = '', reminderSchedules = false, eventAudienceDetails = false, messageAlerts = false;
   let disposed = false, requestNumber = 0, busy = false, examples = false, storageError = '', loadError = '', note = '', registering = false;
-  let sessionToken = '', forwardedMessages = false;
+  let sessionToken = '';
   const preparedRememberedToken = document.prerendering ? rememberedCalendarSession()?.token : '';
   const readerCache = new Map(), readerPending = new Map();
   let cacheEpoch = 0, swipe = null, swipeFrame = 0, suppressClickUntil = 0;
@@ -361,12 +361,6 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
       view.title('Account'); bindViewChoice(view.el, view.close);
       const connections = view.el.querySelector('[data-cal-message-connections]');
       if (connections) wireMessageConnections(connections, view.close);
-      if (forwardedMessages && updates && !management && !congregationPreview) {
-        const button = document.createElement('button');
-        button.type = 'button'; button.textContent = 'Connect a system';
-        button.addEventListener('click', () => location.assign('/messages/forwarded/'));
-        view.el.querySelector('.cal-options-actions').prepend(button);
-      }
       view.el.querySelector('[data-cal-signout]').addEventListener('click', signOut);
       return;
     }
@@ -400,7 +394,6 @@ export function renderCalendar(host, settings, tables, { standalone = false, man
   }
   async function openCalendarSession(session) {
     sessionToken = calendarSession()?.token || '';
-    forwardedMessages = session.forwardedMessages === true;
     googleAvailable = session.googleCalendar !== false;
     automaticCalendar = session.simchaImport === true;
     if (!automaticCalendar) { messageEvents = []; simchaReview = []; eventMessages.clear(); }

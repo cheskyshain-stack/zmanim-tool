@@ -57,8 +57,8 @@ export function createHomeToolScreen(page, { onBack, onHome, onNavigate, onTool 
     },0);
   }
   function warm(tasks) {
-    // Financial data is loaded only after the user opens the tool.
-    paused = false; permitted = tasks.filter(task => !['billing','officeDemo'].includes(task.key)).sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
+    // Load financial data and private link lists only when their tool is opened.
+    paused = false; permitted = tasks.filter(task => !['billing','officeDemo','messageLinks'].includes(task.key)).sort((a,b) => priority.indexOf(a.key) - priority.indexOf(b.key));
     for (const entry of entries.values()) if (!tasks.some(task => task.id === entry.task.id)) remove(entry);
     schedule();
   }

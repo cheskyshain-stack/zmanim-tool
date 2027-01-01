@@ -86,7 +86,7 @@ jobs:
         run: node tests/calendar-announcement-dates.cjs
       - name: Verify phone reminder scheduling and permissions with synthetic devices
         run: node --test tests/calendar-simcha-reminders.cjs
-      - name: Verify weekly message links and account-linked forwarded messages
+      - name: Verify weekly feeds and owner-created forwarded text links
         run: |
           node tests/calendar-message-feeds.cjs
           node tests/message-connections.cjs
@@ -137,7 +137,7 @@ jobs:
             const info=response.ok?await response.clone().json():null;
             const probe=await fetch(endpoint+'/api/info?billing-release='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
             const demo=await fetch(endpoint+'/api/info?office-demo-release='+Date.now(),{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
-            if(demo.ok && (await demo.json()).officeDemo===true && probe.ok && (await probe.json()).billingGroups===true && info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true||attempt===59)break;
+            if(demo.ok && (await demo.json()).officeDemo===true && probe.ok && (await probe.json()).billingGroups===true && info?.lectureMovePublication===1&&info?.lectureArtwork===1&&info?.accountEmailChecks===1&&info?.phoneBookContactRemovalVersion===1&&info?.phoneBookPhaseVersion===1&&info?.phoneBookBrowse===true&&info?.phoneBook===true&&info?.phoneBookSeedReady===true&&info?.messageEventCleanupComplete===true&&info?.lectureLibrary===true&&info?.lectureCovers===true&&info?.lectureStatistics===true&&info?.lectureListeners===true&&info?.lectureTrimming===true&&info?.siteFeedbackAccounts===true&&info?.messageLinks===true||attempt===59)break;
             await response.body?.cancel();
             await new Promise(resolve=>setTimeout(resolve,3000));
           }
@@ -146,6 +146,7 @@ jobs:
           for(const field of ['ready','private','accounts','announcements','announcementDeletion','announcementEditing','announcementDateEditing','loginHistory','selfRegistration','activityStatistics','audienceStatistics','printStatistics','siteFeedback','siteFeedbackAccounts','siteFeedbackDeletion','siteFeedbackSummary','emailImport','messageFeeds'])assert.equal(info[field],true,field);
           assert.equal(info.announcementHistoryDays,10);
           assert.equal(info.forwardedMessages,true);
+          assert.equal(info.messageLinks,true);
           assert.equal(info.simchaWordingVersion,1);
           assert.equal(info.calendarEnabled,true);
           assert.equal(info.simchaImport,false);
