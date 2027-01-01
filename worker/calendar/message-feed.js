@@ -1,7 +1,8 @@
 import { civilDate, shiftDate, midnight } from '../traffic-calendar.js';
-import { calendarAnnouncementDate } from '../../js/calendar/announcement-model.js';
+import { calendarAnnouncementDate, CALENDAR_ANNOUNCEMENT_HISTORY_DAYS } from '../../js/calendar/announcement-model.js';
 
 export const MESSAGE_FEED_PATHS = ['/api/v1/messages', '/api/v1/messages.txt'];
+export const FORWARDED_MESSAGE_PATHS = ['/api/v1/forwarded-messages', '/api/v1/forwarded-messages.txt'];
 export const messageFeedHeaders = {
   'Cache-Control': 'private, no-store',
   'Referrer-Policy': 'no-referrer',
@@ -20,6 +21,11 @@ export function messageFeedWeek(now = Date.now()) {
   const today = civilDate(now), weekday = new Date(today + 'T12:00:00Z').getUTCDay();
   const start = shiftDate(today, -weekday), next = shiftDate(start, 7);
   return { start, end: shiftDate(next, -1), since: new Date(midnight(start)).toISOString(), until: new Date(midnight(next)).toISOString() };
+}
+
+export function forwardedMessageRange(now = Date.now()) {
+  const end = civilDate(now), start = shiftDate(end, 1 - CALENDAR_ANNOUNCEMENT_HISTORY_DAYS);
+  return { start, end, since: new Date(midnight(start)).toISOString(), until: new Date(midnight(shiftDate(end, 1))).toISOString() };
 }
 
 export async function manageMessageFeeds(storage, request, url, readBody) {
@@ -54,20 +60,78 @@ export async function readMessageFeed(storage, request, url) {
   for (let i = 0; i < candidate.length; i++) difference |= candidate.charCodeAt(i) ^ (record?.keyHash.charCodeAt(i) || 0);
   if (!record || difference) fail('A valid message link or API key is required.', 401);
   if ([...url.searchParams.keys()].some(name => name !== 'key')) fail('This link shows only the current week. Remove extra query parameters.');
-  const week = messageFeedWeek(), messages = [];
+  const week = messageFeedWeek();
+  return postedMessages(storage, url, week, 'week');
+}
+
+// These account connections are separate from owner-created weekly share links.
+// Only the signed-in account can issue a key or list and revoke its own keys.
+const connectionsFor = user => 'forwarded-account:' + user.id + ':';
+const lookup = digest => 'forwarded-key:' + digest;
+
+export async function removeMessageConnections(storage, user) {
+  const records = await storage.list({ prefix: connectionsFor(user) });
+  if (records.size) await storage.delete([...records].flatMap(([key, record]) => [key, lookup(record.digest)]));
+}
+
+export async function manageMessageConnections(storage, request, url, user, readBody) {
+  const prefix = connectionsFor(user);
+  const path = '/api/message-connections';
+  const endpoint = url.origin + FORWARDED_MESSAGE_PATHS[0];
+  if (url.search) fail('Remove query parameters from this request.');
+  if (url.pathname !== path) {
+    const id = url.pathname.slice(path.length + 1);
+    const record = /^[a-f0-9]{32}$/.test(id) && await storage.get(prefix + id);
+    if (!record) fail('Connection not found.', 404);
+    if (request.method !== 'DELETE') fail('Use DELETE to disconnect a system.', 405);
+    await storage.delete([prefix + id, lookup(record.digest)]);
+    return json({ revoked: true });
+  }
+  if (!['GET', 'POST'].includes(request.method)) fail('Use GET or POST.', 405);
+  const records = [...(await storage.list({ prefix })).values()];
+  if (request.method === 'GET') return json({ endpoint, email: user.email, connections: records.map(view) });
+  const body = await readBody(request);
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (!name || name.length > 60 || Object.keys(body).some(k => k !== 'name')) fail('Enter a system name of up to 60 characters.');
+  if (records.length >= 5) fail('Disconnect an unused system before adding another.', 409);
+  const key = 'lcforward_' + random(32), digest = await hash(key);
+  const record = { id: random(16), name, createdAt: new Date().toISOString(), digest };
+  await storage.put({
+    [prefix + record.id]: record,
+    [lookup(digest)]: { userId: user.id, version: user.version },
+  });
+  return json({ endpoint, connection: view(record), key }, 201);
+}
+
+export async function readForwardedMessages(storage, request, url, actor) {
+  if (request.method !== 'GET') fail('This feed is read-only. Use GET.', 405);
+  if (FORWARDED_MESSAGE_PATHS.includes(url.pathname)) {
+    // This server-to-server key is never a website session or a URL parameter.
+    const key = /^Bearer (lcforward_[a-f0-9]{64})$/.exec(request.headers.get('Authorization') || '')?.[1];
+    const record = key && await storage.get(lookup(await hash(key)));
+    const user = record && await storage.get('user:' + record.userId);
+    if (!user?.active || !user.password || user.version !== record.version) fail('A valid message connection key is required.', 401);
+  } else if (url.pathname !== '/api/forwarded-messages' || !actor?.active) fail('Sign in to view forwarded messages.', 401);
+  if (url.search) fail('This feed has a fixed date range. Remove query parameters.');
+  return postedMessages(storage, url, forwardedMessageRange(), 'range',
+    message => message.authorId === 'shul-sms-import' || message.authorId === 'lc-text-import');
+}
+
+async function postedMessages(storage, url, { start, end, since, until }, rangeName, include = () => true) {
+  const messages = [];
   const datePrefix = 'announcement-date-order:';
   let after;
   do {
-    const rows = await storage.list({ end: datePrefix + week.until, limit: 100, ...(after ? { startAfter: after } : { start: datePrefix + week.since }) });
+    const rows = await storage.list({ end: datePrefix + until, limit: 100, ...(after ? { startAfter: after } : { start: datePrefix + since }) });
     if (!rows.size) break;
     const records = await storage.get([...rows.values()].map(id => 'announcement:' + id));
     for (const id of rows.values()) {
       const message = records.get('announcement:' + id);
-      if (!message || message.deletedAt || calendarAnnouncementDate(message) < week.since || calendarAnnouncementDate(message) >= week.until) continue;
+      if (!message || message.deletedAt || !include(message) || calendarAnnouncementDate(message) < since || calendarAnnouncementDate(message) >= until) continue;
       messages.push({ id: message.id, text: message.text, postedAt: calendarAnnouncementDate(message), updatedAt: message.updatedAt || message.createdAt, revision: message.revision || 1 });
     }
     after = [...rows.keys()].at(-1);
   } while (after);
   if (url.pathname.endsWith('.txt')) return new Response(messages.map(message => message.text).join('\n\n'), { headers: { ...messageFeedHeaders, 'Content-Type': 'text/plain; charset=utf-8' } });
-  return json({ schemaVersion: 1, timezone: 'America/New_York', week: { start: week.start, end: week.end }, generatedAt: new Date().toISOString(), messages });
+  return json({ schemaVersion: 1, timezone: 'America/New_York', [rangeName]: { start, end }, generatedAt: new Date().toISOString(), messages });
 }

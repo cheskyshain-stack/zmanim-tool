@@ -12,7 +12,8 @@ import { calendarSessionExpiration } from './session-expiration.js';
 import { calendarReminderSchedule, calendarSupportsReminderSchedule, DEFAULT_CALENDAR_REMINDER_SCHEDULE } from '../../js/calendar/reminder-date.js';
 import { nextSimchaReminder, pushEndpoint, pushSubscription, reminderDeviceKey, reminderKeys, reminderRegistrationExpired, runSimchaReminders, scheduleCalendarAlarm, sendCalendarPush } from './simcha-reminders.js';
 import { queueCalendarMessageAlert, runCalendarMessageAlerts } from './message-alerts.js';
-import { MESSAGE_FEED_PATHS, messageFeedHeaders, manageMessageFeeds, readMessageFeed } from './message-feed.js';
+import { MESSAGE_FEED_PATHS, FORWARDED_MESSAGE_PATHS, messageFeedHeaders, manageMessageFeeds, readMessageFeed,
+  manageMessageConnections, removeMessageConnections, readForwardedMessages } from './message-feed.js';
 import { audienceActor, messageAudience, statisticsAccountExcluded } from './audience.js';
 import { validPrintRequest, recordPrintRequest, printStatisticsReport } from './print-statistics.js';
 import { feedbackSubmission, saveFeedback, feedbackInbox, feedbackSummary, markFeedback, deleteFeedback } from './site-feedback.js';
@@ -48,18 +49,18 @@ async function passwordHash(password, salt) {
 
 export default {
   async fetch(request, env) {
-    const origin = request.headers.get('Origin');
-    const callback = request.method === 'GET' && new URL(request.url).pathname === '/api/google-calendar/callback';
-    const messageFeed = MESSAGE_FEED_PATHS.includes(new URL(request.url).pathname);
-    const lectureRead = ['GET','HEAD'].includes(request.method) && /^\/api\/lectures\/(?:library|covers\/[a-f0-9-]{36}\/[a-f0-9]{64}|(?:media|preview-media)\/[a-f0-9-]{36}\/[A-Za-z0-9_-]{10,120})$/.test(new URL(request.url).pathname);
-    const incoming = !origin && request.method === 'POST' && ['/api/email-import/receive', '/api/sms-import/receive'].includes(new URL(request.url).pathname);
-    if (origin !== env.ALLOWED_ORIGIN && !incoming && !messageFeed && !callback && !(lectureRead && !origin)) return json({ error: 'Open the calendar from the shul website.' }, 403);
-    const cors = { 'Access-Control-Allow-Origin': messageFeed ? '*' : env.ALLOWED_ORIGIN, 'Access-Control-Allow-Methods': messageFeed ? 'GET,OPTIONS' : 'GET,HEAD,POST,PUT,DELETE,OPTIONS',
+    const origin = request.headers.get('Origin'), path = new URL(request.url).pathname;
+    const callback = request.method === 'GET' && path === '/api/google-calendar/callback';
+    const messageFeed = MESSAGE_FEED_PATHS.includes(path);
+    const forwardedFeed = FORWARDED_MESSAGE_PATHS.includes(path);
+    const lectureRead = ['GET','HEAD'].includes(request.method) && /^\/api\/lectures\/(?:library|covers\/[a-f0-9-]{36}\/[a-f0-9]{64}|(?:media|preview-media)\/[a-f0-9-]{36}\/[A-Za-z0-9_-]{10,120})$/.test(path);
+    const incoming = !origin && request.method === 'POST' && ['/api/email-import/receive', '/api/sms-import/receive'].includes(path);
+    if (origin !== env.ALLOWED_ORIGIN && !incoming && !messageFeed && !callback && !((lectureRead || forwardedFeed) && !origin)) return json({ error: 'Open the calendar from the shul website.' }, 403);
+    const cors = { 'Access-Control-Allow-Origin': messageFeed ? '*' : env.ALLOWED_ORIGIN, 'Access-Control-Allow-Methods': messageFeed || forwardedFeed ? 'GET,OPTIONS' : 'GET,HEAD,POST,PUT,DELETE,OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization,Content-Type,Range', 'Access-Control-Expose-Headers':'Content-Range,Accept-Ranges,Content-Length', Vary: 'Origin' };
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     let result;
     try {
-      const path = new URL(request.url).pathname;
       if (lectureRead && !path.includes('/preview-media/')) {
         if (!env.LECTURES) return json({ error:'The lecture library is being set up. Please try again shortly.' },503);
         result = await env.LECTURES.get(env.LECTURES.idFromName('lakewood-commons')).fetch(request);
@@ -67,7 +68,7 @@ export default {
     }
     catch { result = json({ error: 'The calendar is temporarily unavailable. Please try again.' }, 503); }
     const headers = new Headers(result.headers);
-    if (messageFeed) Object.entries(messageFeedHeaders).forEach(([key, value]) => headers.set(key, value));
+    if (messageFeed || forwardedFeed) Object.entries(messageFeedHeaders).forEach(([key, value]) => headers.set(key, value));
     if (!incoming) Object.entries(cors).forEach(([key, value]) => headers.set(key, value));
     return new Response(result.body, { status: result.status, headers });
   },
@@ -250,7 +251,7 @@ export class CommunityCalendar extends DurableObject {
     return { token, expires, ...await this.sessionInfo(user) };
   }
   async sessionInfo(user) {
-    return { user: { ...userView(user), statisticsExcluded: await statisticsAccountExcluded(user, this.statisticsExtraHashes) }, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaImport: messageImportsEnabled(this.env), googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', eventVisibility: true, eventAudienceDetails: true, ...(this.reminderKeys ? { reminderPublicKey: this.reminderKeys.publicKey, reminderSchedules: simchaRemindersEnabled(this.env), messageAlerts: true } : {}) };
+    return { user: { ...userView(user), statisticsExcluded: await statisticsAccountExcluded(user, this.statisticsExtraHashes) }, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', simchaImport: messageImportsEnabled(this.env), googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', eventVisibility: true, eventAudienceDetails: true, forwardedMessages: true, ...(this.reminderKeys ? { reminderPublicKey: this.reminderKeys.publicKey, reminderSchedules: simchaRemindersEnabled(this.env), messageAlerts: true } : {}) };
   }
   async phoneReminders(request, user, path) {
     const method = request.method, statusOnly = path === '/api/phone-reminders/status' && method === 'POST';
@@ -673,6 +674,7 @@ export class CommunityCalendar extends DurableObject {
     if (previewLecture && ['GET','HEAD'].includes(method)) return this.lecturePreview(request,previewLecture);
     if (path === '/api/google-calendar/callback' && method === 'GET') return this.googleTask(()=>googleCallback(this.ctx.storage,this.env,url));
     if (MESSAGE_FEED_PATHS.includes(path)) return readMessageFeed(this.ctx.storage, request, url);
+    if (FORWARDED_MESSAGE_PATHS.includes(path)) return readForwardedMessages(this.ctx.storage, request, url);
     if (path === '/api/feedback' && method === 'POST') {
       const body = feedbackSubmission(await this.body(request, 24000));
       if (await this.ctx.storage.get('feedback:' + body.id) || await this.ctx.storage.get('feedback-deleted:' + body.id)) return json({ received: true });
@@ -721,7 +723,7 @@ export class CommunityCalendar extends DurableObject {
       const ready = this.env.BOOKS && await this.env.BOOKS.getByName('lakewood-commons').ready().catch(() => false);
       return json({billingReady: ready === true, billingGroups: ready === true});
     }
-    if (path === '/api/info' && method === 'GET') return json({ accountEmailChecks: 1, phoneBook: true, phoneBookBrowse: true, phoneBookContactRemovalVersion: (await this.ctx.storage.get(PHONE_BOOK_CONTACT_REMOVAL))?.version || 0, phoneBookPhaseVersion: (await this.ctx.storage.get(PHONE_BOOK_PHASE_ASSIGNMENT))?.version || 0, phoneBookSeedReady: !phoneBookSeed || !!await this.ctx.storage.get('phone-book:meta'), ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureArtwork: this.env.LECTURES ? 1 : 0, lectureMovePublication: this.env.LECTURES ? 1 : 0, lectureStatistics: !!this.env.LECTURES, lectureListeners: !!this.env.LECTURES, lectureTrimming: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackAccounts: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
+    if (path === '/api/info' && method === 'GET') return json({ accountEmailChecks: 1, phoneBook: true, phoneBookBrowse: true, phoneBookContactRemovalVersion: (await this.ctx.storage.get(PHONE_BOOK_CONTACT_REMOVAL))?.version || 0, phoneBookPhaseVersion: (await this.ctx.storage.get(PHONE_BOOK_PHASE_ASSIGNMENT))?.version || 0, phoneBookSeedReady: !phoneBookSeed || !!await this.ctx.storage.get('phone-book:meta'), ready: !!await this.ctx.storage.get('config:owner'), private: true, accounts: true, accountPermissions: true, lectureLibrary: !!this.env.LECTURES, lectureCovers: !!this.env.LECTURES, lectureArtwork: this.env.LECTURES ? 1 : 0, lectureMovePublication: this.env.LECTURES ? 1 : 0, lectureStatistics: !!this.env.LECTURES, lectureListeners: !!this.env.LECTURES, lectureTrimming: !!this.env.LECTURES, calendarEnabled: this.env.CALENDAR_EVENTS_ENABLED !== 'false', messagesPage: true, googleCalendar: this.env.CALENDAR_EVENTS_ENABLED !== 'false' && this.env.GOOGLE_CALENDAR_ENABLED !== 'false', announcements: true, announcementDeletion: true, announcementEditing: true, announcementDateEditing: true, announcementHistoryDays: CALENDAR_ANNOUNCEMENT_HISTORY_DAYS, loginHistory: true, selfRegistration: true, activityStatistics: true, audienceStatistics: true, printStatistics: true, siteFeedback: true, siteFeedbackAccounts: true, siteFeedbackDeletion: true, siteFeedbackSummary: true, customCategories: true, optionalEventTimes: true, eventVisibility: true, eventAudienceDetails: true, emailImport: true, smsImport: true, simchaImport: messageImportsEnabled(this.env), messageEventCleanupComplete: !!(await this.ctx.storage.get('config:message-event-removal-v1'))?.complete, simchaWordingVersion: 1, messageFeeds: true, forwardedMessages: true, phoneReminders: !!this.reminderKeys, reminderSchedules: !!this.reminderKeys && simchaRemindersEnabled(this.env), phoneReminderTest: !!this.reminderKeys, messageAlerts: !!this.reminderKeys });
     if (path === '/api/email-import/receive' && method === 'POST') return this.receiveEmail(request);
     if (path === '/api/sms-import/receive' && method === 'POST') return this.receiveSms(request);
     if (path === '/api/register' && method === 'POST') {
@@ -806,6 +808,11 @@ export class CommunityCalendar extends DurableObject {
       const body = method === 'GET' ? {} : await this.body(request,4096);
       return this.googleTask(()=>manageGoogle(this.ctx.storage,this.env,request,user,body));
     }
+    if (path === '/api/forwarded-messages') return readForwardedMessages(this.ctx.storage, request, url, user);
+    if (path === '/api/message-connections' || path.startsWith('/api/message-connections/')) {
+      if (method === 'POST') await this.limited(request, 'message-connection:' + user.id, 20);
+      return manageMessageConnections(this.ctx.storage, request, url, user, request => this.body(request, 1024));
+    }
     if (path === '/api/message-feeds' || path.startsWith('/api/message-feeds/')) return manageMessageFeeds(this.ctx.storage, request, url, request => this.body(request));
     if (path === '/api/sms-import') return this.manageSms(request, url);
     if (path === '/api/email-import' || path.startsWith('/api/email-import/')) return this.manageEmail(request, url);
@@ -881,6 +888,7 @@ export class CommunityCalendar extends DurableObject {
         if (users.filter(user => user.active && user.role !== 'viewer').length >= 20) fail('Remove an unused calendar admin before adding another.', 409);
       }
       const next = { ...account, role: body.role, permissions: { ...accountPermissions({ role: body.role }), billing: hasAccountPermission(account,'billing'), officeDemo: hasAccountPermission(account,'officeDemo') }, accessRevision: (account.accessRevision || 0) + 1, version: account.version + 1 };
+      await removeMessageConnections(this.ctx.storage, account);
       await this.ctx.storage.put('user:' + next.id, next);
       return json({ user: userView(next) });
     }
@@ -891,6 +899,7 @@ export class CommunityCalendar extends DurableObject {
       if (editor.role === 'owner') fail('The main admin account cannot be removed or reset here.');
       if (method==='POST' && hasAccountPermission(editor,'billing')) await this.requireBillingGrantVerification(request);
       const next = { ...editor, active: method !== 'DELETE', version: editor.version + 1, password: null, salt: null };
+      await removeMessageConnections(this.ctx.storage, editor);
       if (method === 'DELETE') { await this.ctx.storage.put('user:' + next.id, next); return json({ removed: true }); }
       const token = random();
       await this.ctx.storage.put({ ['user:' + next.id]: next, ['invite:' + await hash(token)]: { userId: next.id, version: next.version, expires: Date.now() + 7 * 86400000 } });

@@ -3,7 +3,7 @@ import { hasSessionPermission } from './account-permissions.js';
 import { escText, escAttr } from './util.js';
 
 export const accountSignInLink = path => '/messages/?return=' + encodeURIComponent(path);
-export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/billing/', '/office-demo/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
+export const accountReturnPath = value => ['/', '/donate/', '/tools/', '/messages/forwarded/', '/billing/', '/office-demo/', '/seats/', '/texts/', '/yahrzeits/', '/tv/', '/tv/controls/', '/lectures/manage/', '/lectures/statistics/'].includes(value) ? value : '';
 const toolAccess = (user,permission) => permission === 'owner' ? user?.role === 'owner' : hasSessionPermission(user,permission);
 
 /** Discard the old private view before checking a changed account. A valid new

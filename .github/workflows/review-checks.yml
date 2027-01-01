@@ -67,6 +67,7 @@ jobs:
       - name: Verify publication and account boundaries with isolated data
         run: |
           node tests/account-permissions-service.cjs
+          node tests/message-connections.cjs
           node tests/billing-service.cjs
           node tests/office-demo-service.cjs
           node tests/lecture-move-service.cjs
@@ -86,6 +87,7 @@ jobs:
           node tests/home-card-contrast.cjs
           node tests/tools-stale-drafts.cjs
           node tests/account-permissions-browser.cjs
+          node tests/message-connections-browser.cjs
           node tests/billing-browser.cjs
           node tests/billing-groups-browser.cjs
           node tests/office-demo-browser.cjs

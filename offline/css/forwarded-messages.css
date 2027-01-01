@@ -1,0 +1,19 @@
+.forwarded { padding: 0 1rem 2rem; color: #142b46; }
+.forwarded [hidden] { display: none !important; }
+.forwarded .cal-login { max-width: 36rem; padding: clamp(1rem, 4vw, 1.5rem); background: white; overflow-wrap: anywhere; }
+.forwarded .cal-login h2 { margin-top: 0; }
+.forwarded h3 { margin: 1.3rem 0 .7rem; padding-top: 1.2rem; border-top: 1px solid #e0ddcf; font: bold 1.25rem Georgia, serif; }
+.forwarded .feed-note, .forwarded .feed-account, .forwarded details { font-size: .85rem; line-height: 1.55; color: #495b68; }
+.forwarded .feed-account { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.forwarded .cal-login button { font-size: .85rem; }
+.forwarded .cal-form { gap: .65rem; }
+.forwarded .cal-form input, .forwarded .cal-form textarea { font-size: 1rem; }
+.forwarded .cal-form textarea { font: .85rem/1.5 monospace; background: #faf7f0; overflow-wrap: anywhere; resize: vertical; }
+.forwarded .feed-credential { padding: .9rem; background: #faf7f0; border: 1px solid #cbb681; border-radius: 10px; line-height: 1.5; font-size: .9rem; }
+.forwarded .feed-credential textarea { background: white; }
+.forwarded summary { min-height: 44px; line-height: 44px; cursor: pointer; font-weight: 600; color: #142b46; }
+.forwarded .cal-account { display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
+.forwarded .cal-account button { flex: none; }
+.forwarded .cal-announcement-message { margin-top: .9rem; }
+.forwarded .cal-announcement-message time { color: #495b68; font-size: .8rem; }
+.forwarded [data-status]:empty { margin: 0; }
