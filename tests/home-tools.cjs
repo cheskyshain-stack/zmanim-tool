@@ -66,7 +66,7 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
    releaseModules();releaseAccount();await current.context.close();
   }
   fs.writeFileSync(path.join(out,'early-link-timings.json'),JSON.stringify(earlyTimes,null,2));console.log('My tools visible before any app module or account response:',earlyTimes);
-  for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Manage lectures','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','Shul office demo','Billing & balances','People & access','Lecture statistics','Comments & suggestions']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']],[lecturer,['Manage lectures']],[bookkeeper,['Billing & balances']]]){
+  for(const [session,labels]of [[fixture.owner,['Manage calendar','Manage messages','Manage lectures','Schedule messages','Seating','Yahrzeit Calendar','Shul Screen View','Screen controls','Shul office demo','Billing & balances','People & access','Message links','Lecture statistics','Comments & suggestions']],[manager,['Manage calendar','Manage messages']],[organizer,['Seating']],[screenReader,['Shul Screen View']],[lecturer,['Manage lectures']],[bookkeeper,['Billing & balances']]]){
    const current=await open(session);const {page}=current;await home(page);await page.locator('[data-home-tools]:not([hidden])').waitFor();
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),key),null,'Passive home validation does not pin the remembered login');
    if(session===fixture.owner){
@@ -77,9 +77,9 @@ const key='lakewood-commons-calendar-session-v1',seatKey='lakewood-commons-seats
    }
    passive(current.calls);await page.evaluate(()=>window.homeContinuity='home-is-still-here');await page.locator('[data-home-tools]').click();await page.waitForURL('**/tools/');await page.locator('[data-tools-links]').waitFor();
    assert.equal(await page.locator('dialog[open]').count(),0,'My tools is a page, never a pop-up');assert.deepEqual(await page.locator('[data-tools-links] a span:first-of-type').allTextContents(),labels);
-   const warmCount=labels.filter(label=>!['Billing & balances','Shul office demo'].includes(label)&&(tv||!['Shul Screen View','Screen controls'].includes(label))).length;
+   const warmCount=labels.filter(label=>!['Billing & balances','Shul office demo','Message links'].includes(label)&&(tv||!['Shul Screen View','Screen controls'].includes(label))).length;
    await page.waitForFunction(count=>document.querySelectorAll('.luach-tool-frame.is-ready').length===count,warmCount);
-   assert.equal(await page.locator('[data-home-tool-key=billing],[data-home-tool-key=officeDemo]').count(),0,'No hidden financial tool');
+   assert.equal(await page.locator('[data-home-tool-key=billing],[data-home-tool-key=officeDemo],[data-home-tool-key=messageLinks]').count(),0,'No hidden financial or message link tool');
    assert(!current.calls.some(call=>call.method!=='GET'&&call.path!=='/api/presence'),'Preparing permitted pages makes no feed activity/read writes');
    assert.equal(await page.locator('.luach-tool-frame.is-current').count(),0,'Prepared pages stay hidden');
    for(const frame of page.frames().filter(frame=>frame.parentFrame()))await frame.evaluate(()=>window.preparedDocument=true);

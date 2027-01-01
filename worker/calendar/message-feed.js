@@ -2,7 +2,8 @@ import { civilDate, shiftDate, midnight } from '../traffic-calendar.js';
 import { calendarAnnouncementDate, CALENDAR_ANNOUNCEMENT_HISTORY_DAYS } from '../../js/calendar/announcement-model.js';
 
 export const MESSAGE_FEED_PATHS = ['/api/v1/messages', '/api/v1/messages.txt'];
-export const FORWARDED_MESSAGE_PATHS = ['/api/v1/forwarded-messages', '/api/v1/forwarded-messages.txt'];
+const forwardedJsonPath = '/api/v1/forwarded-messages';
+export const FORWARDED_MESSAGE_PATHS = [forwardedJsonPath, forwardedJsonPath + '.txt'];
 export const messageFeedHeaders = {
   'Cache-Control': 'private, no-store',
   'Referrer-Policy': 'no-referrer',
@@ -64,10 +65,11 @@ export async function readMessageFeed(storage, request, url) {
   return postedMessages(storage, url, week, 'week');
 }
 
-// These account connections are separate from owner-created weekly share links.
-// Only the signed-in account can issue a key or list and revoke its own keys.
+// The owner issues shareable links. Older account keys stay header-only and
+// their original holders can still list and revoke them.
 const connectionsFor = user => 'forwarded-account:' + user.id + ':';
 const lookup = digest => 'forwarded-key:' + digest;
+const connectionView = record => ({ ...view(record), type: record.type === 'link' ? 'link' : 'key' });
 
 export async function removeMessageConnections(storage, user) {
   const records = await storage.list({ prefix: connectionsFor(user) });
@@ -77,7 +79,7 @@ export async function removeMessageConnections(storage, user) {
 export async function manageMessageConnections(storage, request, url, user, readBody) {
   const prefix = connectionsFor(user);
   const path = '/api/message-connections';
-  const endpoint = url.origin + FORWARDED_MESSAGE_PATHS[0];
+  const endpoint = url.origin + forwardedJsonPath;
   if (url.search) fail('Remove query parameters from this request.');
   if (url.pathname !== path) {
     const id = url.pathname.slice(path.length + 1);
@@ -88,31 +90,45 @@ export async function manageMessageConnections(storage, request, url, user, read
     return json({ revoked: true });
   }
   if (!['GET', 'POST'].includes(request.method)) fail('Use GET or POST.', 405);
+  const canCreateLinks = user.role === 'owner';
+  if (request.method === 'POST' && !canCreateLinks) fail('Only the owner can create message links.', 403);
   const records = [...(await storage.list({ prefix })).values()];
-  if (request.method === 'GET') return json({ endpoint, email: user.email, connections: records.map(view) });
+  if (request.method === 'GET') return json({ endpoint, email: user.email, canCreateLinks, connections: records.map(connectionView) });
   const body = await readBody(request);
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
-  if (!name || name.length > 60 || Object.keys(body).some(k => k !== 'name')) fail('Enter a system name of up to 60 characters.');
-  if (records.length >= 5) fail('Disconnect an unused system before adding another.', 409);
-  const key = 'lcforward_' + random(32), digest = await hash(key);
-  const record = { id: random(16), name, createdAt: new Date().toISOString(), digest };
+  if (body.type !== 'link' || Object.keys(body).some(k => !['type', 'name'].includes(k))) fail('Open Message links in My tools to create a link.');
+  if (body.name !== undefined && (typeof body.name !== 'string' || body.name.trim().length > 60)) fail('Use a link name of up to 60 characters.');
+  if (records.length >= 20) fail('Revoke an unused link before creating another.', 409);
+  const key = 'lcshare_' + random(32), digest = await hash(key);
+  let name = body.name?.trim();
+  if (!name) {
+    name = 'Message link';
+    for (let i = 2; records.some(item => item.name === name); i++) name = 'Message link ' + i;
+  }
+  const record = { id: random(16), type: 'link', name, createdAt: new Date().toISOString(), digest };
   await storage.put({
     [prefix + record.id]: record,
-    [lookup(digest)]: { userId: user.id, version: user.version },
+    [lookup(digest)]: { userId: user.id, version: user.version, type: record.type },
   });
-  return json({ endpoint, connection: view(record), key }, 201);
+  return json({ connection: connectionView(record), jsonUrl: endpoint + '?link=' + key }, 201);
 }
 
 export async function readForwardedMessages(storage, request, url, actor) {
   if (request.method !== 'GET') fail('This feed is read-only. Use GET.', 405);
-  if (FORWARDED_MESSAGE_PATHS.includes(url.pathname)) {
-    // This server-to-server key is never a website session or a URL parameter.
-    const key = /^Bearer (lcforward_[a-f0-9]{64})$/.exec(request.headers.get('Authorization') || '')?.[1];
+  const external = FORWARDED_MESSAGE_PATHS.includes(url.pathname);
+  const viaLink = external && url.searchParams.has('link');
+  if (url.search && (!viaLink || url.searchParams.size !== 1)) fail('This feed has a fixed date range. Remove extra query parameters.');
+  if (external) {
+    // Only pre-existing server keys can request the legacy plain-text format.
+    if (viaLink && url.pathname !== forwardedJsonPath) fail('Use the original JSON message link.', 401);
+    const authorization = request.headers.get('Authorization');
+    const key = viaLink
+      ? authorization === null && /^lcshare_[a-f0-9]{64}$/.exec(url.searchParams.get('link'))?.[0]
+      : /^Bearer (lcforward_[a-f0-9]{64})$/.exec(authorization || '')?.[1];
     const record = key && await storage.get(lookup(await hash(key)));
     const user = record && await storage.get('user:' + record.userId);
-    if (!user?.active || !user.password || user.version !== record.version) fail('A valid message connection key is required.', 401);
+    if (!user?.active || !user.password || user.version !== record.version ||
+        viaLink !== (record.type === 'link') || (viaLink && user.role !== 'owner')) fail('A valid message link or connection key is required.', 401);
   } else if (url.pathname !== '/api/forwarded-messages' || !actor?.active) fail('Sign in to view forwarded messages.', 401);
-  if (url.search) fail('This feed has a fixed date range. Remove query parameters.');
   return postedMessages(storage, url, forwardedMessageRange(), 'range',
     message => message.authorId === 'shul-sms-import' || message.authorId === 'lc-text-import');
 }

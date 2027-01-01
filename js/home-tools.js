@@ -16,6 +16,7 @@ const icons = {
   officeDemo:'<path d="M9 3h6m-5 0v6l-6 10a1.4 1.4 0 0 0 1 2h14a1.4 1.4 0 0 0 1-2L14 9V3M8 14h8"/><circle cx="12" cy="17" r=".7"/>',
   billing:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h3m4 0h1M8 16h3m4 0h1"/>',
   access:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/>',
+  messageLinks:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   lectureStatistics:'<path d="M4 3v18h17M8 17v-4m5 4V8m5 9V5"/>',
 };
 const tasks = [
@@ -30,6 +31,7 @@ const tasks = [
   ['officeDemo','Shul office demo','/office-demo/','office-demo'],
   ['billing','Billing & balances','/billing/','billing'],
   ['access','People & access','/messages/?tab=calendar&access=1','access'],
+  ['messageLinks','Message links','/messages/forwarded/','message-links'],
   ['lectureStatistics','Lecture statistics','/lectures/statistics/','lecture-statistics'],
   ['feedback','Comments & suggestions','/messages/?inbox=1','suggestions'],
 ].map(([key,label,href,id]) => ({key,label,href,id,url:'/tools/?tool=' + id}));
@@ -40,7 +42,7 @@ export function installHomeTools(main) {
   main._stopHomeToolsLink?.();
   let token = '', user = null, checked = false, pending = null, lastAttempt = 0, page = null, screen = null, pageURL = '', drawn = '', disposed = false, stale = false, expiryTimer = null;
   const currentToken = () => disposed || document.prerendering || new URLSearchParams(location.search).has('website-preview') ? '' : (calendarSession() || rememberedCalendarSession())?.token || '';
-  const allowedFor = (actor,task) => !!actor && (['access','feedback','lectureStatistics'].includes(task.key) ? actor.role === 'owner' : hasSessionPermission(actor,task.key));
+  const allowedFor = (actor,task) => !!actor && (['access','messageLinks','feedback','lectureStatistics'].includes(task.key) ? actor.role === 'owner' : hasSessionPermission(actor,task.key));
   const allowed = task => allowedFor(user,task);
   const grants = actor => tasks.filter(task => allowedFor(actor,task)).map(task => task.id).join(',');
   const validUser = actor => actor && typeof actor.id === 'string' && !!actor.id.trim() && typeof actor.name === 'string' && !!actor.name.trim() && ['owner','editor','viewer'].includes(actor.role)
@@ -72,7 +74,7 @@ export function installHomeTools(main) {
     drawn = signature;
     const selected = new URLSearchParams(location.search).get('tool'), task = tasks.find(item => item.id === selected);
     const previous = screen?.current();
-    const permitted = task && allowed(task) && (!stale || !['billing','officeDemo'].includes(task.key) && previous?.id === task.id), ready = !!token && !!user;
+    const permitted = task && allowed(task) && (!stale || !['billing','officeDemo','messageLinks'].includes(task.key) && previous?.id === task.id), ready = !!token && !!user;
     if (!ready) screen.clear();
     else if (previous && (!permitted || previous.id !== task.id)) screen.suspend();
     const title = permitted ? task.label : 'My tools';
