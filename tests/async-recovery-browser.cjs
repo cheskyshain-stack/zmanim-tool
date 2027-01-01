@@ -115,9 +115,25 @@ const releaseConfig=()=>{configHold='';for(const res of held){if(!res.destroyed)
    await page.goto(origin+'/tools/?tool=messages');await page.locator('.luach-tool-frame.is-current.is-ready').waitFor();let frame=await (await page.locator('.luach-tool-frame.is-current').elementHandle()).contentFrame();
    await frame.locator('.cal-announcement-compose textarea').fill('Keep this synthetic browser draft');await page.locator('.luach-tool-frame.is-current').evaluate(node=>window.recoveryFrame=node);
    let unavailable=false;await page.route(fixture.endpoint+'/api/session',route=>unavailable&&route.request().method()==='GET'&&!route.request().frame().parentFrame()?route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':origin},contentType:'application/json',body:'{"error":"Synthetic unavailable"}'}):route.continue());
-   unavailable=true;const failed=page.waitForResponse(response=>response.url()===fixture.endpoint+'/api/session'&&response.status()===503);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await failed;await page.locator('[data-tools-access="stale"]').waitFor();
+   // Opening a tool can start another session check. Focus events are coalesced
+   // while it runs, so wait for the parent to settle before simulating an outage.
+   const settled=state=>page.waitForFunction(expected=>
+    document.querySelector('.luach-tools-page')?.dataset.toolsAccess===expected &&
+    document.querySelector('[data-tools-connection-retry]')?.disabled===false,state);
+   const checkAccess=async(offline,expected)=>{
+    unavailable=offline;
+    await Promise.all([
+     page.waitForResponse(response=>response.url()===fixture.endpoint+'/api/session' &&
+      response.request().method()==='GET' && response.frame()===page.mainFrame() &&
+      response.status()===(offline?503:200)),
+     page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+    ]);
+    await settled(expected);
+   };
+   await settled('verified');
+   await checkAccess(true,'stale');
    assert(await page.locator('.luach-tool-frame.is-current').evaluate(node=>node===window.recoveryFrame));assert.equal(await frame.locator('.cal-announcement-compose textarea').inputValue(),'Keep this synthetic browser draft');
-   unavailable=false;const recovered=page.waitForResponse(response=>response.url()===fixture.endpoint+'/api/session'&&response.ok());await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await recovered;await page.locator('[data-tools-access="verified"]').waitFor();
+   await checkAccess(false,'verified');
    assert(await page.locator('.luach-tool-frame.is-current').evaluate(node=>node===window.recoveryFrame));checks.push('public-messages-calendar-tools-fallback-and-transient-draft');await context.close();
   }
   {
