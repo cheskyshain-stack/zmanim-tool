@@ -3,16 +3,13 @@
 .forwarded .cal-login { max-width: 32rem; padding: clamp(1rem, 4vw, 1.5rem); background: white; overflow-wrap: anywhere; }
 .forwarded .cal-login h2 { margin-top: 0; }
 .forwarded h3 { margin: 1.3rem 0 .25rem; padding-top: 1.2rem; border-top: 1px solid #e0ddcf; font: bold 1.25rem Georgia, serif; }
-.forwarded .feed-note, .forwarded details { font-size: .85rem; line-height: 1.55; color: #495b68; }
+.forwarded .feed-note { font-size: .85rem; line-height: 1.55; color: #495b68; }
 .forwarded .cal-login button { font-size: .9rem; }
 .forwarded .cal-form { gap: .75rem; }
 .forwarded .cal-form input[name] { font-size: 1rem; }
 .forwarded .cal-form textarea { font: .85rem/1.5 monospace; background: white; overflow-wrap: anywhere; resize: vertical; }
 .forwarded .feed-credential { padding: .9rem; background: #faf7f0; border: 1px solid #cbb681; border-radius: 10px; line-height: 1.5; font-size: .9rem; }
 .forwarded .cal-form-actions button { flex: 1 0 auto; }
-.forwarded summary { padding: .7rem 0; cursor: pointer; font-weight: 600; color: #142b46; }
-.forwarded details p { margin-top: 0; }
-.forwarded details button { margin-top: .65rem; width: 100%; }
 .forwarded .cal-account { display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
 .forwarded .cal-account:last-child { border-bottom: none; padding-bottom: 0; }
 .forwarded .cal-account button { flex: none; color: #973d34; }

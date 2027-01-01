@@ -2,7 +2,8 @@ import { civilDate, shiftDate, midnight } from '../traffic-calendar.js';
 import { calendarAnnouncementDate, CALENDAR_ANNOUNCEMENT_HISTORY_DAYS } from '../../js/calendar/announcement-model.js';
 
 export const MESSAGE_FEED_PATHS = ['/api/v1/messages', '/api/v1/messages.txt'];
-export const FORWARDED_MESSAGE_PATHS = ['/api/v1/forwarded-messages', '/api/v1/forwarded-messages.txt'];
+const forwardedJsonPath = '/api/v1/forwarded-messages';
+export const FORWARDED_MESSAGE_PATHS = [forwardedJsonPath, forwardedJsonPath + '.txt'];
 export const messageFeedHeaders = {
   'Cache-Control': 'private, no-store',
   'Referrer-Policy': 'no-referrer',
@@ -78,7 +79,7 @@ export async function removeMessageConnections(storage, user) {
 export async function manageMessageConnections(storage, request, url, user, readBody) {
   const prefix = connectionsFor(user);
   const path = '/api/message-connections';
-  const endpoint = url.origin + FORWARDED_MESSAGE_PATHS[0];
+  const endpoint = url.origin + forwardedJsonPath;
   if (url.search) fail('Remove query parameters from this request.');
   if (url.pathname !== path) {
     const id = url.pathname.slice(path.length + 1);
@@ -108,7 +109,7 @@ export async function manageMessageConnections(storage, request, url, user, read
     [prefix + record.id]: record,
     [lookup(digest)]: { userId: user.id, version: user.version, type: record.type },
   });
-  return json({ connection: connectionView(record), textUrl: endpoint + '.txt?link=' + key, jsonUrl: endpoint + '?link=' + key }, 201);
+  return json({ connection: connectionView(record), jsonUrl: endpoint + '?link=' + key }, 201);
 }
 
 export async function readForwardedMessages(storage, request, url, actor) {
@@ -117,6 +118,8 @@ export async function readForwardedMessages(storage, request, url, actor) {
   const viaLink = external && url.searchParams.has('link');
   if (url.search && (!viaLink || url.searchParams.size !== 1)) fail('This feed has a fixed date range. Remove extra query parameters.');
   if (external) {
+    // Only pre-existing server keys can request the legacy plain-text format.
+    if (viaLink && url.pathname !== forwardedJsonPath) fail('Use the original JSON message link.', 401);
     const authorization = request.headers.get('Authorization');
     const key = viaLink
       ? authorization === null && /^lcshare_[a-f0-9]{64}$/.exec(url.searchParams.get('link'))?.[0]

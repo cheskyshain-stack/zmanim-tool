@@ -6,17 +6,16 @@ import { escText, escAttr } from './util.js';
 const find = selector => document.querySelector(selector);
 const opening = find('[data-opening]'), panel = find('[data-private]'), retry = find('[data-retry]');
 const form = find('[data-connect-form]'), status = find('[data-status]'), list = find('[data-connections]');
-const issued = find('[data-issued]'), textLink = find('[data-text-link]'), jsonLink = find('[data-json-link]');
-const share = find('[data-share]'), copyStatus = find('[data-copy-status]'), jsonStatus = find('[data-json-status]');
+const issued = find('[data-issued]'), jsonLink = find('[data-json-link]');
+const share = find('[data-share]'), copyStatus = find('[data-copy-status]');
 const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' });
 const session = restoreCalendarSession();
 let connections = [], saving = false, stopped = false;
 
 function hideLink() {
-  textLink.value = jsonLink.value = '';
-  copyStatus.textContent = jsonStatus.textContent = '';
+  jsonLink.value = '';
+  copyStatus.textContent = '';
   issued.hidden = true;
-  issued.querySelector('details').open = false;
   delete issued.dataset.id;
   form.hidden = false;
   status.textContent = '';
@@ -73,7 +72,6 @@ async function change(item) {
       connections.push(result.connection);
       form.reset();
       form.hidden = true;
-      textLink.value = result.textUrl;
       jsonLink.value = result.jsonUrl;
       find('[data-link-name]').textContent = result.connection.name;
       issued.dataset.id = result.connection.id;
@@ -124,22 +122,18 @@ list.addEventListener('click', event => {
   if (item) void change(item);
 });
 find('[data-hide]').addEventListener('click', () => { hideLink(); form.elements.name.focus(); });
-for (const [button, field] of [['[data-copy-link]', textLink], ['[data-copy-json]', jsonLink]]) {
-  find(button).addEventListener('click', async () => {
-    if (lostSession() || !field.value) return;
-    const value = field.value, copied = await copyToClipboard(value);
-    if (field.value !== value || lostSession()) return;
-    if (!copied) { field.focus(); field.select(); }
-    copyStatus.textContent = jsonStatus.textContent = '';
-    const notice = field === jsonLink ? jsonStatus : copyStatus;
-    notice.textContent = copied ? (field === jsonLink ? 'JSON link copied.' : 'Link copied.') : 'Copy the selected link.';
-  });
-}
+find('[data-copy-link]').addEventListener('click', async () => {
+  if (lostSession() || !jsonLink.value) return;
+  const value = jsonLink.value, copied = await copyToClipboard(value);
+  if (jsonLink.value !== value || lostSession()) return;
+  if (!copied) { jsonLink.focus(); jsonLink.select(); }
+  copyStatus.textContent = copied ? 'Link copied.' : 'Copy the selected link.';
+});
 share.hidden = !navigator.share;
 share.addEventListener('click', async () => {
-  if (lostSession() || !textLink.value) return;
+  if (lostSession() || !jsonLink.value) return;
   copyStatus.textContent = '';
-  try { await navigator.share({ url: textLink.value }); }
+  try { await navigator.share({ url: jsonLink.value }); }
   catch (error) {
     if (error.name !== 'AbortError' && !issued.hidden) copyStatus.textContent = 'Use Copy link and paste it into your message.';
   }

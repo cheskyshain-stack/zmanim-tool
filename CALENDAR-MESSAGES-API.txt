@@ -3,32 +3,49 @@ LAKEWOOD COMMONS FORWARDED TEXTS
 1. Sign in as the shul owner and open My tools > Message links.
    https://baismedrashoflakewoodcommons.org/tools/?tool=message-links
 2. Optionally name the link after the receiving system. Choose Create link.
-3. Choose Copy link for plain text, or open For automatic updates and choose
-   Copy JSON link. Copy the URL before leaving the screen. It is shown once.
-4. Send the copied link privately. Anyone who has it can read this feed.
-   The recipient can open it directly or use an HTTPS GET from their server
-   once a minute. No login, password, cookies or authorization header needed.
-   Keep the full link out of public pages, shared examples and server logs.
+3. Choose Copy link or Share before leaving the screen. The JSON link is
+   shown once. Send it privately to the person configuring the receiving system.
+4. Have their server send an HTTPS GET to the exact URL once a minute.
+   No login, cookies or authorization header are required. Anyone with the
+   link can read this feed. Keep it out of public pages and server logs.
 
-Both responses cover today and the previous nine New York calendar days.
+Each successful response covers today and the previous nine New York calendar days.
 The window moves at New York midnight, across weekends and clock changes.
 Only published Shul SMS and LC Text imports appear, ordered oldest first by
 Added date. Manual posts, items held for review, deleted posts, account details
 and read receipts are excluded. Reading this feed leaves unread counts alone.
 
-JSON contains schemaVersion, timezone, range.start, range.end, generatedAt
-and messages. Each message has id, text, postedAt, updatedAt and revision.
-Use id to avoid duplicates. Display text literally, including Hebrew and newlines.
-Plain text is UTF-8 with a blank line between posts. Prefer JSON for syncing.
+The response is UTF-8 application/json. Read the messages array. It is empty
+when there are no matching announcements. Use id to avoid duplicates and
+revision to detect edits. Treat text as literal text, including Hebrew and
+line breaks. Timestamps use UTC. The range contains inclusive local dates.
+
+Example response with one announcement
+
+{
+  "schemaVersion": 1,
+  "timezone": "America/New_York",
+  "range": { "start": "2026-12-23", "end": "2027-01-01" },
+  "generatedAt": "2027-01-01T12:00:00.000Z",
+  "messages": [
+    {
+      "id": "example-message-1",
+      "text": "Example announcement",
+      "postedAt": "2027-01-01T11:00:00.000Z",
+      "updatedAt": "2027-01-01T11:00:00.000Z",
+      "revision": 1
+    }
+  ]
+}
 
 Replace the local list on each successful check, even when the list is empty.
 On temporary failure mark the last result stale and retry with increasing delays.
 On HTTP 401 stop displaying the feed and ask the owner for a new link.
 
 Each link continues to work after sign-out. The owner can have up to 20
-connections, including existing API keys. Choose Revoke next to a link
-to stop future access to both the text and JSON versions. This leaves other
-links alone and cannot erase messages the receiving computer already copied.
+connections, including existing API keys. Choose Revoke next to a link to
+stop future access through that link. This leaves other links alone and
+cannot erase messages the receiving computer already copied.
 
 Existing server connections using an Authorization bearer header keep working.
 Those account holders can still revoke them at /messages/forwarded/ after

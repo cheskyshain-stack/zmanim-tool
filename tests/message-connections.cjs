@@ -61,8 +61,8 @@ async function verify() {
     async function issue(name, expectedName = name?.trim() || 'Message link') {
       const { status, body } = await call(connections, 'POST', { type: 'link', name }, owner.token);
       assert.equal(status, 201);
-      const { connection, jsonUrl, textUrl } = body;
-      assert.deepEqual(Object.keys(body).sort(), ['connection', 'jsonUrl', 'textUrl']);
+      const { connection, jsonUrl } = body;
+      assert.deepEqual(Object.keys(body).sort(), ['connection', 'jsonUrl']);
       assert.deepEqual(Object.keys(connection).sort(), ['createdAt', 'id', 'name', 'type']);
       assert.equal(connection.type, 'link');
       assert.equal(connection.name, expectedName);
@@ -71,8 +71,17 @@ async function verify() {
       const token = new URL(jsonUrl).searchParams.get('link');
       assert.match(token, /^lcshare_[a-f0-9]{64}$/);
       assert.equal(jsonUrl, endpoint + api + '?link=' + token);
-      assert.equal(textUrl, endpoint + api + '.txt?link=' + token);
       return { ...body, token };
+    }
+    // The receiving system polls the exact returned URL without a session or headers.
+    async function poll(link) {
+      const response = await backend.dispatchFetch(link.jsonUrl);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('Content-Type'), /^application\/json(?:;|$)/);
+      assert.match(response.headers.get('Cache-Control'), /no-store/);
+      assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+      assert.match(response.headers.get('X-Robots-Tag'), /noindex/);
+      return response.json();
     }
     async function receive(path, auth, body) {
       const result = await backend.dispatchFetch(endpoint + path, {
@@ -123,16 +132,14 @@ async function verify() {
     for (const key of [legacy.key, member.key, owner.token, '', share.token.slice(1), 'lcshare_' + '0'.repeat(64)]) {
       assert.equal((await read(null, api + '?link=' + key)).status, 401);
     }
-    for (const url of [share.jsonUrl, share.textUrl]) {
-      for (const extra of ['&days=30', '&key=' + legacy.key, '&link=' + share.token, '&link=']) {
-        assert.equal((await backend.dispatchFetch(url + extra)).status, 400);
-      }
-      for (const key of [member.key, owner.token, share.token]) {
-        assert.equal((await backend.dispatchFetch(url, { headers: { Authorization: 'Bearer ' + key } })).status, 401);
-      }
-      assert.equal((await backend.dispatchFetch(url, { method: 'POST' })).status, 405);
-      assert.equal((await backend.dispatchFetch(url, { headers: { Origin: 'https://another.example' } })).status, 403);
+    for (const extra of ['&days=30', '&key=' + legacy.key, '&link=' + share.token, '&link=']) {
+      assert.equal((await backend.dispatchFetch(share.jsonUrl + extra)).status, 400);
     }
+    for (const key of [member.key, owner.token, share.token]) {
+      assert.equal((await backend.dispatchFetch(share.jsonUrl, { headers: { Authorization: 'Bearer ' + key } })).status, 401);
+    }
+    assert.equal((await backend.dispatchFetch(share.jsonUrl, { method: 'POST' })).status, 405);
+    assert.equal((await backend.dispatchFetch(share.jsonUrl, { headers: { Origin: 'https://another.example' } })).status, 403);
     assert.equal((await read(viewer.token, browser)).status, 403);
     const crossOrigin = await backend.dispatchFetch(endpoint + api, {
       headers: { Origin: 'https://another.example', Authorization: 'Bearer ' + member.key },
@@ -142,8 +149,7 @@ async function verify() {
     assert([400, 401].includes((await read(member.key, api + '?days=30')).status));
     assert.equal((await read(member.key, api, 'POST')).status, 405);
     assert.deepEqual((await (await read(member.key)).json()).messages, []);
-    assert.deepEqual((await (await backend.dispatchFetch(share.jsonUrl)).json()).messages, []);
-    assert.equal(await (await backend.dispatchFetch(share.textUrl)).text(), '');
+    assert.deepEqual((await poll(share)).messages, []);
 
     // Use the actual importers and the local New York midnight boundary, including DST.
     const cutoff = midnight(shiftDate(civilDate(Date.now()), -9));
@@ -166,18 +172,21 @@ async function verify() {
     assert.equal((await call('/api/announcements', 'POST', manual, owner.token)).status, 201);
     const unread = async () => (await call('/api/announcements/status', 'GET', null, viewer.token)).body.unread;
     const before = await unread();
-    // The receiving system polls the exact returned URLs without a session or headers.
-    const response = await backend.dispatchFetch(share.jsonUrl);
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('Cache-Control'), /no-store/);
-    assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
-    assert.match(response.headers.get('X-Robots-Tag'), /noindex/);
-    const result = await response.json();
+    const result = await poll(share);
+    assert.equal(result.schemaVersion, 1);
+    assert.equal(result.timezone, 'America/New_York');
+    assert(Number.isFinite(Date.parse(result.generatedAt)));
     assert.deepEqual(result.range, { start: shiftDate(civilDate(Date.now()), -9), end: civilDate(Date.now()) });
     assert.deepEqual(result.messages.map(item => item.text), [wording, 'Forwarded LC Text']);
+    assert.equal(result.messages[0].id, imported.announcementId);
+    assert.equal(result.messages[0].postedAt, new Date(cutoff).toISOString());
+    assert.notEqual(result.messages[0].id, result.messages[1].id);
     for (const row of result.messages) {
       assert(row.id);
-      assert(Object.keys(row).every(field => ['id', 'postedAt', 'revision', 'text', 'updatedAt'].includes(field)));
+      assert.deepEqual(Object.keys(row).sort(), ['id', 'postedAt', 'revision', 'text', 'updatedAt']);
+      assert.equal(row.revision, 1);
+      assert(Number.isFinite(Date.parse(row.postedAt)));
+      assert(Number.isFinite(Date.parse(row.updatedAt)));
     }
     for (const secret of [share.token, member.key, owner.user.email, viewer.token, viewer.user.email, LC_TEXT_MAILBOX, 'txt.voice.google.com', 'private-source-id', 'Private review']) {
       assert(!JSON.stringify(result).includes(secret));
@@ -188,7 +197,10 @@ async function verify() {
       assert.equal(firstParty.status, 200);
       assert.deepEqual(firstParty.body.messages, result.messages);
     }
-    const plain = await backend.dispatchFetch(share.textUrl);
+    // New links are JSON-only. Existing bearer connections keep both formats.
+    assert.equal((await read(null, api + '.txt?link=' + share.token)).status, 401);
+    assert.equal((await read(share.token, api + '.txt')).status, 401);
+    const plain = await read(member.key, api + '.txt');
     assert.equal(plain.status, 200);
     assert.match(plain.headers.get('Content-Type'), /^text\/plain/);
     assert.match(plain.headers.get('Cache-Control'), /no-store/);
@@ -199,11 +211,14 @@ async function verify() {
 
     const post = '/api/announcements/' + imported.announcementId;
     assert.equal((await call(post, 'PUT', { revision: 1, operationId: 'test-correction', text: 'Corrected' }, owner.token)).status, 200);
-    const corrected = (await (await backend.dispatchFetch(share.jsonUrl)).json()).messages[0];
+    const corrected = (await poll(share)).messages[0];
     assert.equal(corrected.text, 'Corrected');
     assert.equal(corrected.id, result.messages[0].id);
+    assert.equal(corrected.revision, 2);
+    assert.equal(corrected.postedAt, result.messages[0].postedAt);
+    assert(Date.parse(corrected.updatedAt) > Date.parse(result.messages[0].updatedAt));
     assert.equal((await call(post, 'DELETE', null, owner.token)).status, 200);
-    assert.equal(await (await backend.dispatchFetch(share.textUrl)).text(), 'Forwarded LC Text');
+    assert.deepEqual((await poll(share)).messages, [result.messages[1]]);
     assert.equal(await (await read(member.key, api + '.txt')).text(), 'Forwarded LC Text');
     assert.equal((await call(memberPath, 'DELETE', null, viewer.token)).status, 200);
     assert.equal((await read(member.key)).status, 401);
@@ -239,20 +254,18 @@ async function verify() {
     assert.equal((await call(connections, 'POST', { type: 'link' }, owner.token)).status, 409);
     assert.equal((await call('/api/session', 'DELETE', null, owner.token)).status, 200);
     assert.equal((await call(connections, 'GET', null, owner.token)).status, 401);
-    assert.equal(await (await backend.dispatchFetch(share.textUrl)).text(), 'Forwarded LC Text');
-    assert.equal((await backend.dispatchFetch(share.jsonUrl)).status, 200);
+    assert.deepEqual((await poll(share)).messages, [result.messages[1]]);
     const signedIn = await call('/api/session', 'POST', { email: owner.user.email, password });
     assert.equal(signedIn.status, 200);
     owner.token = signedIn.body.token;
     assert.equal((await call(sharePath, 'DELETE', null, owner.token)).status, 200);
-    assert.equal((await backend.dispatchFetch(share.textUrl)).status, 401);
     assert.equal((await backend.dispatchFetch(share.jsonUrl)).status, 401);
-    assert.equal((await backend.dispatchFetch(separate.jsonUrl)).status, 200);
+    assert.deepEqual((await poll(separate)).messages, [result.messages[1]]);
     assert.equal((await read(ownerKeys[0].key)).status, 200);
     assert.equal((await read(legacy.key, '/api/v1/messages')).status, 200);
     await issue('Replacement');
     assert.equal((await list(owner.token)).connections.length, 20);
-    console.log('PASS owner-only message links, signed-out polling, legacy keys, forwarded texts, date range, edits, deletion, revocation and account resets');
+    console.log('PASS owner-only JSON message links, signed-out polling, legacy keys, forwarded texts, date range, edits, deletion, revocation and account resets');
   } finally { await backend.dispose(); }
 }
 
